@@ -1,0 +1,36 @@
+# macOS and editors
+.DS_Store
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local secrets and personal settings
+.env
+.env.*
+.claude/settings.local.json
+
+# Terraform: state can hold secrets, tfvars and backend.hcl hold your email and bucket name.
+# Keep .terraform.lock.hcl tracked: it pins provider versions.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+backend.hcl
+tfplan
+*.tfplan
+crash.log
+crash.*.log
+
+# Lambda invoke scratch files
+result.json
+meta.json
