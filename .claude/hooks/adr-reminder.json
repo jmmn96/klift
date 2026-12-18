@@ -1,0 +1,6 @@
+{
+  "hookSpecificOutput": {
+    "hookEventName": "PostToolUse",
+    "additionalContext": "This plan was approved by the user. Project convention (CLAUDE.md, section Decisions): an approved plan that makes a lasting decision (infrastructure, managed services, libraries, data model or data access, sign-in or security, build or deploy, or a product rule) gets an ADR in docs/decisions/ in the same change. The ADR uses docs/decisions/template.md, takes the next free number, gets status Proposed while the work is in progress and Accepted when it is done, and is added to the table in docs/decisions/README.md. A change that reverses an accepted ADR gets a new ADR that supersedes it. Bug fixes and small changes with no lasting decision need no ADR; in that case the final summary says that no ADR was needed and why."
+  }
+}
