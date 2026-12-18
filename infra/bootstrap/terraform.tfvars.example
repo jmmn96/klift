@@ -1,0 +1,2 @@
+github_repo = "your-github-user/klift"
+# create_github_oidc_provider = false   # if the account already has one
