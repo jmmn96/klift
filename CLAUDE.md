@@ -1,0 +1,88 @@
+# Klift: context for Claude
+
+Jose's own training log app: Olympic weightlifting, strength work, CrossFit WODs and bodyweight.
+It starts as a mobile-first website (installable on iPhone) and becomes an iPhone app later.
+README.md has the full detail. This file holds the status, the decisions and the next steps.
+
+## Status (18 Dec 2026)
+
+- The code is complete. 21 tests pass against PostgreSQL 16 (Python 3.13 container, 18 Dec).
+- The app was renamed from Lift Log to Klift before any deploy (ADR 0006).
+- GitHub: `jmmn96/klift`, **private**, GitHub Free. Everything is committed locally on `main`
+  (18 Dec, one commit per app element) but not pushed: `origin/main` holds only a stub README.
+- Done 18 Dec: `.gitignore` (state, tfvars, backend.hcl), `pytest.ini`
+  (`pytest -q` could not import `app`), RDS-managed master password (ADR 0007), deploy trust on
+  `main` + IAM-only `/readyz` + "DB awake 6 h" alarm (ADR 0008). `terraform validate` passes for
+  both stacks (AWS provider 6.75); `actionlint` is clean.
+- This Mac: Docker runs on Colima with no compose plugin (`docker compose` fails); system
+  `python3` is 3.8, `python3.13` is in Homebrew.
+- Not verified yet: `docker compose up`, the `Dockerfile.lambda` build, `terraform plan`, and a
+  real AWS deploy.
+
+## Next steps, in order
+
+1. `git push origin main`. The deploy workflow then runs the tests and stops at the AWS sign-in
+   until the bootstrap stack is applied and the repository variables exist.
+2. `docker compose up --build`, then open http://localhost:8000 (AUTH_MODE=dev, no sign-in).
+   Needs `brew install docker-compose` (or the compose plugin) on this Mac.
+3. Run the tests locally: `createdb klift_test` and
+   `TEST_DATABASE_URL=postgresql://klift:klift@localhost:5432/klift_test pytest -q`.
+4. `terraform -chdir=infra/bootstrap init -backend=false && terraform -chdir=infra/bootstrap validate`,
+   then the same for `infra/app`. (Passed 18 Dec; repeat after Terraform changes.)
+5. `docker build -f Dockerfile.lambda --platform linux/arm64 -t klift-lambda .`
+   Optional: run it (the base image has the Runtime Interface Emulator) and POST an
+   API Gateway v2 event to `localhost:9000/2015-03-31/functions/function/invocations`.
+6. Follow README "Deploy to AWS": bootstrap stack, then GitHub **repository** variables
+   (no environments on Free), push to `main`. Confirm the SNS email for the awake alarm.
+
+## Decisions
+
+Decision records (ADRs) live in `docs/decisions/`. The index and the rules for writing them
+are in `docs/decisions/README.md`. Read the relevant ADR before you change anything it covers:
+
+- 0001: hosting is Lambda + Aurora Serverless v2 at 0 ACU (about $2–5 a month), not EKS. The
+  database waits up to ~15 s to wake after 5 idle minutes.
+- 0002: Cognito with PKCE. The API checks tokens against keys passed in at deploy (`OIDC_JWKS_JSON`).
+- 0003: the API signs in as data-only `klift_app` with IAM tokens.
+- 0004: the deploy order is terraform → migrate → API code. Migrations only add things.
+- 0005: records are real rep maxes. Never add estimated 1RMs.
+- 0006: the name is Klift (`klift` in code). One repo holds the app and its infra.
+- 0007: the master password lives only in an RDS-managed secret. The pipeline passes it to
+  `klift-migrate` in the invoke payload. Never put it in Terraform state or a Lambda environment.
+- 0008: deploys trust pushes to `main` (no GitHub environments on Free). `/readyz` is IAM-only in
+  AWS; nothing unauthenticated may touch the database, or Aurora never pauses.
+
+After the user approves a plan in plan mode, write an ADR in the same change if the plan
+makes a lasting decision: infrastructure, managed services, libraries, the data model or data
+access, sign-in or security, build or deploy, or a product rule. Use `docs/decisions/template.md`
+and the next free number, and add a row to the index. Set the status to Proposed while you work
+and Accepted when the change is done. To reverse an accepted ADR, write a new one that supersedes it;
+never rewrite the old decision. Bug fixes and small changes need no ADR; then say in your summary
+that none was needed and why. A hook in `.claude/settings.json` adds this reminder each time a
+plan is approved.
+
+Other fixed rules: kg everywhere; dumbbell weight is per hand, kettlebell per bell; records
+ignore warm-up sets; the front end has no build step (plain JS modules); first load is one
+`/api/v1/bootstrap` call.
+
+## Layout
+
+`app/` FastAPI app and Lambda handlers · `migrations/` SQL, the source of truth · `web/` front end ·
+`tests/` pytest against real Postgres · `docs/decisions/` ADRs · `infra/bootstrap` (state bucket, ECR, GitHub OIDC deploy
+role; run once with admin credentials) · `infra/app` (VPC, Aurora, Lambda, HTTP API, Cognito,
+budget) · `.github/workflows/` CI and deploy.
+
+## Gotchas
+
+- Lambda rejects OCI image indexes. Build with `provenance: false` and `sbom: false` (deploy.yml does).
+- ECR tags are immutable (git SHAs). The pipeline skips the build when the tag already exists.
+- The AWS provider must be `~> 6.0`: `min_capacity = 0` needs at least 5.81, and `user_pool_tier` is recent.
+- Lambda environment variables are limited to 4 KB in total. The JWKS uses about 1 KB.
+- Mangum logs an asyncio DeprecationWarning on Python 3.13. It is harmless now; check it before Python 3.14.
+- Tests drop and recreate the `public` schema of the test database. Never point `TEST_DATABASE_URL` at real data.
+
+## Working with Jose
+
+DevOps engineer moving into MLOps. He wants a sparring partner: challenge weak assumptions, give
+the trade-offs, and prefer short, plain sentences. His training plan lives in a separate claude.ai
+project (Hybrid PT); keep this project about the app.

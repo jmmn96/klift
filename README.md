@@ -1,1 +1,272 @@
-# klift
+# Klift
+
+A training log for Olympic weightlifting, strength work, CrossFit WODs and bodyweight.
+It is a mobile-first web app that you can add to an iPhone home screen. Its API is built so
+that a native iOS app can use it later with no changes.
+
+- **Lift**: log sets (kg, reps, RPE, warm-up flag, left/right for one-sided moves). The screen
+  draws the loaded bar in competition plate colours and lists the plates per side.
+- **Exercise library**: 190 movements. Every snatch, clean and jerk variant (hang, high-hang,
+  block, pause, deficit, power, muscle, split, tall, drop snatch), jerk balance, snatch balance,
+  pulls, halting deadlifts, squats, CrossFit gymnastics, KB/DB work and the physio rehab moves.
+  Search accepts aliases (C&J, OHS, HPC, T2B). Add your own, including complexes.
+- **WODs**: 18 benchmarks (Fran, Grace, Isabel, Diane, Elizabeth, Amanda, Helen, Karen, Jackie,
+  Annie, Nancy, Kelly, Angie, Cindy, Mary, Murph, DT, Fight Gone Bad), class WODs typed in as
+  written, and your own named WODs. Scores: time (or capped + reps), rounds + reps, reps, load,
+  calories, distance. Rx / Scaled / Rx+, with bests per scale.
+- **Records**: heaviest working set per rep count (no 1RM estimates), top set per session, and a
+  percentage table with plates per side.
+- **Body**: daily weigh-ins with a 7-day average and 4-week change.
+- **History**: filter, tap to edit, delete with undo, CSV export of lifts.
+
+## How the website works
+
+1. Your phone opens the site. One Lambda function sends back the web app: `index.html`,
+   `app.js`, `styles.css` and the icons. There is no build step. The files in `web/` are served as they are.
+2. `app.js` asks `/api/v1/config` how to sign in, then sends you to the Cognito sign-in page
+   (Authorization Code + PKCE). Cognito sends you back with a code. The page swaps the code for
+   a token and keeps the token in the browser.
+3. Every data call goes to `/api/v1/...` on the same domain with `Authorization: Bearer <token>`.
+   The API checks the token's signature against the Cognito keys. Then it reads and writes Postgres,
+   always filtered by your user id.
+4. On first load the app makes a single call, `/api/v1/bootstrap`, which returns everything. Later calls are one per action.
+5. Tabs are hash routes (`#lift`, `#wod`, `#history`, `#records`, `#body`). An unsaved lift
+   draft is kept in the browser, so a page reload at the gym loses nothing.
+
+## Where Postgres lives
+
+**Amazon Aurora Serverless v2 (PostgreSQL 16)** runs in two private subnets in eu-west-2.
+Nothing on the internet can reach it. The minimum capacity is **0 ACUs**: after 5 minutes with no
+connections the database pauses, and you pay only for storage. The first request after a pause
+waits up to about 15 seconds while it resumes. The app retries the connection and tells you it is
+"waking the database". Backups are kept for 7 days. Locally, docker-compose runs Postgres 16 in a container.
+
+## AWS architecture (cheapest setup)
+
+```
+iPhone / browser ──HTTPS──> API Gateway HTTP API ──> Lambda "klift-api" (arm64 container)
+                                                        │  serves web/ + /api/v1 (FastAPI via Mangum)
+                                                        │  IAM-token login as klift_app (no password)
+                                    private subnets ──> Aurora Serverless v2, PostgreSQL 16, min 0 ACU
+Sign-in: Cognito user pool (Lite plan)        Deploy: GitHub Actions ──OIDC──> AWS (no stored keys)
+Lambda "klift-migrate" (same image) applies migrations before each rollout.
+```
+
+There is no NAT gateway, no load balancer, no Kubernetes control plane and no public IP. The
+Lambda functions need no internet access: the Cognito signing keys go in as an environment
+variable, and IAM database tokens are signed locally.
+
+### What it costs
+
+| Item | Monthly cost for one person |
+|---|---|
+| Aurora Serverless v2 compute | $0 while paused. About $0.12 per ACU-hour (US East; London is a little higher) at 0.5 ACU while awake. About 1 hour awake a day ≈ $2 |
+| Aurora storage + I/O | About $0.10 per GB-month. Your log stays under 1 GB for years |
+| Lambda | Inside the free tier (1M requests and 400,000 GB-seconds a month) |
+| API Gateway HTTP API | About $1 per million requests: pennies |
+| Cognito (Lite plan) | Free up to 10,000 monthly active users |
+| ECR, CloudWatch Logs | Pennies (15 images kept, logs kept 14 days) |
+| Secrets Manager (RDS-managed master password) | $0.40 |
+| "Database awake 6 h" alarm + SNS email | Free tier (10 alarms; email is free) |
+| **Total** | **About $2–5** |
+
+For comparison: the EKS control plane alone is $0.10 an hour (about $73 a month), before nodes,
+a load balancer, a NAT gateway and RDS. An always-on RDS db.t4g.micro in London costs about $13 a
+month plus storage. It has no cold start, so pick it if the 15-second wake-up annoys you.
+A budget alert in `infra/app/budget.tf` emails you at 80% (forecast) and 100% (actual) of $10.
+The cheap price depends on the database pausing. Anything that connects more often than every
+5 minutes keeps it awake (about $45–50 a month), so nothing reachable without a token touches the
+database: `/readyz` is IAM-only in AWS, and a test checks that unauthenticated API calls never
+open a connection. A CloudWatch alarm emails you if the database has not paused for 6 hours.
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `app/` | FastAPI API, auth, migration runner, exercise and WOD catalogue, Lambda handlers |
+| `migrations/` | SQL schema (source of truth), applied in order and recorded in `schema_migrations` |
+| `web/` | Front end: plain HTML/CSS/JS modules, PWA manifest and icons |
+| `tests/` | pytest suite against real PostgreSQL |
+| `docs/decisions/` | Decision records (ADRs): why the app is built this way |
+| `CLAUDE.md`, `.claude/` | Context and an ADR reminder hook for Claude Code |
+| `infra/bootstrap/` | One-time Terraform: state bucket, ECR repo, GitHub deploy role |
+| `infra/app/` | Terraform for the app: VPC, Aurora, Lambda, API Gateway, Cognito, budget |
+| `.github/workflows/` | `ci.yml` (tests, terraform fmt/validate), `deploy.yml` (ship to AWS) |
+| `Dockerfile` / `docker-compose.yml` | Local run with uvicorn and Postgres |
+| `Dockerfile.lambda` | The Lambda image (arm64) |
+
+## Run locally
+
+```bash
+docker compose up --build        # http://localhost:8000, no sign-in (AUTH_MODE=dev)
+```
+
+Without Docker (Python 3.13, PostgreSQL 13+):
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+export DATABASE_URL=postgresql://klift:klift@localhost:5432/klift
+python -m app.migrate && uvicorn app.main:app --reload
+```
+
+Tests (they drop and recreate the `public` schema of the test database):
+
+```bash
+createdb klift_test
+TEST_DATABASE_URL=postgresql://klift:klift@localhost:5432/klift_test pytest -q
+```
+
+## Deploy to AWS
+
+You need Terraform ≥ 1.10, the AWS CLI with admin credentials for the first step, and a GitHub repo.
+
+**1. Push the code to GitHub**
+
+The repo is `jmmn96/klift`, private, on GitHub Free. `.gitignore` keeps Terraform state,
+`*.tfvars` and `backend.hcl` out of git; check with `git status --ignored` before committing.
+
+```bash
+cd ~/Documents/klift
+git push -u origin main
+```
+
+Until step 3 is done, a push to `main` runs the tests and then stops at the AWS sign-in.
+
+**2. Bootstrap (once, from your laptop)**
+
+```bash
+cd infra/bootstrap
+cp terraform.tfvars.example terraform.tfvars   # set github_repo = "<you>/klift"
+terraform init && terraform apply
+terraform output                                # state_bucket, ecr_repository_url, deploy_role_arn
+```
+
+If your account already has the GitHub OIDC provider, set `create_github_oidc_provider = false`.
+The deploy role trusts only workflow runs on `deploy_branch` (default `main`) of `github_repo`.
+The bootstrap state stays in `infra/bootstrap/terraform.tfstate`. Keep it safe, or move it into
+the new bucket: add a `backend "s3" {}` block and run `terraform init -migrate-state`.
+
+**3. Configure GitHub**
+
+GitHub Free has no environments for private repos (ADR 0008), so use repository variables:
+Settings → Secrets and variables → Actions → Variables. Add:
+
+| Variable | Value |
+|---|---|
+| `AWS_DEPLOY_ROLE_ARN` | bootstrap output `deploy_role_arn` |
+| `TF_STATE_BUCKET` | bootstrap output `state_bucket` |
+| `ADMIN_EMAIL` | your email |
+| `DOMAIN_NAME` | optional, e.g. `lift.example.com` |
+| `ROUTE53_ZONE_ID` | optional, required with `DOMAIN_NAME` |
+
+No secrets are needed. GitHub signs in to AWS with OIDC. There is no approval gate: every push
+to `main` deploys, so work on branches and merge when ready.
+
+**4. Push to `main`**
+
+`deploy.yml` then runs:
+
+1. Tests, Terraform fmt and validate.
+2. Builds the arm64 Lambda image and pushes it to ECR, tagged with the git SHA.
+3. `terraform plan` and `terraform apply` on `infra/app`. The first run creates everything,
+   which takes about 15 minutes because of Aurora.
+4. Updates `klift-migrate`, reads the master password from its RDS-managed secret and passes
+   it in the invoke payload (ADR 0007). If the migrations fail, the deploy stops and the old
+   API version keeps running.
+5. Rolls out `klift-api`, then runs smoke tests: `/healthz`, `/api/v1/config`, an unsigned
+   `/readyz` (must be 403), a SigV4-signed `/readyz` (must be 200), and `/api/v1/me` without a
+   token (must be 401).
+
+**5. Sign in**
+
+Cognito emails you a temporary password. Open the `app_url` from the deploy log, sign in and
+set a new password. On iPhone: Safari → Share → Add to Home Screen. AWS also emails a link to
+confirm the `klift-alerts` subscription: click it, or the "database awake" alarm cannot reach you.
+
+### Operations
+
+- **Logs**: `aws logs tail /aws/lambda/klift-api --follow`
+- **Roll back**: re-run an older successful `deploy` run, or `aws lambda update-function-code --function-name klift-api --image-uri <ecr>/klift:<older-sha>`. Migrations must only add things (new columns or tables) so that older code still runs.
+- **Run migrations by hand**: put `{"db_password": "<from the secret>"}` in a 0600 file, then
+  `aws lambda invoke --function-name klift-migrate --payload fileb://p.json out.json`, and delete the file.
+  The secret ARN is the `db_master_secret_arn` output.
+- **Change Terraform locally**: `cd infra/app && cp backend.hcl.example backend.hcl` (set the bucket), then `terraform init -backend-config=backend.hcl` and `terraform plan -var image_tag=<live sha> -var admin_email=<you>`.
+- **Tear down**: set `deletion_protection = false` on the Aurora cluster and `deletion_protection = "INACTIVE"` on the user pool, apply, then `terraform destroy`. A final DB snapshot is kept. Then destroy `infra/bootstrap`. Empty the ECR repo and the state bucket first.
+
+### Security notes
+
+- The API connects to Postgres as `klift_app`, which can read and write data but cannot change
+  the schema. It signs in with a short-lived IAM token and holds no password.
+- The master password exists only in an RDS-managed Secrets Manager secret that RDS rotates.
+  It is not in Terraform state or any Lambda environment. The pipeline reads it on each deploy
+  and hands it to `klift-migrate` in the invoke payload (ADR 0007).
+- Cognito self sign-up is off: only the user Terraform creates can sign in. TOTP MFA is available. Turn it on for your account.
+- The GitHub deploy role works only for workflow runs on `main` of your repo. Its
+  permissions are limited to eu-west-2, to IAM roles named `klift-*`, and to RDS-managed secrets.
+- `/readyz` checks the database, so in AWS it accepts only SigV4-signed calls (the deploy role).
+- API Gateway is throttled to 10 requests a second (burst 20) to cap the cost of abuse.
+
+## Configuration (environment variables)
+
+| Variable | Default | Notes |
+|---|---|---|
+| `DATABASE_URL` | – | Full URL. Takes priority over `DB_*` |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE` | –, 5432, klift, klift, –, require | Used when `DATABASE_URL` is empty. The password is URL-escaped for you |
+| `DB_IAM_AUTH` | false | Sign in with an RDS IAM token (needs boto3, which is in the Lambda image) |
+| `DB_POOL` | queue | `null` = one connection per request (Lambda; lets Aurora pause) |
+| `DB_CONNECT_RETRIES` | 4 | Retries while a paused Aurora resumes |
+| `APP_DB_ROLE` | – | Migrate only: create and grant this least-privilege login role |
+| `AUTH_MODE` | dev | `dev` = one fixed user, local only. `oidc` = Bearer JWT required |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID` | – | Cognito user pool issuer URL and app client id |
+| `OIDC_AUTHORIZE_URL`, `OIDC_TOKEN_URL`, `OIDC_LOGOUT_URL` | from discovery | Cognito hosted UI endpoints |
+| `OIDC_JWKS_JSON` | – | Static signing keys (no network needed). Otherwise fetched from the issuer |
+| `OIDC_SCOPE` | openid email | |
+| `CORS_ORIGINS` | – | e.g. `capacitor://localhost` for an iOS shell |
+
+## iPhone
+
+- **Now**: Safari → Share → Add to Home Screen. It opens full screen with its own icon.
+- **Same code in the App Store**: wrap `web/` with Capacitor. Set `CORS_ORIGINS=capacitor://localhost` and add the app's callback URL in `extra_callback_urls`.
+- **Native**: a SwiftUI app can call the same `/api/v1` with a Cognito token from `ASWebAuthenticationSession` (PKCE). No backend change is needed.
+
+## API (`/api/v1`, Bearer token)
+
+| Method | Path | |
+|---|---|---|
+| GET | `/config` | Public. How to sign in |
+| GET | `/bootstrap` | Everything for first load in one call |
+| GET | `/me` | Current user |
+| GET, POST | `/exercises` | Catalogue + your custom exercises |
+| DELETE | `/exercises/{id}` | Your custom exercise, if unused |
+| GET | `/exercises/{id}/records` | Rep maxes and top set per session |
+| GET, POST | `/entries` | Lift entries (`from`, `to`, `exercise_id`, `limit`) |
+| GET, PUT, DELETE | `/entries/{id}` | |
+| GET, POST | `/wods` | Benchmarks + your named WODs |
+| GET | `/wods/{id}/best` | Best result per scale |
+| GET, POST | `/wod-results` | |
+| PUT, DELETE | `/wod-results/{id}` | |
+| GET | `/bodyweight` | |
+| PUT, DELETE | `/bodyweight/{date}` | One weigh-in per day |
+| GET | `/export/lifts.csv` | All lift sets |
+
+Health: `/healthz` (process) and `/readyz` (database). In AWS, `/readyz` needs an IAM-signed
+request; unsigned calls get 403 from API Gateway.
+
+## What has been verified
+
+- 21 tests pass against PostgreSQL 16 (Python 3.13). They cover the API, user isolation, token
+  checks (with remote and static keys), the least-privilege app role, the Lambda handler (API,
+  static files, migrations, the password payload), connections with an IAM token, and that
+  unauthenticated calls never open a database connection.
+- `terraform validate` passes for both stacks (AWS provider 6.75), and `actionlint` passes for
+  both workflows.
+- The UI was checked in a 390 px phone viewport with no console errors.
+- Not run yet: `terraform plan`, the Lambda image build, and a real AWS deploy. CI runs
+  `terraform validate` on every pull request.
+
+## Conventions
+
+- All weights are in kg. Dumbbell weight is per hand. Kettlebell weight is per bell.
+- Warm-up sets are kept, but records ignore them.
+- Benchmark WOD loads are men's Rx, converted to kg.

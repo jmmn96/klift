@@ -1,0 +1,38 @@
+# Decision records
+
+Each file records one decision that is hard to reverse or that shapes later work: what we
+chose, what we rejected, and what it costs us. Git keeps the history; pull requests review it.
+
+| # | Decision | Status | Date |
+|---|---|---|---|
+| [0001](0001-hosting-lambda-aurora-serverless.md) | Host on Lambda + Aurora Serverless v2 at 0 ACU, not EKS | Accepted | 2026-12-16 |
+| [0002](0002-auth-cognito-pkce-static-jwks.md) | Cognito with PKCE; the API checks tokens against keys passed in at deploy | Accepted | 2026-12-16 |
+| [0003](0003-database-access-iam-app-role.md) | The API signs in to Postgres as a data-only role with IAM tokens | Accepted; partly superseded by 0007 | 2026-12-16 |
+| [0004](0004-deploy-order-migrate-before-rollout.md) | Deploy order: infra, then migrations, then code; migrations only add | Accepted | 2026-12-16 |
+| [0005](0005-records-actual-rep-maxes.md) | Records show real rep maxes, never estimated 1RMs | Accepted | 2026-12-15 |
+| [0006](0006-name-klift-single-repo.md) | Name the product Klift; keep app and infra in one repo | Accepted | 2026-12-18 |
+| [0007](0007-master-password-rds-managed-secret.md) | Keep the master password in an RDS-managed secret; the pipeline hands it to migrate | Accepted | 2026-12-18 |
+| [0008](0008-deploy-from-main-iam-only-readyz.md) | Deploy from main without GitHub environments; only the pipeline may call /readyz | Accepted | 2026-12-18 |
+
+## When to write one
+
+Write an ADR when a change:
+
+- picks or replaces infrastructure, a managed service, a library or a framework
+- changes the data model in a way that is hard to undo, or how data is accessed
+- changes sign-in, permissions or security boundaries
+- changes how code is built, tested or deployed
+- sets a product rule the app enforces (units, how records are counted, scoring)
+
+A bug fix, a refactor with no behaviour change, or a new screen that follows existing
+patterns does not need one.
+
+## How
+
+1. Copy [template.md](template.md) to `NNNN-short-title.md`, using the next free number.
+2. Fill it in. Name the options you rejected and why: they are the most useful part later.
+3. Add a row to the table above.
+4. Commit it in the same pull request as the change it describes.
+
+Never rewrite the decision in an accepted ADR. When a decision changes, write a new ADR,
+set the old one's status to `Superseded by NNNN` and link both ways.
