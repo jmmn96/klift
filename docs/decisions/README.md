@@ -13,7 +13,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0006](0006-name-klift-single-repo.md) | Name the product Klift; keep app and infra in one repo | Accepted | 2026-12-18 |
 | [0007](0007-master-password-rds-managed-secret.md) | Keep the master password in an RDS-managed secret; the pipeline hands it to migrate | Accepted | 2026-12-18 |
 | [0008](0008-deploy-from-main-iam-only-readyz.md) | Deploy from main without GitHub environments; only the pipeline may call /readyz | Accepted | 2026-12-18 |
-| [0009](0009-public-repo-all-rights-reserved.md) | Make the repo public, all rights reserved; protect main with a ruleset | Proposed | 2026-12-18 |
+| [0009](0009-public-repo-all-rights-reserved.md) | Make the repo public, all rights reserved; protect main with a ruleset | Accepted | 2026-12-18 |
 
 ## When to write one
 

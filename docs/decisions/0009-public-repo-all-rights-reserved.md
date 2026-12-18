@@ -1,6 +1,6 @@
 # 0009. Make the repo public, all rights reserved; protect main with a ruleset
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 - **Related:** [ADR 0008](0008-deploy-from-main-iam-only-readyz.md), [ADR 0006](0006-name-klift-single-repo.md); `LICENSE`
 
@@ -22,6 +22,8 @@ every change to reach `main` through a pull request with passing checks.
 - Each same-repo pull request runs `terraform plan` with a separate read-only AWS role. Fork
   pull requests never get AWS credentials.
 - The deploy trust on `main` (ADR 0008) stays.
+- Actions logs are public. `ADMIN_EMAIL` is a repository secret (masked), not a variable, and
+  the Terraform variable `admin_email` is `sensitive`. Fork pull requests need approval to run.
 
 ## Options considered
 
