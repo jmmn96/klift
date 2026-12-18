@@ -1,0 +1,31 @@
+# Local stack: Postgres 16 + migrations + app on http://localhost:8000 (no sign-in).
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: klift
+      POSTGRES_PASSWORD: klift
+      POSTGRES_DB: klift
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U klift"]
+      interval: 2s
+      retries: 30
+  migrate:
+    build: .
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      DATABASE_URL: postgresql://klift:klift@db:5432/klift
+    depends_on:
+      db: {condition: service_healthy}
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://klift:klift@db:5432/klift
+      AUTH_MODE: dev
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+volumes:
+  pgdata: {}
