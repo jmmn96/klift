@@ -1,0 +1,634 @@
+import { createAuth } from './auth.js';
+
+// ---------- helpers ------------------------------------------------------------
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const today = () => iso(new Date());
+const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
+const toD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const fd = s => {
+  if (s === today()) return 'Today';
+  if (s === iso(daysAgo(1))) return 'Yesterday';
+  const d = toD(s);
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
+};
+const fds = s => toD(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const num = v => { if (v == null || v === '') return null; const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
+const int = v => { const n = num(v); return n == null ? null : Math.round(n); };
+const kg = n => String(Math.round(n * 100) / 100);
+const norm = s => String(s).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+const upsert = (arr, o) => { const i = arr.findIndex(x => x.id === o.id); i < 0 ? arr.push(o) : (arr[i] = o); };
+const SCALE = { rx: 'Rx', scaled: 'Scaled', rx_plus: 'Rx+' };
+const short = s => { const t = String(s || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 3).join(' · ').replace(/:\s*·/g, ':'); return t.length > 90 ? t.slice(0, 89) + '…' : t; };
+
+let tt;
+function toast(msg, undo) {
+  const t = $('#toast');
+  t.replaceChildren();
+  const s = document.createElement('span'); s.textContent = msg; t.append(s);
+  if (undo) {
+    const b = document.createElement('button'); b.textContent = 'Undo';
+    b.onclick = () => { t.hidden = true; undo().catch(e => toast(e.message)); };
+    t.append(b);
+  }
+  t.hidden = false;
+  clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, undo ? 7000 : 2600);
+}
+const busy = (sel, on) => { const b = $(sel); if (b) b.disabled = on; };
+
+// ---------- state ---------------------------------------------------------------
+let auth;
+const S = { ex: [], exId: new Map(), use: new Map(), entries: [], results: [], wods: [], bw: [],
+  set: LS.get('klift.settings', { bar: '20', round: '1' }) };
+const blankSet = () => ({ w: '', r: '', rpe: '', side: null, wu: false });
+let L = { id: null, date: today(), ex: null, sets: [blankSet()], notes: '' }, act = 0;
+let W = { id: null, wodId: '', scale: 'rx', score: {} };
+let recEx = LS.get('klift.recex', null), recMode = 'lifts', baseAuto = true, chartR = [], chartB = { pts: [], avg: [] };
+
+async function api(path, { method = 'GET', body } = {}) {
+  const h = { Accept: 'application/json' };
+  const t = await auth.token();
+  if (t) h.Authorization = 'Bearer ' + t;
+  if (body !== undefined) h['Content-Type'] = 'application/json';
+  const r = await fetch('/api/v1' + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (r.status === 401 && auth.mode === 'oidc') { showGate(); throw new Error('Please sign in again'); }
+  if (!r.ok) {
+    let m = `${r.status} ${r.statusText}`;
+    try { const j = await r.json(); m = typeof j.detail === 'string' ? j.detail : (j.detail?.[0]?.msg || m); } catch { /* not json */ }
+    throw new Error(m);
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+// ---------- plates ---------------------------------------------------------------
+const PLATES = [25, 20, 15, 10, 5, 2.5, 2, 1.5, 1.25, 1, 0.5];
+const pcls = p => 'p' + String(p).replace('.', '-');
+const PCOL = { 25: '#d7261e', 20: '#2453c9', 15: '#f2c200', 10: '#1e9a4a', 5: '#f4f4f4', 2.5: '#d7261e', 2: '#2453c9', 1.5: '#f2c200', 1.25: '#c8ccd2', 1: '#1e9a4a', 0.5: '#f4f4f4' };
+function plates(total, bar) {
+  let side = (total - bar) / 2;
+  if (side < -1e-9) return null;
+  const out = [];
+  for (const p of PLATES) while (side >= p - 1e-9) { out.push(p); side -= p; }
+  return { out, left: Math.round(side * 200) / 100 };
+}
+const isBarbell = e => e && e.equipment === 'barbell';
+
+function drawBar() {
+  const e = L.ex, s = L.sets[act] || L.sets[L.sets.length - 1], w = num(s?.w), bar = +S.set.bar, box = $('#barbox');
+  $('#bigw').textContent = w != null ? kg(w) + ' kg' : '— kg';
+  let html = '<i class="sl"></i><i class="co"></i><i class="sh"></i><i class="co"></i><i class="sl"></i>', cap = '', empty = true;
+  if (!e) cap = 'Pick a lift and enter a weight';
+  else if (isBarbell(e)) {
+    if (w == null) cap = 'Enter a weight to see the plates';
+    else {
+      const r = plates(w, bar);
+      if (!r) cap = `Lighter than the ${bar} kg bar`;
+      else {
+        const pl = p => `<i class="${pcls(p)}"></i>`;
+        html = `<i class="sl"></i>${[...r.out].reverse().map(pl).join('')}<i class="co"></i><i class="sh"></i><i class="co"></i>${r.out.map(pl).join('')}<i class="sl"></i>`;
+        empty = false;
+        cap = r.out.length ? `${bar} kg bar + ${r.out.join(' · ')} each side` : `Empty ${bar} kg bar`;
+        if (r.left) cap += ` (${kg(r.left)} kg won't load)`;
+      }
+    }
+  } else if (e.equipment === 'dumbbell' || e.equipment === 'kettlebell') {
+    html = '<i class="hd o"></i><i class="hd"></i><i class="hl"></i><i class="hd"></i><i class="hd o"></i>';
+    empty = w == null; cap = e.equipment === 'dumbbell' ? 'Weight per hand' : 'Weight per bell';
+  } else cap = e.equipment === 'bodyweight' ? 'Bodyweight: enter kg only if you add load' : '';
+  box.innerHTML = html;
+  box.classList.toggle('empty', empty);
+  $('#barcap').textContent = cap;
+  $('#barkg').hidden = !!e && !isBarbell(e);
+}
+
+// ---------- summaries & list items ------------------------------------------------
+const setTxt = s => (s.weight_kg > 0 ? `${kg(s.weight_kg)}×${s.reps}` : `${s.reps} reps`) + (s.side ? ` ${s.side}` : '') + (s.rpe != null ? ` @${s.rpe}` : '');
+function summ(sets) {
+  const work = sets.filter(s => !s.is_warmup), wu = sets.length - work.length, use = work.length ? work : sets;
+  const parts = [];
+  for (const s of use) {
+    const t = setTxt(s), last = parts[parts.length - 1];
+    if (last && last.t === t) last.n++; else parts.push({ t, n: 1 });
+  }
+  return parts.map(p => p.n > 1 ? `${p.t} ×${p.n}` : p.t).join(', ') + (wu && work.length ? ` · +${wu} warm-up` : '');
+}
+const topW = e => Math.max(0, ...e.sets.filter(s => !s.is_warmup).map(s => s.weight_kg));
+const entryItem = e => `<button class="entry" data-entry="${esc(e.id)}"><b>${esc(e.exercise.name)}</b><span class="r">${topW(e) ? kg(topW(e)) + ' kg' : ''}</span><span class="s">${esc(summ(e.sets))}${e.notes ? ' · ' + esc(e.notes) : ''}</span></button>`;
+const resultItem = r => `<button class="entry" data-result="${esc(r.id)}"><b>${esc(r.title)}<span class="tag">${SCALE[r.scale]}</span></b><span class="r">${esc(r.score)}</span><span class="s">${esc(short(r.description))}${r.notes ? ' · ' + esc(r.notes) : ''}</span></button>`;
+
+// WOD ranking (mirror of app/scoring.py): smaller key = better
+const rank = r => {
+  switch (r.score_type) {
+    case 'time': return r.capped ? [1, -(r.reps || 0)] : [0, r.time_s];
+    case 'rounds_reps': return [-(r.rounds || 0), -(r.reps || 0)];
+    case 'reps': return [-(r.reps || 0)];
+    case 'load': return [-(r.load_kg || 0)];
+    default: return [-(r.amount || 0)];
+  }
+};
+const better = (a, b) => { const x = rank(a), y = rank(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i]; return false; };
+function bests(wodId) {
+  const rs = S.results.filter(r => r.wod_id === wodId), b = {};
+  for (const r of rs) if (!b[r.scale] || better(r, b[r.scale])) b[r.scale] = r;
+  return { b, n: rs.length };
+}
+const bestTxt = ({ b }) => ['rx_plus', 'rx', 'scaled'].filter(k => b[k]).map(k => `${SCALE[k]} ${b[k].score} (${fds(b[k].performed_on)})`).join(' · ');
+
+// ---------- LIFT view ---------------------------------------------------------------
+function saveDraft() {
+  LS.set('klift.draft', { id: L.id, date: L.date, exId: L.ex?.id ?? null, sets: L.sets, notes: L.notes });
+}
+function restoreDraft() {
+  const d = LS.get('klift.draft', null);
+  if (!d) return;
+  const filled = d.exId || d.notes || (d.sets || []).some(s => s.w || s.r);
+  L = { id: d.id || null, date: filled ? d.date || today() : today(), ex: S.exId.get(d.exId) || null,
+    sets: d.sets?.length ? d.sets : [blankSet()], notes: d.notes || '' };
+}
+function renderSets() {
+  const uni = !!L.ex?.unilateral, cls = 'set' + (uni ? ' uni' : '');
+  $('#l-sets').innerHTML = `<div class="${cls} head"><span>#</span><span>kg</span><span>Reps</span><span>RPE</span>${uni ? '<span>Side</span>' : ''}<span>Warm</span><span></span></div>` +
+    L.sets.map((s, i) => `<div class="${cls}"><span class="n">${i + 1}</span>` +
+      `<input data-i="${i}" data-k="w" inputmode="decimal" value="${esc(s.w)}" placeholder="kg" aria-label="Set ${i + 1} weight in kg">` +
+      `<input data-i="${i}" data-k="r" inputmode="numeric" value="${esc(s.r)}" placeholder="reps" aria-label="Set ${i + 1} reps">` +
+      `<input data-i="${i}" data-k="rpe" inputmode="decimal" value="${esc(s.rpe)}" placeholder="RPE" aria-label="Set ${i + 1} RPE">` +
+      (uni ? `<button class="tog" data-side="${i}" aria-pressed="${!!s.side}" aria-label="Set ${i + 1} side">${s.side || '–'}</button>` : '') +
+      `<button class="tog" data-wu="${i}" aria-pressed="${!!s.wu}" aria-label="Set ${i + 1} is a warm-up">W</button>` +
+      `<button class="x" data-del="${i}" aria-label="Remove set ${i + 1}">×</button></div>`).join('');
+}
+function renderLast() {
+  const e = L.ex && S.entries.filter(x => x.exercise.id === L.ex.id && x.id !== L.id)
+    .sort((a, b) => b.performed_on.localeCompare(a.performed_on) || b.created_at.localeCompare(a.created_at))[0];
+  $('#l-last').textContent = e ? `Last time (${fd(e.performed_on)}): ${summ(e.sets)}` : (L.ex ? `First time logging ${L.ex.name}.` : '');
+}
+function renderRecent() {
+  const seen = new Set(), names = [];
+  for (const e of [...S.entries].sort((a, b) => b.created_at.localeCompare(a.created_at))) {
+    if (!seen.has(e.exercise.id) && S.exId.has(e.exercise.id)) { seen.add(e.exercise.id); names.push(S.exId.get(e.exercise.id)); }
+    if (names.length >= 8) break;
+  }
+  if (!names.length) ['Snatch', 'Clean & jerk', 'Power clean', 'Front squat', 'Back squat'].forEach(n => { const e = S.ex.find(x => x.name === n && !x.custom); if (e) names.push(e); });
+  $('#l-recent').innerHTML = names.map(e => `<button data-pick="${e.id}">${esc(e.name)}</button>`).join('');
+}
+function renderDay() {
+  const d = L.date;
+  $('#l-dayh').textContent = d === today() ? 'Today' : fd(d);
+  const items = [...S.entries.filter(e => e.performed_on === d).sort((a, b) => a.created_at.localeCompare(b.created_at)).map(entryItem),
+    ...S.results.filter(r => r.performed_on === d).map(resultItem)];
+  $('#l-day').innerHTML = items.join('') || '<p class="mute">Nothing logged on this day yet.</p>';
+}
+function renderLiftForm() {
+  $('#l-date').value = L.date;
+  $('#l-q').value = L.ex ? L.ex.name : '';
+  $('#l-notes').value = L.notes;
+  $('#l-cancel').hidden = $('#l-del').hidden = !L.id;
+  $('#l-save').textContent = L.id ? 'Update lift' : 'Save lift';
+  $('#l-new').hidden = true;
+  act = Math.min(act, L.sets.length - 1);
+  renderSets(); renderLast(); drawBar(); renderDay();
+}
+function resetLift(date) {
+  L = { id: null, date: date || today(), ex: null, sets: [blankSet()], notes: '' }; act = 0;
+  saveDraft(); renderLiftForm();
+}
+function selectEx(e) {
+  L.ex = e; $('#l-q').value = e.name; hideList(); $('#l-new').hidden = true;
+  renderSets(); renderLast(); drawBar(); saveDraft();
+}
+function search(q) {
+  const n = norm(q); if (!n) return [];
+  const words = n.split(' '), out = [];
+  for (const e of S.ex) {
+    let score = null;
+    for (const h of [e.name, ...(e.aliases || [])].map(norm)) {
+      const s = h === n ? 0 : h.startsWith(n) ? 1 : words.every(w => h.includes(w)) ? 2 : null;
+      if (s != null && (score == null || s < score)) score = s;
+    }
+    if (score != null) out.push([score, e]);
+  }
+  return out.sort((a, b) => a[0] - b[0] || (S.use.get(b[1].id) || 0) - (S.use.get(a[1].id) || 0) || a[1].name.length - b[1].name.length)
+    .slice(0, 12).map(x => x[1]);
+}
+function showList() {
+  const q = $('#l-q').value.trim(), m = search(q), exact = m.some(e => norm(e.name) === norm(q));
+  let h = m.map(e => `<button role="option" data-ex="${e.id}">${esc(e.name)}<span>${esc(e.category)}</span></button>`).join('');
+  if (q && !exact) h += `<button class="new" data-new="1">+ Create “${esc(q)}”</button>`;
+  const list = $('#l-list'); list.innerHTML = h; list.hidden = !h;
+  $('#l-q').setAttribute('aria-expanded', String(!!h));
+}
+function hideList() { $('#l-list').hidden = true; $('#l-q').setAttribute('aria-expanded', 'false'); }
+
+async function saveLift() {
+  if (!L.ex) { toast('Pick an exercise from the list'); $('#l-q').focus(); return; }
+  const sets = L.sets.map(s => ({ weight_kg: num(s.w) ?? 0, reps: int(s.r) ?? 0, rpe: num(s.rpe), side: s.side || null, is_warmup: !!s.wu }))
+    .filter(s => s.reps > 0);
+  if (!sets.length) { toast('Add reps to at least one set'); return; }
+  if (sets.some(s => s.rpe != null && (s.rpe < 1 || s.rpe > 10))) { toast('RPE runs from 1 to 10'); return; }
+  const body = { performed_on: L.date || today(), exercise_id: L.ex.id, notes: L.notes.trim(), sets };
+  busy('#l-save', true);
+  try {
+    const was = !!L.id;
+    const saved = was ? await api('/entries/' + L.id, { method: 'PUT', body }) : await api('/entries', { method: 'POST', body });
+    upsert(S.entries, saved);
+    resetLift(body.performed_on);
+    refresh();
+    toast(was ? 'Lift updated' : `Saved ${saved.exercise.name}`);
+  } catch (e) { toast(e.message); } finally { busy('#l-save', false); }
+}
+const entryBody = e => ({ performed_on: e.performed_on, exercise_id: e.exercise.id, notes: e.notes,
+  sets: e.sets.map(({ weight_kg, reps, rpe, side, is_warmup }) => ({ weight_kg, reps, rpe, side, is_warmup })) });
+async function deleteLift() {
+  const e = S.entries.find(x => x.id === L.id); if (!e) return;
+  try {
+    await api('/entries/' + e.id, { method: 'DELETE' });
+    S.entries = S.entries.filter(x => x.id !== e.id);
+    resetLift(L.date); refresh();
+    toast('Lift deleted', async () => { upsert(S.entries, await api('/entries', { method: 'POST', body: entryBody(e) })); refresh(); toast('Restored'); });
+  } catch (err) { toast(err.message); }
+}
+function editLift(e) {
+  L = { id: e.id, date: e.performed_on, ex: S.exId.get(e.exercise.id) || e.exercise, notes: e.notes || '',
+    sets: e.sets.map(s => ({ w: s.weight_kg ? String(s.weight_kg) : '', r: String(s.reps), rpe: s.rpe != null ? String(s.rpe) : '', side: s.side, wu: s.is_warmup })) };
+  act = 0; saveDraft(); renderLiftForm();
+  if (location.hash !== '#lift') location.hash = 'lift'; else scrollTo(0, 0);
+}
+
+function initLift() {
+  $('#barkg').value = S.set.bar;
+  $('#barkg').onchange = e => { S.set.bar = e.target.value; LS.set('klift.settings', S.set); drawBar(); renderPct(); };
+  $('#l-date').onchange = e => { L.date = e.target.value || today(); saveDraft(); renderDay(); };
+  $('#l-notes').oninput = e => { L.notes = e.target.value; saveDraft(); };
+  const q = $('#l-q');
+  q.oninput = () => { if (L.ex && q.value !== L.ex.name) { L.ex = null; renderSets(); drawBar(); renderLast(); saveDraft(); } showList(); };
+  q.onfocus = () => { if (!L.ex) showList(); };
+  q.onblur = () => setTimeout(hideList, 150);
+  q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#l-list [data-ex]')?.click(); } if (e.key === 'Escape') hideList(); };
+  $('#l-list').addEventListener('mousedown', e => e.preventDefault());
+  $('#l-list').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.ex) selectEx(S.exId.get(+b.dataset.ex));
+    else if (b.dataset.new) { hideList(); $('#l-new').hidden = false; }
+  };
+  $('#l-recent').onclick = e => { const b = e.target.closest('[data-pick]'); if (b) selectEx(S.exId.get(+b.dataset.pick)); };
+  $('#l-new-go').onclick = async () => {
+    const name = $('#l-q').value.trim(); if (!name) return;
+    busy('#l-new-go', true);
+    try {
+      const ex = await api('/exercises', { method: 'POST', body: { name, category: 'Custom', equipment: $('#l-new-eq').value, unilateral: $('#l-new-uni').checked } });
+      S.ex.push(ex); S.exId.set(ex.id, ex); selectEx(ex); toast(`Created ${ex.name}`);
+    } catch (err) { toast(err.message); } finally { busy('#l-new-go', false); }
+  };
+  const sets = $('#l-sets');
+  sets.addEventListener('input', e => {
+    const t = e.target; if (!t.dataset.k) return;
+    L.sets[+t.dataset.i][t.dataset.k] = t.value; act = +t.dataset.i; saveDraft();
+    if (t.dataset.k === 'w') drawBar();
+  });
+  sets.addEventListener('focusin', e => { if (e.target.dataset.i) { act = +e.target.dataset.i; drawBar(); } });
+  sets.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.del) {
+      L.sets.splice(+b.dataset.del, 1); if (!L.sets.length) L.sets.push(blankSet());
+      act = Math.min(act, L.sets.length - 1); renderSets(); drawBar(); saveDraft();
+    } else if (b.dataset.wu) {
+      const s = L.sets[+b.dataset.wu]; s.wu = !s.wu; b.setAttribute('aria-pressed', String(s.wu)); saveDraft();
+    } else if (b.dataset.side) {
+      const s = L.sets[+b.dataset.side]; s.side = s.side === null ? 'L' : s.side === 'L' ? 'R' : null;
+      b.textContent = s.side || '–'; b.setAttribute('aria-pressed', String(!!s.side)); saveDraft();
+    }
+  });
+  $('#l-add').onclick = () => {
+    const l = L.sets[L.sets.length - 1] || blankSet();
+    L.sets.push({ w: l.w, r: l.r, rpe: '', side: l.side === 'L' ? 'R' : l.side === 'R' ? 'L' : null, wu: false });
+    act = L.sets.length - 1; renderSets(); drawBar(); saveDraft();
+    $(`#l-sets [data-i="${act}"][data-k="w"]`)?.focus();
+  };
+  $('#l-save').onclick = saveLift;
+  $('#l-cancel').onclick = () => resetLift(L.date);
+  $('#l-del').onclick = deleteLift;
+}
+
+// ---------- WOD view ------------------------------------------------------------------
+const curWod = () => S.wods.find(x => String(x.id) === String(W.wodId));
+function renderWodPicker() {
+  const g = { girl: 'The Girls', hero: 'Hero WODs', benchmark: 'Benchmarks', custom: 'My WODs' };
+  let h = '<option value="">Class WOD: type it in</option>';
+  for (const c of Object.keys(g)) {
+    const ws = S.wods.filter(w => w.category === c);
+    if (ws.length) h += `<optgroup label="${g[c]}">${ws.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('')}</optgroup>`;
+  }
+  $('#w-pick').innerHTML = h; $('#w-pick').value = W.wodId;
+}
+function renderScore() {
+  const w = curWod(), type = w ? w.score_type : $('#w-type').value, s = W.score;
+  const f = (k, l, ph, mode = 'numeric') => `<label>${l}<input data-s="${k}" inputmode="${mode}" value="${esc(s[k] ?? '')}" placeholder="${ph}"></label>`;
+  let h;
+  if (type === 'time') h = (s.capped ? f('reps', 'Reps finished', '180') : f('min', 'Minutes', '4') + f('sec', 'Seconds', '32')) +
+    `<label class="chk"><input type="checkbox" data-s="capped"${s.capped ? ' checked' : ''}>Hit the time cap</label>`;
+  else if (type === 'rounds_reps') h = f('rounds', 'Rounds', '12') + f('reps', 'Extra reps', '7');
+  else if (type === 'reps') h = f('reps', 'Total reps', '250');
+  else if (type === 'load') h = f('load', 'Load kg', '95', 'decimal');
+  else if (type === 'calories') h = f('amount', 'Calories', '60', 'decimal');
+  else h = f('amount', 'Metres', '5000', 'decimal');
+  $('#w-score').innerHTML = h;
+}
+function renderWodForm() {
+  const w = curWod();
+  $('#w-pick').value = W.wodId;
+  $('#w-bench').hidden = !w; $('#w-class').hidden = !!w;
+  if (w) {
+    $('#w-desc').textContent = w.description + (w.time_cap_s ? `\nTime cap: ${Math.round(w.time_cap_s / 60)} min` : '');
+    const b = bests(w.id);
+    $('#w-best').textContent = b.n ? `Your best: ${bestTxt(b)}. ${b.n} result${b.n > 1 ? 's' : ''} logged.` : 'First time logging this one.';
+  }
+  $$('#w-scale button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === W.scale)));
+  $('#w-cancel').hidden = $('#w-del').hidden = !W.id;
+  $('#w-save').textContent = W.id ? 'Update result' : 'Save result';
+  $('#w-keep').closest('label').hidden = !!W.id;
+  renderScore();
+}
+function renderWodRecent() {
+  const rs = [...S.results].sort((a, b) => b.performed_on.localeCompare(a.performed_on) || b.created_at.localeCompare(a.created_at)).slice(0, 8);
+  const g = new Map();
+  for (const r of rs) { if (!g.has(r.performed_on)) g.set(r.performed_on, []); g.get(r.performed_on).push(resultItem(r)); }
+  $('#w-recent').innerHTML = [...g].map(([d, hs]) => `<div class="day"><h3>${esc(fd(d))}</h3>${hs.join('')}</div>`).join('') || '<p class="mute">No WODs logged yet.</p>';
+}
+function resetWod() {
+  W = { id: null, wodId: W.wodId, scale: 'rx', score: {} };
+  $('#w-date').value = today(); $('#w-rpe').value = ''; $('#w-notes').value = '';
+  if (!W.wodId) { $('#w-title').value = ''; $('#w-text').value = ''; $('#w-keep').checked = false; }
+  renderWodForm();
+}
+async function saveWod() {
+  const w = curWod(), type = w ? w.score_type : $('#w-type').value, s = W.score;
+  const body = { performed_on: $('#w-date').value || today(), scale: W.scale, rpe: num($('#w-rpe').value), notes: $('#w-notes').value.trim() };
+  if (w) body.wod_id = w.id;
+  else {
+    Object.assign(body, { title: $('#w-title').value.trim(), description: $('#w-text').value.trim(), score_type: type });
+    if (!body.title) { toast('Give the WOD a title'); $('#w-title').focus(); return; }
+  }
+  if (type === 'time') {
+    if (s.capped) Object.assign(body, { capped: true, reps: int(s.reps) });
+    else { body.time_s = Math.round((num(s.min) || 0) * 60 + (num(s.sec) || 0)); if (!body.time_s) { toast('Enter your time'); return; } }
+  } else if (type === 'rounds_reps') Object.assign(body, { rounds: int(s.rounds), reps: int(s.reps) ?? 0 });
+  else if (type === 'reps') body.reps = int(s.reps);
+  else if (type === 'load') body.load_kg = num(s.load);
+  else body.amount = num(s.amount);
+  busy('#w-save', true);
+  try {
+    if (!w && !W.id && $('#w-keep').checked) {
+      const nw = await api('/wods', { method: 'POST', body: { name: body.title, score_type: type, description: body.description } });
+      S.wods.push(nw); body.wod_id = nw.id; W.wodId = String(nw.id); renderWodPicker();
+    }
+    const was = !!W.id;
+    const saved = was ? await api('/wod-results/' + W.id, { method: 'PUT', body }) : await api('/wod-results', { method: 'POST', body });
+    upsert(S.results, saved);
+    const prior = saved.wod_id ? bests(saved.wod_id).b[saved.scale] : null;
+    resetWod(); refresh();
+    toast(was ? 'Result updated' : prior && prior.id === saved.id && bests(saved.wod_id).n > 1 ? `New best: ${saved.score}` : `Saved ${saved.title}: ${saved.score}`);
+  } catch (e) { toast(e.message); } finally { busy('#w-save', false); }
+}
+const resultBody = r => ({ performed_on: r.performed_on, wod_id: r.wod_id, title: r.title, description: r.description, score_type: r.score_type,
+  time_s: r.time_s, rounds: r.rounds, reps: r.reps, load_kg: r.load_kg, amount: r.amount, capped: r.capped, scale: r.scale, rpe: r.rpe, notes: r.notes });
+async function deleteWod() {
+  const r = S.results.find(x => x.id === W.id); if (!r) return;
+  try {
+    await api('/wod-results/' + r.id, { method: 'DELETE' });
+    S.results = S.results.filter(x => x.id !== r.id); resetWod(); refresh();
+    toast('Result deleted', async () => { upsert(S.results, await api('/wod-results', { method: 'POST', body: resultBody(r) })); refresh(); toast('Restored'); });
+  } catch (err) { toast(err.message); }
+}
+function editResult(r) {
+  W = { id: r.id, wodId: r.wod_id ? String(r.wod_id) : '', scale: r.scale,
+    score: { min: r.time_s ? String(Math.floor(r.time_s / 60)) : '', sec: r.time_s ? String(r.time_s % 60) : '', capped: r.capped,
+      reps: r.reps ?? '', rounds: r.rounds ?? '', load: r.load_kg ?? '', amount: r.amount ?? '' } };
+  $('#w-date').value = r.performed_on; $('#w-rpe').value = r.rpe ?? ''; $('#w-notes').value = r.notes || '';
+  if (!r.wod_id) { $('#w-title').value = r.title; $('#w-text').value = r.description; $('#w-type').value = r.score_type; }
+  renderWodForm();
+  if (location.hash !== '#wod') location.hash = 'wod'; else scrollTo(0, 0);
+}
+function initWod() {
+  $('#w-date').value = today();
+  renderWodPicker();
+  $('#w-pick').onchange = e => { W.wodId = e.target.value; W.score = {}; renderWodForm(); };
+  $('#w-type').onchange = () => { W.score = {}; renderScore(); };
+  $('#w-score').addEventListener('input', e => { const k = e.target.dataset.s; if (k && k !== 'capped') W.score[k] = e.target.value; });
+  $('#w-score').addEventListener('change', e => { if (e.target.dataset.s === 'capped') { W.score.capped = e.target.checked; renderScore(); } });
+  $('#w-scale').onclick = e => { const b = e.target.closest('button'); if (b) { W.scale = b.dataset.v; renderWodForm(); } };
+  $('#w-save').onclick = saveWod;
+  $('#w-cancel').onclick = () => { W.id = null; resetWod(); };
+  $('#w-del').onclick = deleteWod;
+  renderWodForm();
+}
+
+// ---------- HISTORY -------------------------------------------------------------------
+function renderHistory() {
+  const q = norm($('#h-q').value);
+  const items = [...S.entries.map(e => ({ d: e.performed_on, t: e.created_at, n: e.exercise.name, h: () => entryItem(e) })),
+    ...S.results.map(r => ({ d: r.performed_on, t: r.created_at, n: r.title, h: () => resultItem(r) }))]
+    .filter(x => !q || norm(x.n).includes(q))
+    .sort((a, b) => b.d.localeCompare(a.d) || a.t.localeCompare(b.t));
+  const shown = items.slice(0, 400), g = new Map();
+  for (const x of shown) { if (!g.has(x.d)) g.set(x.d, []); g.get(x.d).push(x.h()); }
+  $('#h-list').innerHTML = [...g].map(([d, hs]) => `<div class="day"><h3>${esc(fd(d))}</h3>${hs.join('')}</div>`).join('') +
+    (items.length > shown.length ? `<p class="mute">Showing the latest ${shown.length} of ${items.length}. Filter to find older ones.</p>` : '') ||
+    `<p class="mute">${S.entries.length + S.results.length ? 'Nothing matches that filter.' : 'Nothing logged yet. Start on the Lift or WOD tab.'}</p>`;
+}
+async function exportCsv() {
+  busy('#h-csv', true);
+  try {
+    const t = await auth.token(), r = await fetch('/api/v1/export/lifts.csv', { headers: t ? { Authorization: 'Bearer ' + t } : {} });
+    if (!r.ok) throw new Error('Export failed: ' + r.status);
+    const url = URL.createObjectURL(await r.blob()), a = document.createElement('a');
+    a.href = url; a.download = `lifts-${today()}.csv`; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  } catch (e) { toast(e.message); } finally { busy('#h-csv', false); }
+}
+
+// ---------- RECORDS -----------------------------------------------------------------
+let lastRec = null;
+async function renderRecords() {
+  $('#r-lifts').hidden = recMode !== 'lifts'; $('#r-wods').hidden = recMode !== 'wods'; $('#r-empty').hidden = true;
+  $$('#r-mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === recMode)));
+  if (recMode === 'wods') return renderWodBests();
+  const ids = [...new Set(S.entries.map(e => e.exercise.id))].sort((a, b) => (S.use.get(b) || 0) - (S.use.get(a) || 0));
+  $('#r-empty').hidden = !!ids.length; $('#r-lifts').hidden = !ids.length;
+  if (!ids.length) return;
+  if (!ids.includes(recEx)) recEx = ids[0];
+  const name = id => S.exId.get(id)?.name || S.entries.find(e => e.exercise.id === id).exercise.name;
+  $('#r-ex').innerHTML = ids.map(id => `<option value="${id}"${id === recEx ? ' selected' : ''}>${esc(name(id))}</option>`).join('');
+  let rec;
+  try { rec = await api(`/exercises/${recEx}/records`); } catch (e) { toast(e.message); return; }
+  if (rec.exercise.id !== recEx) return; // a newer selection is loading
+  lastRec = rec;
+  const rm = rec.rep_maxes, one = rm.find(m => m.reps === 1), heaviest = rm.reduce((b, m) => (!b || m.weight_kg > b.weight_kg ? m : b), null);
+  $('#r-title').textContent = one ? `${rec.exercise.name}: best single ${kg(one.weight_kg)} kg`
+    : heaviest ? `${rec.exercise.name}: best ${kg(heaviest.weight_kg)} kg × ${heaviest.reps}`
+    : rec.best_reps_bodyweight ? `${rec.exercise.name}: best set ${rec.best_reps_bodyweight} reps` : rec.exercise.name;
+  const last = rec.sessions[rec.sessions.length - 1];
+  $('#r-kpis').innerHTML = [['Sessions', rec.sessions.length], ['Last session', last ? fds(last.performed_on) : '—'],
+    ['Last top set', last && last.top_weight_kg ? kg(last.top_weight_kg) + ' kg' : '—']]
+    .map(([k, v]) => `<div><span class="mute">${k}</span><b>${esc(v)}</b></div>`).join('');
+  $('#r-rm').innerHTML = rm.length
+    ? `<thead><tr><th>Reps</th><th>Best kg</th><th>Date</th><th>RPE</th></tr></thead><tbody>${rm.map(m => `<tr><td>${m.reps}</td><td><b>${kg(m.weight_kg)}</b></td><td>${esc(fds(m.performed_on))}</td><td>${m.rpe ?? '—'}</td></tr>`).join('')}</tbody>`
+    : '<tbody><tr><td class="mute">No weighted working sets yet.</td></tr></tbody>';
+  chartR = rec.sessions.filter(s => s.top_weight_kg > 0).map(s => ({ d: s.performed_on, v: s.top_weight_kg }));
+  drawLine($('#r-chart'), chartR, []);
+  if (baseAuto) $('#p-base').value = one ? kg(one.weight_kg) : '';
+  renderPct();
+}
+function renderPct() {
+  const b = num($('#p-base').value), rd = +S.set.round, bar = +S.set.bar, t = $('#p-table'), ex = lastRec?.exercise;
+  if (!b) { t.innerHTML = '<tbody><tr><td class="mute">Log a single, or type a base weight, to fill this table.</td></tr></tbody>'; return; }
+  const showPl = isBarbell(ex);
+  t.innerHTML = `<thead><tr><th>%</th><th>kg</th>${showPl ? '<th>Plates each side</th>' : ''}</tr></thead><tbody>` +
+    [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105].map(p => {
+      const w = Math.round(b * p / 100 / rd) * rd, r = showPl ? plates(w, bar) : null;
+      const pl = r ? (r.out.map(x => `<span class="dot" data-c="${x}"></span>${x}`).join(' ') || 'empty bar') + (r.left ? ` +${kg(r.left)}` : '') : 'under the bar';
+      return `<tr><td>${p}%</td><td><b>${kg(w)}</b></td>${showPl ? `<td>${pl}</td>` : ''}</tr>`;
+    }).join('') + '</tbody>';
+  $$('#p-table .dot').forEach(d => { d.style.background = PCOL[d.dataset.c]; }); // CSSOM: allowed by the CSP
+}
+function renderWodBests() {
+  const ids = [...new Set(S.results.filter(r => r.wod_id).map(r => r.wod_id))];
+  $('#r-wlist').innerHTML = ids.map(id => {
+    const w = S.wods.find(x => x.id === id), b = bests(id);
+    return w ? `<button class="entry" data-wod="${id}"><b>${esc(w.name)}</b><span class="r">${esc((b.b.rx_plus || b.b.rx || b.b.scaled).score)}</span><span class="s">${esc(bestTxt(b))} · ${b.n} logged</span></button>` : '';
+  }).join('') || '<p class="mute">Log a benchmark or a saved WOD to see your bests here.</p>';
+}
+function initRecords() {
+  $('#r-mode').onclick = e => { const b = e.target.closest('button'); if (b) { recMode = b.dataset.v; renderRecords(); } };
+  $('#r-ex').onchange = e => { recEx = +e.target.value; LS.set('klift.recex', recEx); baseAuto = true; renderRecords(); };
+  $('#p-base').oninput = () => { baseAuto = false; renderPct(); };
+  $('#p-round').value = S.set.round;
+  $('#p-round').onchange = e => { S.set.round = e.target.value; LS.set('klift.settings', S.set); renderPct(); };
+  $('#r-wlist').onclick = e => { const b = e.target.closest('[data-wod]'); if (b) { W.wodId = b.dataset.wod; W.id = null; resetWod(); location.hash = 'wod'; } };
+}
+
+// ---------- BODY ------------------------------------------------------------------------
+function renderBody() {
+  const A = [...S.bw].sort((a, b) => a.measured_on.localeCompare(b.measured_on));
+  const avg = A.map(o => {
+    const t = toD(o.measured_on).getTime(), win = A.filter(x => { const u = toD(x.measured_on).getTime(); return u <= t && u > t - 7 * 864e5; });
+    return { d: o.measured_on, v: win.reduce((s, x) => s + x.weight_kg, 0) / win.length };
+  });
+  chartB = { pts: A.map(o => ({ d: o.measured_on, v: o.weight_kg })), avg };
+  drawLine($('#b-chart'), chartB.pts, chartB.avg);
+  if (!A.length) {
+    $('#b-title').textContent = 'Bodyweight'; $('#b-kpis').innerHTML = '';
+    $('#b-list').innerHTML = '<p class="mute">Weigh in at the same time each morning for a clean trend.</p>'; return;
+  }
+  const last = avg[avg.length - 1], tl = toD(last.d).getTime();
+  const prev = [...avg].reverse().find(q => toD(q.d).getTime() <= tl - 28 * 864e5);
+  const ch = prev ? last.v - prev.v : null, sign = c => (c > 0 ? '+' : c < 0 ? '−' : '±') + kg(Math.abs(c)).replace(/(\.\d)\d+/, '$1');
+  const r1 = v => (Math.round(v * 10) / 10).toFixed(1);
+  $('#b-title').textContent = `7-day average ${r1(last.v)} kg` + (ch != null ? `, ${sign(ch)} kg in 4 weeks` : '');
+  const latest = A[A.length - 1];
+  $('#b-kpis').innerHTML = [['Latest', `${r1(latest.weight_kg)} kg`], ['7-day avg', `${r1(last.v)} kg`], ['4-week change', ch != null ? sign(ch) + ' kg' : 'Needs 4 wk']]
+    .map(([k, v]) => `<div><span class="mute">${k}</span><b>${esc(v)}</b></div>`).join('');
+  $('#b-list').innerHTML = '<h3>Recent weigh-ins</h3>' + [...A].reverse().slice(0, 14).map(o =>
+    `<div class="entry"><b>${esc(fd(o.measured_on))}</b><span class="r">${r1(o.weight_kg)} kg <button class="ghost" data-bdel="${o.measured_on}" aria-label="Delete weigh-in for ${esc(fd(o.measured_on))}">×</button></span></div>`).join('');
+}
+function initBody() {
+  $('#b-date').value = today();
+  $('#b-form').onsubmit = async e => {
+    e.preventDefault();
+    const v = num($('#b-kg').value), d = $('#b-date').value || today();
+    if (!v || v < 20 || v > 400) { toast('Enter your weight in kg'); return; }
+    try { upsertBw(await api('/bodyweight/' + d, { method: 'PUT', body: { weight_kg: v } })); $('#b-kg').value = ''; renderBody(); toast('Weigh-in saved'); }
+    catch (err) { toast(err.message); }
+  };
+  $('#b-list').onclick = async e => {
+    const b = e.target.closest('[data-bdel]'); if (!b) return;
+    const o = S.bw.find(x => x.measured_on === b.dataset.bdel);
+    try {
+      await api('/bodyweight/' + o.measured_on, { method: 'DELETE' });
+      S.bw = S.bw.filter(x => x !== o); renderBody();
+      toast('Weigh-in deleted', async () => { upsertBw(await api('/bodyweight/' + o.measured_on, { method: 'PUT', body: { weight_kg: o.weight_kg } })); renderBody(); });
+    } catch (err) { toast(err.message); }
+  };
+}
+const upsertBw = o => { const i = S.bw.findIndex(x => x.measured_on === o.measured_on); i < 0 ? S.bw.push(o) : (S.bw[i] = o); };
+
+// ---------- chart -------------------------------------------------------------------------
+function drawLine(svg, pts, avg) {
+  const W_ = svg.clientWidth || 320, H = 200, p = { l: 42, r: 12, t: 12, b: 28 };
+  svg.setAttribute('viewBox', `0 0 ${W_} ${H}`);
+  if (!pts.length) { svg.innerHTML = `<text x="${W_ / 2}" y="${H / 2}" text-anchor="middle" class="ax">No data yet</text>`; return; }
+  const xs = pts.map(q => toD(q.d).getTime()), vs = pts.map(q => q.v).concat(avg.map(q => q.v));
+  let x0 = Math.min(...xs), x1 = Math.max(...xs); if (x0 === x1) { x0 -= 3 * 864e5; x1 += 3 * 864e5; }
+  let y0 = Math.min(...vs), y1 = Math.max(...vs); const py = Math.max((y1 - y0) * 0.15, 1); y0 -= py; y1 += py;
+  const X = d => p.l + (toD(d).getTime() - x0) / (x1 - x0) * (W_ - p.l - p.r), Y = v => p.t + (1 - (v - y0) / (y1 - y0)) * (H - p.t - p.b);
+  let g = '';
+  for (let i = 0; i <= 3; i++) { const v = y0 + (y1 - y0) * i / 3; g += `<line x1="${p.l}" x2="${W_ - p.r}" y1="${Y(v)}" y2="${Y(v)}" class="gl"/><text x="${p.l - 6}" y="${Y(v) + 4}" text-anchor="end" class="ax">${Math.round(v * 10) / 10}</text>`; }
+  g += `<text x="${p.l}" y="${H - 8}" class="ax">${esc(fds(pts[0].d))}</text>`;
+  if (pts.length > 1) g += `<text x="${W_ - p.r}" y="${H - 8}" text-anchor="end" class="ax">${esc(fds(pts[pts.length - 1].d))}</text>`;
+  const path = a => a.map((q, i) => (i ? 'L' : 'M') + X(q.d).toFixed(1) + ' ' + Y(q.v).toFixed(1)).join('');
+  if (avg.length > 1) g += `<path d="${path(avg)}" class="avg"/>`; else if (!avg.length && pts.length > 1) g += `<path d="${path(pts)}" class="ln"/>`;
+  g += pts.map(q => `<circle cx="${X(q.d).toFixed(1)}" cy="${Y(q.v).toFixed(1)}" r="${avg.length ? 3 : 4.5}" class="${avg.length ? 'dt2' : 'dt'}"/>`).join('');
+  svg.innerHTML = g;
+}
+const ro = new ResizeObserver(() => { drawLine($('#r-chart'), chartR, []); drawLine($('#b-chart'), chartB.pts, chartB.avg); });
+
+// ---------- routing & boot ------------------------------------------------------------------
+const VIEWS = ['lift', 'wod', 'history', 'records', 'body'];
+function current() { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : 'lift'; }
+function route() {
+  const v = current();
+  VIEWS.forEach(n => { $('#v-' + n).hidden = n !== v; });
+  $$('nav.tabs a').forEach(a => a.getAttribute('href') === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  if (v === 'history') renderHistory();
+  if (v === 'records') renderRecords();
+  if (v === 'body') renderBody();
+  scrollTo(0, 0);
+}
+function refresh() {
+  S.use = new Map(); for (const e of S.entries) S.use.set(e.exercise.id, (S.use.get(e.exercise.id) || 0) + 1);
+  renderRecent(); renderDay(); renderLast(); renderWodRecent();
+  if (curWod()) renderWodForm();
+  const v = current();
+  if (v === 'history') renderHistory();
+  if (v === 'records') renderRecords();
+}
+function showGate() {
+  $('#boot').hidden = true; $('#app').hidden = true; $('#gate').hidden = false;
+  $('#signin').onclick = () => auth.login();
+}
+
+async function boot() {
+  let cfg;
+  try { cfg = await (await fetch('/api/v1/config')).json(); } catch { $('#boot').textContent = 'Cannot reach the server. Check your connection and reload.'; return; }
+  auth = await createAuth(cfg);
+  if (auth.mode === 'oidc' && !(await auth.token())) { showGate(); return; }
+  // The database sleeps when idle and takes up to ~15 s to wake: say so instead of looking frozen.
+  const slow = setTimeout(() => { $('#boot').textContent = 'Waking the database. The first load after a break takes up to 20 seconds…'; }, 2500);
+  try {
+    const b = await api('/bootstrap');
+    Object.assign(S, { ex: b.exercises, wods: b.wods, entries: b.entries, results: b.results, bw: b.bodyweight,
+      exId: new Map(b.exercises.map(e => [e.id, e])) });
+    $('#who').textContent = b.me.email || '';
+    $('#signout').hidden = auth.mode !== 'oidc';
+    $('#signout').onclick = () => auth.logout();
+  } catch (e) { $('#boot').textContent = 'Could not load your log: ' + e.message + '. Reload to try again.'; return; }
+  finally { clearTimeout(slow); }
+  $('#boot').hidden = true; $('#app').hidden = false;
+  restoreDraft();
+  initLift(); initWod(); initRecords(); initBody();
+  $('#h-q').oninput = renderHistory;
+  $('#h-csv').onclick = exportCsv;
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-entry]'), b = e.target.closest('[data-result]');
+    if (a) { const x = S.entries.find(y => y.id === a.dataset.entry); if (x) editLift(x); }
+    if (b) { const x = S.results.find(y => y.id === b.dataset.result); if (x) editResult(x); }
+  });
+  renderLiftForm(); refresh();
+  addEventListener('hashchange', route); route();
+  ro.observe($('#r-chart')); ro.observe($('#b-chart'));
+}
+boot();
