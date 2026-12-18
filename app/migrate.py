@@ -1,0 +1,106 @@
+"""Apply SQL migrations in order, then upsert the built-in catalogue.
+
+Safe to run from every pod's init container: a Postgres advisory lock serialises
+concurrent runs, and each file is applied once (recorded in schema_migrations).
+
+    python -m app.migrate
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import sys
+from pathlib import Path
+
+from sqlalchemy import create_engine, text
+
+from .catalogue import EXERCISES, WODS
+from .config import settings
+
+MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
+LOCK_KEY = 724_501  # arbitrary, constant for this app
+log = logging.getLogger("klift.migrate")
+
+_UPSERT_EXERCISES = text("""
+    INSERT INTO exercises (slug, name, category, equipment, unilateral, aliases)
+    SELECT e.slug, e.name, e.category, e.equipment, e.unilateral,
+           ARRAY(SELECT jsonb_array_elements_text(e.aliases))
+    FROM jsonb_to_recordset(CAST(:rows AS jsonb))
+         AS e(slug text, name text, category text, equipment text, unilateral boolean, aliases jsonb)
+    ON CONFLICT (slug) WHERE owner_id IS NULL DO UPDATE
+       SET name = EXCLUDED.name, category = EXCLUDED.category, equipment = EXCLUDED.equipment,
+           unilateral = EXCLUDED.unilateral, aliases = EXCLUDED.aliases
+""")
+
+_UPSERT_WODS = text("""
+    INSERT INTO wods (slug, name, category, score_type, description, time_cap_s)
+    SELECT w.slug, w.name, w.category, w.score_type, w.description, w.time_cap_s
+    FROM jsonb_to_recordset(CAST(:rows AS jsonb))
+         AS w(slug text, name text, category text, score_type text, description text, time_cap_s integer)
+    ON CONFLICT (slug) WHERE owner_id IS NULL DO UPDATE
+       SET name = EXCLUDED.name, category = EXCLUDED.category, score_type = EXCLUDED.score_type,
+           description = EXCLUDED.description, time_cap_s = EXCLUDED.time_cap_s
+""")
+
+
+_ROLE_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
+
+
+def _grant_app_role(conn, role: str) -> None:
+    """Least-privilege login role for the running app: data access only, no DDL.
+    On RDS/Aurora it also gets rds_iam, so it signs in with IAM tokens and has no password."""
+    if not _ROLE_RE.match(role):
+        raise ValueError(f"invalid APP_DB_ROLE {role!r}")
+    db = conn.execute(text("SELECT current_database()")).scalar_one()
+    conn.connection.driver_connection.execute(f"""
+        DO $$ BEGIN
+          IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{role}') THEN CREATE ROLE {role} LOGIN; END IF;
+          IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'rds_iam') THEN GRANT rds_iam TO {role}; END IF;
+        END $$;
+        GRANT CONNECT ON DATABASE "{db}" TO {role};
+        GRANT USAGE ON SCHEMA public TO {role};
+        GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {role};
+        GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {role};
+        REVOKE ALL ON schema_migrations FROM {role};
+    """)
+
+
+def run(database_url: str | None = None, app_role: str | None = None) -> list[str]:
+    app_role = app_role if app_role is not None else os.environ.get("APP_DB_ROLE", "")
+    engine = create_engine(database_url or settings.database_url, connect_args={"connect_timeout": 20})
+    applied_now: list[str] = []
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": LOCK_KEY})
+            conn.execute(text(
+                "CREATE TABLE IF NOT EXISTS schema_migrations ("
+                " version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"))
+            done = {r[0] for r in conn.execute(text("SELECT version FROM schema_migrations"))}
+            raw = conn.connection.driver_connection  # psycopg connection, same transaction
+            for path in sorted(MIGRATIONS.glob("*.sql")):
+                if path.stem in done:
+                    continue
+                log.info("applying %s", path.name)
+                raw.execute(path.read_text())  # no params: multi-statement files are allowed
+                conn.execute(text("INSERT INTO schema_migrations (version) VALUES (:v)"), {"v": path.stem})
+                applied_now.append(path.stem)
+            conn.execute(_UPSERT_EXERCISES, {"rows": json.dumps(EXERCISES)})
+            conn.execute(_UPSERT_WODS, {"rows": json.dumps(WODS)})
+            if app_role:
+                _grant_app_role(conn, app_role)
+    finally:
+        engine.dispose()
+    return applied_now
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    try:
+        applied = run()
+    except Exception:  # noqa: BLE001 - log and exit non-zero so the init container fails visibly
+        log.exception("migration failed")
+        sys.exit(1)
+    log.info("migrations applied: %s; catalogue: %d exercises, %d WODs",
+             applied or "none", len(EXERCISES), len(WODS))

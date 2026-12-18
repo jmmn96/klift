@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Iterator
+
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import NullPool
+
+from .config import settings
+
+log = logging.getLogger("klift.db")
+
+
+def build_engine(url: str | None = None):
+    url = url or settings.database_url
+    kwargs: dict = {"connect_args": {"connect_timeout": 20}}
+    if settings.db_pool == "null":
+        kwargs["poolclass"] = NullPool  # no idle connections, so a paused Aurora can stay paused
+    else:
+        kwargs.update(pool_pre_ping=True, pool_size=5, max_overflow=5, pool_recycle=1800)
+    engine = create_engine(url, **kwargs)
+
+    @event.listens_for(engine, "do_connect")
+    def _connect(dialect, _conn_rec, cargs, cparams):
+        if settings.db_iam_auth:
+            # Signed locally with the function's role: no network call, works with no internet route.
+            import boto3
+            u = make_url(url)
+            cparams["password"] = boto3.client("rds", region_name=settings.aws_region).generate_db_auth_token(
+                DBHostname=u.host, Port=u.port or 5432, DBUsername=u.username, Region=settings.aws_region)
+        # Aurora Serverless v2 at 0 ACU takes up to ~15 s to resume: retry instead of failing the request.
+        for attempt in range(settings.db_connect_retries + 1):
+            try:
+                return dialect.connect(*cargs, **cparams)
+            except dialect.loaded_dbapi.OperationalError:
+                if attempt == settings.db_connect_retries:
+                    raise
+                wait = 1.5 * (attempt + 1)
+                log.warning("database not reachable yet (attempt %d), retrying in %.1fs", attempt + 1, wait)
+                time.sleep(wait)
+        return None  # unreachable
+
+    return engine
+
+
+engine = build_engine()
+SessionLocal = sessionmaker(engine, expire_on_commit=False)
+
+
+def get_session() -> Iterator[Session]:
+    with SessionLocal() as session:
+        yield session
