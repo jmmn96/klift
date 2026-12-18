@@ -1,0 +1,139 @@
+# main -> tests -> arm64 Lambda image -> terraform apply -> migrations -> API rollout -> smoke test
+#
+# One-time setup (see README): run infra/bootstrap, then add these repository variables
+# (Settings -> Secrets and variables -> Actions -> Variables). GitHub Free has no environments
+# for private repos, so the AWS deploy role trusts pushes to main only (ADR 0008).
+#   AWS_DEPLOY_ROLE_ARN  bootstrap output deploy_role_arn
+#   TF_STATE_BUCKET      bootstrap output state_bucket
+#   ADMIN_EMAIL          your email (Cognito user + budget alerts)
+#   DOMAIN_NAME          optional, e.g. lift.example.com
+#   ROUTE53_ZONE_ID      optional, required with DOMAIN_NAME
+name: deploy
+on:
+  push: {branches: [main]}
+  workflow_dispatch:
+
+concurrency: {group: deploy-production, cancel-in-progress: false}
+permissions: {contents: read, id-token: write}
+
+env:
+  AWS_REGION: eu-west-2
+  NAME: klift
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: test
+    runs-on: ubuntu-24.04-arm # native arm64: no QEMU emulation, fewer Actions minutes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}"}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - id: exists # tags are immutable, so a re-run must not rebuild
+        run: |
+          if aws ecr describe-images --repository-name "$NAME" --image-ids imageTag="$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.exists.outputs.skip != 'true'
+        uses: docker/setup-buildx-action@v3
+      - if: steps.exists.outputs.skip != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.lambda
+          platforms: linux/arm64
+          push: true
+          provenance: false # Lambda rejects image indexes; push a plain single-arch manifest
+          sbom: false
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.NAME }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  infra:
+    needs: build
+    runs-on: ubuntu-latest
+    outputs:
+      app_url: ${{ steps.out.outputs.app_url }}
+      db_secret_arn: ${{ steps.out.outputs.db_secret_arn }}
+    defaults:
+      run: {working-directory: infra/app}
+    env:
+      TF_IN_AUTOMATION: "1"
+      TF_VAR_image_tag: ${{ github.sha }}
+      TF_VAR_admin_email: ${{ vars.ADMIN_EMAIL }}
+      TF_VAR_domain_name: ${{ vars.DOMAIN_NAME }}
+      TF_VAR_route53_zone_id: ${{ vars.ROUTE53_ZONE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}"}
+      - uses: hashicorp/setup-terraform@v3
+        with: {terraform_version: "~1.17", terraform_wrapper: false}
+      - run: >-
+          terraform init -input=false
+          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="key=app/terraform.tfstate"
+          -backend-config="region=${AWS_REGION}"
+          -backend-config="encrypt=true"
+          -backend-config="use_lockfile=true"
+      - run: terraform plan -input=false -out=tfplan
+      - run: terraform apply -input=false tfplan
+      - id: out
+        run: |
+          echo "app_url=$(terraform output -raw app_url)" >> "$GITHUB_OUTPUT"
+          echo "db_secret_arn=$(terraform output -raw db_master_secret_arn)" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: infra
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}"}
+      - name: Image URI
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          echo "IMAGE=${ACCOUNT}.dkr.ecr.${AWS_REGION}.amazonaws.com/${NAME}:${GITHUB_SHA}" >> "$GITHUB_ENV"
+      - name: Run database migrations (before the new code goes live)
+        env: {SECRET_ARN: "${{ needs.infra.outputs.db_secret_arn }}"}
+        run: |
+          aws lambda update-function-code --function-name "$NAME-migrate" --image-uri "$IMAGE" >/dev/null
+          aws lambda wait function-updated-v2 --function-name "$NAME-migrate"
+          # The master password lives only in the RDS-managed secret (ADR 0007). Hand it to
+          # klift-migrate in the payload: never in its environment, never in Terraform state.
+          umask 077
+          payload=$(mktemp); trap 'rm -f "$payload"' EXIT
+          password=$(aws secretsmanager get-secret-value --secret-id "$SECRET_ARN" \
+            --query SecretString --output text | jq -r .password)
+          if [ -z "$password" ] || [ "$password" = null ]; then echo "::error::empty master secret"; exit 1; fi
+          echo "::add-mask::$password"
+          jq -n --arg p "$password" '{db_password: $p}' > "$payload"
+          unset password
+          aws lambda invoke --function-name "$NAME-migrate" --cli-read-timeout 320 \
+            --payload "fileb://$payload" result.json > meta.json
+          cat result.json; echo
+          if jq -e '.FunctionError' meta.json >/dev/null; then
+            echo "::error::Migration failed. The API still runs the previous version."; exit 1
+          fi
+      - name: Roll out the API
+        run: |
+          aws lambda update-function-code --function-name "$NAME-api" --image-uri "$IMAGE" >/dev/null
+          aws lambda wait function-updated-v2 --function-name "$NAME-api"
+      - name: Smoke test
+        env: {URL: "${{ needs.infra.outputs.app_url }}"}
+        run: |
+          curl -fsS --retry 3 --max-time 30 "$URL/healthz"; echo
+          curl -fsS --max-time 30 "$URL/api/v1/config" | jq -e '.auth_mode == "oidc"'
+          # /readyz is IAM-only in AWS (ADR 0008): unsigned gets 403, the deploy role's signed call
+          # reaches the database (and wakes it if paused).
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$URL/readyz")
+          test "$code" = "403" || { echo "::error::unsigned /readyz returned $code, expected 403"; exit 1; }
+          curl -fsS --retry 2 --max-time 45 --aws-sigv4 "aws:amz:${AWS_REGION}:execute-api" \
+            --user "${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}" \
+            -H "x-amz-security-token: ${AWS_SESSION_TOKEN}" "$URL/readyz"; echo
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 45 "$URL/api/v1/me")
+          test "$code" = "401" || { echo "::error::/api/v1/me returned $code, expected 401"; exit 1; }
+          echo "Live: $URL"
