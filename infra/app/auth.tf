@@ -1,0 +1,93 @@
+# Cognito user pool on the Lite plan (free up to 10,000 monthly active users).
+# Self sign-up is off: Terraform creates your user and Cognito emails a temporary password.
+resource "aws_cognito_user_pool" "this" {
+  name                     = local.name
+  user_pool_tier           = "LITE"
+  username_attributes      = ["email"]
+  auto_verified_attributes = ["email"]
+  deletion_protection      = "ACTIVE"
+  mfa_configuration        = "OPTIONAL"
+
+  software_token_mfa_configuration { enabled = true }
+
+  admin_create_user_config { allow_admin_create_user_only = true }
+
+  password_policy {
+    minimum_length                   = 12
+    require_lowercase                = true
+    require_uppercase                = true
+    require_numbers                  = true
+    require_symbols                  = false
+    temporary_password_validity_days = 7
+  }
+
+  account_recovery_setting {
+    recovery_mechanism {
+      name     = "verified_email"
+      priority = 1
+    }
+  }
+}
+
+resource "random_id" "domain" {
+  byte_length = 3
+}
+
+resource "aws_cognito_user_pool_domain" "this" {
+  domain       = "${local.name}-${random_id.domain.hex}" # <domain>.auth.<region>.amazoncognito.com
+  user_pool_id = aws_cognito_user_pool.this.id
+}
+
+resource "aws_cognito_user_pool_client" "web" {
+  name                                 = "${local.name}-web"
+  user_pool_id                         = aws_cognito_user_pool.this.id
+  generate_secret                      = false # public client: browser and iOS use PKCE
+  allowed_oauth_flows_user_pool_client = true
+  allowed_oauth_flows                  = ["code"]
+  allowed_oauth_scopes                 = ["openid", "email"]
+  supported_identity_providers         = ["COGNITO"]
+  callback_urls                        = concat(["${local.app_url}/"], var.extra_callback_urls)
+  logout_urls                          = concat(["${local.app_url}/"], var.extra_callback_urls)
+  explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_SRP_AUTH"]
+  prevent_user_existence_errors        = "ENABLED"
+  enable_token_revocation              = true
+  access_token_validity                = 60
+  id_token_validity                    = 60
+  refresh_token_validity               = 30
+
+  token_validity_units {
+    access_token  = "minutes"
+    id_token      = "minutes"
+    refresh_token = "days"
+  }
+}
+
+resource "aws_cognito_user" "admin" {
+  user_pool_id             = aws_cognito_user_pool.this.id
+  username                 = var.admin_email
+  desired_delivery_mediums = ["EMAIL"]
+  attributes = {
+    email          = var.admin_email
+    email_verified = "true"
+  }
+  lifecycle {
+    ignore_changes = [attributes] # Cognito adds its own (sub); don't fight it
+  }
+}
+
+# The user pool's public signing keys, handed to the API function so it can check tokens
+# without any internet access. Cognito does not rotate user pool keys; if that ever
+# changes, the next apply refreshes them.
+data "http" "jwks" {
+  url = "https://cognito-idp.${var.region}.amazonaws.com/${aws_cognito_user_pool.this.id}/.well-known/jwks.json"
+  lifecycle {
+    postcondition {
+      condition     = self.status_code == 200
+      error_message = "Could not read the Cognito signing keys."
+    }
+  }
+}
+
+locals {
+  cognito_base = "https://${aws_cognito_user_pool_domain.this.domain}.auth.${var.region}.amazoncognito.com"
+}

@@ -1,0 +1,4 @@
+admin_email = "you@example.com"
+image_tag   = "set-by-the-pipeline"
+# domain_name     = "lift.example.com"
+# route53_zone_id = "Z0123456789ABCDEFGHIJ"
