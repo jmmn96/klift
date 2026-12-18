@@ -216,3 +216,63 @@ resource "aws_iam_role_policy" "deploy" {
   role   = aws_iam_role.deploy.id
   policy = data.aws_iam_policy_document.deploy.json
 }
+
+# --- Read-only role for `terraform plan` on pull requests (ADR 0009) ---------------------
+# Trusts pull_request runs of this repo. Fork PRs get no OIDC token, and ci.yml runs the plan
+# job only for branches of this repo. The role can read, never write: no apply, no lock file.
+data "aws_iam_policy_document" "plan_trust" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [local.github_oidc_arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "${local.github_host}:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "${local.github_host}:sub"
+      values   = ["repo:${var.github_repo}:pull_request"]
+    }
+  }
+}
+
+resource "aws_iam_role" "plan" {
+  name                 = "${var.name}-github-plan"
+  assume_role_policy   = data.aws_iam_policy_document.plan_trust.json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy_attachment" "plan_read_only" {
+  role       = aws_iam_role.plan.name
+  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+}
+
+# ReadOnlyAccess can read data, not only configuration. Plan needs the state file and nothing
+# else: deny secret values, decryption, parameters and every other S3 object.
+data "aws_iam_policy_document" "plan_guard" {
+  statement {
+    sid    = "NoSecretValues"
+    effect = "Deny"
+    actions = [
+      "secretsmanager:GetSecretValue", "kms:Decrypt", "ssm:GetParameter", "ssm:GetParameters",
+      "ssm:GetParametersByPath", "lambda:InvokeFunction", "execute-api:Invoke",
+    ]
+    resources = ["*"]
+  }
+  statement {
+    sid           = "OnlyStateObjects"
+    effect        = "Deny"
+    actions       = ["s3:GetObject", "s3:GetObjectVersion"]
+    not_resources = ["${aws_s3_bucket.state.arn}/app/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "plan_guard" {
+  name   = "read-only-guard"
+  role   = aws_iam_role.plan.id
+  policy = data.aws_iam_policy_document.plan_guard.json
+}
