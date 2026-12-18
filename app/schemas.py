@@ -1,0 +1,170 @@
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+ScoreType = Literal["time", "rounds_reps", "reps", "load", "calories", "distance"]
+Equipment = Literal["barbell", "dumbbell", "kettlebell", "bodyweight", "machine", "cable", "medicine_ball", "other"]
+
+
+class _Out(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- Exercises ---------------------------------------------------------------
+class ExerciseIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    category: str = Field("Custom", min_length=1, max_length=40)
+    equipment: Equipment = "barbell"
+    unilateral: bool = False
+
+    @field_validator("name", "category")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("must not be blank")
+        return v
+
+
+class ExerciseOut(_Out):
+    id: int
+    name: str
+    category: str
+    equipment: str
+    unilateral: bool
+    aliases: list[str]
+    custom: bool = False
+
+
+# --- Lifts ---------------------------------------------------------------------
+class SetIn(BaseModel):
+    weight_kg: float = Field(0, ge=0, le=1000)
+    reps: int = Field(ge=1, le=1000)
+    rpe: float | None = Field(None, ge=1, le=10)
+    side: Literal["L", "R"] | None = None
+    is_warmup: bool = False
+
+
+class SetOut(_Out, SetIn):
+    position: int
+
+
+class EntryIn(BaseModel):
+    performed_on: date
+    exercise_id: int
+    notes: str = Field("", max_length=2000)
+    sets: list[SetIn] = Field(min_length=1, max_length=60)
+
+
+class EntryOut(_Out):
+    id: uuid.UUID
+    performed_on: date
+    exercise: ExerciseOut
+    notes: str
+    sets: list[SetOut]
+    created_at: datetime
+    updated_at: datetime
+
+
+class RepMax(BaseModel):
+    reps: int
+    weight_kg: float
+    performed_on: date
+    rpe: float | None
+
+
+class SessionTop(BaseModel):
+    performed_on: date
+    top_weight_kg: float
+    work_sets: int
+    total_reps: int
+    volume_kg: float
+
+
+class Records(BaseModel):
+    exercise: ExerciseOut
+    rep_maxes: list[RepMax]          # actual heaviest set per rep count, warm-ups excluded
+    sessions: list[SessionTop]       # oldest first
+    best_reps_bodyweight: int | None  # for unweighted work
+
+
+# --- WODs ----------------------------------------------------------------------
+class WodIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    score_type: ScoreType
+    description: str = Field("", max_length=4000)
+    time_cap_s: int | None = Field(None, gt=0, le=6 * 3600)
+
+
+class WodOut(_Out):
+    id: int
+    name: str
+    category: str
+    score_type: str
+    description: str
+    time_cap_s: int | None
+    custom: bool = False
+
+
+class WodResultIn(BaseModel):
+    performed_on: date
+    wod_id: int | None = None
+    title: str | None = Field(None, max_length=120)      # required when wod_id is empty
+    description: str = Field("", max_length=4000)
+    score_type: ScoreType | None = None                   # taken from the WOD when wod_id is set
+    time_s: int | None = Field(None, gt=0, le=24 * 3600)
+    rounds: int | None = Field(None, ge=0, le=10_000)
+    reps: int | None = Field(None, ge=0, le=100_000)
+    load_kg: float | None = Field(None, ge=0, le=1000)
+    amount: float | None = Field(None, ge=0, le=1_000_000)
+    capped: bool = False
+    scale: Literal["rx", "scaled", "rx_plus"] = "rx"
+    rpe: float | None = Field(None, ge=1, le=10)
+    notes: str = Field("", max_length=2000)
+
+
+class WodResultOut(_Out):
+    id: uuid.UUID
+    performed_on: date
+    wod_id: int | None
+    title: str
+    description: str
+    score_type: str
+    time_s: int | None
+    rounds: int | None
+    reps: int | None
+    load_kg: float | None
+    amount: float | None
+    capped: bool
+    scale: str
+    rpe: float | None
+    notes: str
+    score: str = ""                 # display string, e.g. "4:32", "12 + 7"
+    created_at: datetime
+    updated_at: datetime
+
+
+class WodBest(BaseModel):
+    wod: WodOut
+    best: dict[str, WodResultOut]   # keyed by scale: rx_plus / rx / scaled
+    results: int
+
+
+# --- Bodyweight ---------------------------------------------------------------
+class BodyweightIn(BaseModel):
+    weight_kg: float = Field(ge=20, le=400)
+
+
+class BodyweightOut(_Out):
+    measured_on: date
+    weight_kg: float
+
+
+class Me(BaseModel):
+    id: str
+    email: str | None
+    auth_mode: str

@@ -1,0 +1,97 @@
+"""ORM mapping of migrations/*.sql. The SQL files are the source of truth for the schema."""
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import ARRAY, Boolean, Date, DateTime, ForeignKey, Identity, Integer, Numeric, SmallInteger, String, Text, func
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Exercise(Base):
+    __tablename__ = "exercises"
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    slug: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(Text)
+    equipment: Mapped[str] = mapped_column(Text)
+    unilateral: Mapped[bool] = mapped_column(Boolean, default=False)
+    aliases: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    owner_id: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LiftEntry(Base):
+    __tablename__ = "lift_entries"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[str] = mapped_column(Text)
+    performed_on: Mapped[date] = mapped_column(Date)
+    exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id"))
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    exercise: Mapped[Exercise] = relationship(lazy="joined")
+    sets: Mapped[list[LiftSet]] = relationship(
+        order_by="LiftSet.position", cascade="all, delete-orphan", lazy="selectin")
+
+
+class LiftSet(Base):
+    __tablename__ = "lift_sets"
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    entry_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("lift_entries.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(SmallInteger)
+    weight_kg: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=0)
+    reps: Mapped[int] = mapped_column(SmallInteger)
+    rpe: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
+    side: Mapped[str | None] = mapped_column(String(1))
+    is_warmup: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Wod(Base):
+    __tablename__ = "wods"
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    slug: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(Text, default="custom")
+    score_type: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text)
+    time_cap_s: Mapped[int | None] = mapped_column(Integer)
+    owner_id: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WodResult(Base):
+    __tablename__ = "wod_results"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[str] = mapped_column(Text)
+    performed_on: Mapped[date] = mapped_column(Date)
+    wod_id: Mapped[int | None] = mapped_column(ForeignKey("wods.id"))
+    title: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text, default="")
+    score_type: Mapped[str] = mapped_column(Text)
+    time_s: Mapped[int | None] = mapped_column(Integer)
+    rounds: Mapped[int | None] = mapped_column(Integer)
+    reps: Mapped[int | None] = mapped_column(Integer)
+    load_kg: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(8, 1))
+    capped: Mapped[bool] = mapped_column(Boolean, default=False)
+    scale: Mapped[str] = mapped_column(Text, default="rx")
+    rpe: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Bodyweight(Base):
+    __tablename__ = "bodyweight"
+    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    measured_on: Mapped[date] = mapped_column(Date, primary_key=True)
+    weight_kg: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

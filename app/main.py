@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+from functools import lru_cache
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+
+from . import api
+from .auth import public_config
+from .config import settings
+from .db import engine
+
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+log = logging.getLogger("klift")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    settings.check()
+    log.info("starting; auth_mode=%s", settings.auth_mode)
+    yield
+    engine.dispose()
+
+
+app = FastAPI(title="Klift API", version="1.0.0", lifespan=lifespan,
+              docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+
+if settings.cors_origins:
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
+                       allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Authorization", "Content-Type"])
+
+
+@lru_cache(maxsize=1)
+def _csp() -> str:
+    connect = ["'self'"]
+    try:
+        token_url = public_config().get("token_url")
+        if token_url:
+            parts = urlsplit(token_url)
+            connect.append(f"{parts.scheme}://{parts.netloc}")
+    except Exception:  # noqa: BLE001 - IdP unreachable at first request; page still loads
+        log.warning("could not read OIDC config for CSP")
+        _csp.cache_clear()
+    return ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+            f"connect-src {' '.join(connect)}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+
+
+@app.middleware("http")
+async def headers(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if not path.startswith("/api/"):
+        response.headers.setdefault("Content-Security-Policy", _csp())
+        response.headers.setdefault("Cache-Control", "no-cache")  # revalidate after each deploy
+    return response
+
+
+@app.get("/healthz", include_in_schema=False)
+def healthz():
+    return {"ok": True}
+
+
+@app.get("/readyz", include_in_schema=False)
+def readyz():
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception:  # noqa: BLE001
+        log.exception("database not ready")
+        return JSONResponse({"ok": False}, status_code=503)
+    return {"ok": True}
+
+
+@app.get("/api/v1/config", tags=["config"])
+def config():
+    """Public: tells the web or iOS client how to sign in."""
+    return public_config()
+
+
+app.include_router(api.router)
+app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

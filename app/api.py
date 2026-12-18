@@ -1,0 +1,391 @@
+from __future__ import annotations
+
+import csv
+import io
+import uuid
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from . import scoring
+from .auth import User, current_user
+from .catalogue import slugify
+from .config import settings
+from .db import get_session
+from .models import Bodyweight, Exercise, LiftEntry, LiftSet, Wod, WodResult
+from .schemas import (BodyweightIn, BodyweightOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, Me, Records,
+                      RepMax, SessionTop, WodBest, WodIn, WodOut, WodResultIn, WodResultOut)
+
+router = APIRouter(prefix="/api/v1")
+Db = Annotated[Session, Depends(get_session)]
+Me_ = Annotated[User, Depends(current_user)]
+From = Annotated[date | None, Query(alias="from")]
+To = Annotated[date | None, Query(alias="to")]
+Limit = Annotated[int, Query(ge=1, le=2000)]
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _404(what: str) -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, f"{what} not found")
+
+
+# --- converters ----------------------------------------------------------------
+def ex_out(e: Exercise) -> ExerciseOut:
+    out = ExerciseOut.model_validate(e)
+    out.custom = e.owner_id is not None
+    return out
+
+
+def entry_out(e: LiftEntry) -> EntryOut:
+    out = EntryOut.model_validate(e)
+    out.exercise = ex_out(e.exercise)
+    return out
+
+
+def wod_out(w: Wod) -> WodOut:
+    out = WodOut.model_validate(w)
+    out.custom = w.owner_id is not None
+    return out
+
+
+def result_out(r: WodResult) -> WodResultOut:
+    out = WodResultOut.model_validate(r)
+    out.score = scoring.display(r)
+    return out
+
+
+def _visible(model, user: User):
+    return or_(model.owner_id.is_(None), model.owner_id == user.id)
+
+
+def _get_exercise(db: Session, user: User, exercise_id: int) -> Exercise:
+    ex = db.scalar(select(Exercise).where(Exercise.id == exercise_id, _visible(Exercise, user)))
+    if not ex:
+        raise _404("Exercise")
+    return ex
+
+
+def _get_wod(db: Session, user: User, wod_id: int) -> Wod:
+    w = db.scalar(select(Wod).where(Wod.id == wod_id, _visible(Wod, user)))
+    if not w:
+        raise _404("WOD")
+    return w
+
+
+# --- me ------------------------------------------------------------------------
+@router.get("/me", response_model=Me)
+def me(user: Me_):
+    return Me(id=user.id, email=user.email, auth_mode=settings.auth_mode)
+
+
+@router.get("/bootstrap")
+def bootstrap(db: Db, user: Me_):
+    """Everything the app needs on first load, in one request (one Lambda cold start, not six)."""
+    since = date.today() - timedelta(days=400)
+    return {
+        "me": me(user),
+        "exercises": list_exercises(db, user),
+        "wods": list_wods(db, user),
+        "entries": list_entries(db, user, limit=2000),
+        "results": list_results(db, user, limit=2000),
+        "bodyweight": [BodyweightOut.model_validate(r) for r in list_bodyweight(db, user, from_=since)],
+    }
+
+
+# --- exercises ---------------------------------------------------------------------
+@router.get("/exercises", response_model=list[ExerciseOut])
+def list_exercises(db: Db, user: Me_):
+    rows = db.scalars(select(Exercise).where(_visible(Exercise, user)).order_by(Exercise.category, Exercise.name))
+    return [ex_out(e) for e in rows]
+
+
+@router.post("/exercises", response_model=ExerciseOut, status_code=201)
+def create_exercise(body: ExerciseIn, db: Db, user: Me_):
+    slug = slugify(body.name)
+    clash = db.scalar(select(Exercise).where(Exercise.slug == slug, _visible(Exercise, user)))
+    if clash:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"'{clash.name}' already exists")
+    ex = Exercise(slug=slug, name=body.name, category=body.category, equipment=body.equipment,
+                  unilateral=body.unilateral, aliases=[], owner_id=user.id)
+    db.add(ex)
+    db.commit()
+    return ex_out(ex)
+
+
+@router.delete("/exercises/{exercise_id}", status_code=204)
+def delete_exercise(exercise_id: int, db: Db, user: Me_):
+    ex = db.scalar(select(Exercise).where(Exercise.id == exercise_id, Exercise.owner_id == user.id))
+    if not ex:
+        raise _404("Custom exercise")
+    if db.scalar(select(func.count()).select_from(LiftEntry).where(LiftEntry.exercise_id == ex.id)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This exercise has logged sets; delete those first")
+    db.delete(ex)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/exercises/{exercise_id}/records", response_model=Records)
+def records(exercise_id: int, db: Db, user: Me_):
+    ex = _get_exercise(db, user, exercise_id)
+    entries = db.scalars(
+        select(LiftEntry).where(LiftEntry.user_id == user.id, LiftEntry.exercise_id == ex.id)
+        .order_by(LiftEntry.performed_on, LiftEntry.created_at)).all()
+
+    best: dict[int, RepMax] = {}
+    by_day: dict[date, list[LiftSet]] = defaultdict(list)
+    best_bw_reps: int | None = None
+    for e in entries:
+        by_day[e.performed_on].extend(e.sets)
+        for s in e.sets:
+            w = float(s.weight_kg)
+            if w == 0:
+                best_bw_reps = max(best_bw_reps or 0, s.reps)
+                continue
+            if s.is_warmup:
+                continue
+            cur = best.get(s.reps)
+            if cur is None or w > cur.weight_kg:  # entries are oldest first, so ties keep the first date
+                best[s.reps] = RepMax(reps=s.reps, weight_kg=w, performed_on=e.performed_on,
+                                      rpe=float(s.rpe) if s.rpe is not None else None)
+
+    sessions = []
+    for d, sets in by_day.items():
+        work = [s for s in sets if not s.is_warmup] or sets
+        sessions.append(SessionTop(
+            performed_on=d,
+            top_weight_kg=max(float(s.weight_kg) for s in work),
+            work_sets=len(work),
+            total_reps=sum(s.reps for s in work),
+            volume_kg=round(sum(float(s.weight_kg) * s.reps for s in work), 1),
+        ))
+    return Records(exercise=ex_out(ex), rep_maxes=[best[k] for k in sorted(best)],
+                   sessions=sessions, best_reps_bodyweight=best_bw_reps)
+
+
+# --- lift entries ----------------------------------------------------------------
+def _apply_sets(entry: LiftEntry, body: EntryIn) -> None:
+    entry.sets = [LiftSet(position=i, weight_kg=s.weight_kg, reps=s.reps, rpe=s.rpe, side=s.side,
+                          is_warmup=s.is_warmup) for i, s in enumerate(body.sets, start=1)]
+
+
+def _get_entry(db: Session, user: User, entry_id: uuid.UUID) -> LiftEntry:
+    e = db.scalar(select(LiftEntry).where(LiftEntry.id == entry_id, LiftEntry.user_id == user.id))
+    if not e:
+        raise _404("Entry")
+    return e
+
+
+@router.get("/entries", response_model=list[EntryOut])
+def list_entries(db: Db, user: Me_, from_: From = None, to: To = None,
+                 exercise_id: int | None = None, limit: Limit = 500):
+    q = select(LiftEntry).where(LiftEntry.user_id == user.id)
+    if from_:
+        q = q.where(LiftEntry.performed_on >= from_)
+    if to:
+        q = q.where(LiftEntry.performed_on <= to)
+    if exercise_id:
+        q = q.where(LiftEntry.exercise_id == exercise_id)
+    q = q.order_by(LiftEntry.performed_on.desc(), LiftEntry.created_at).limit(limit)
+    return [entry_out(e) for e in db.scalars(q)]
+
+
+@router.post("/entries", response_model=EntryOut, status_code=201)
+def create_entry(body: EntryIn, db: Db, user: Me_):
+    _get_exercise(db, user, body.exercise_id)
+    entry = LiftEntry(user_id=user.id, performed_on=body.performed_on, exercise_id=body.exercise_id,
+                      notes=body.notes.strip())
+    _apply_sets(entry, body)
+    db.add(entry)
+    db.commit()
+    db.refresh(entry)
+    return entry_out(entry)
+
+
+@router.get("/entries/{entry_id}", response_model=EntryOut)
+def get_entry(entry_id: uuid.UUID, db: Db, user: Me_):
+    return entry_out(_get_entry(db, user, entry_id))
+
+
+@router.put("/entries/{entry_id}", response_model=EntryOut)
+def update_entry(entry_id: uuid.UUID, body: EntryIn, db: Db, user: Me_):
+    entry = _get_entry(db, user, entry_id)
+    _get_exercise(db, user, body.exercise_id)
+    entry.performed_on, entry.exercise_id, entry.notes = body.performed_on, body.exercise_id, body.notes.strip()
+    entry.updated_at = _now()
+    entry.sets.clear()
+    db.flush()  # delete old sets before inserting new ones with the same positions
+    _apply_sets(entry, body)
+    db.commit()
+    db.refresh(entry)
+    return entry_out(entry)
+
+
+@router.delete("/entries/{entry_id}", status_code=204)
+def delete_entry(entry_id: uuid.UUID, db: Db, user: Me_):
+    db.delete(_get_entry(db, user, entry_id))
+    db.commit()
+    return Response(status_code=204)
+
+
+# --- WODs ------------------------------------------------------------------------
+_CAT_ORDER = {"girl": 0, "hero": 1, "benchmark": 2, "custom": 3}
+
+
+@router.get("/wods", response_model=list[WodOut])
+def list_wods(db: Db, user: Me_):
+    rows = db.scalars(select(Wod).where(_visible(Wod, user))).all()
+    return [wod_out(w) for w in sorted(rows, key=lambda w: (_CAT_ORDER.get(w.category, 9), w.name.lower()))]
+
+
+@router.post("/wods", response_model=WodOut, status_code=201)
+def create_wod(body: WodIn, db: Db, user: Me_):
+    name = " ".join(body.name.split())
+    slug = slugify(name)
+    if db.scalar(select(Wod).where(Wod.slug == slug, _visible(Wod, user))):
+        raise HTTPException(status.HTTP_409_CONFLICT, f"A WOD called '{name}' already exists")
+    w = Wod(slug=slug, name=name, category="custom", score_type=body.score_type,
+            description=body.description.strip(), time_cap_s=body.time_cap_s, owner_id=user.id)
+    db.add(w)
+    db.commit()
+    return wod_out(w)
+
+
+@router.get("/wods/{wod_id}/best", response_model=WodBest)
+def wod_best(wod_id: int, db: Db, user: Me_):
+    w = _get_wod(db, user, wod_id)
+    rows = db.scalars(select(WodResult).where(WodResult.user_id == user.id, WodResult.wod_id == w.id)
+                      .order_by(WodResult.performed_on)).all()
+    best: dict[str, WodResult] = {}
+    for r in rows:
+        if r.scale not in best or scoring.sort_key(r) < scoring.sort_key(best[r.scale]):
+            best[r.scale] = r
+    ordered = {k: result_out(best[k]) for k in scoring.SCALE_ORDER if k in best}
+    return WodBest(wod=wod_out(w), best=ordered, results=len(rows))
+
+
+def _fill_result(r: WodResult, body: WodResultIn, db: Session, user: User) -> None:
+    data = body.model_dump()
+    if body.wod_id is not None:
+        w = _get_wod(db, user, body.wod_id)
+        score_type, title = w.score_type, (body.title or w.name).strip()
+        description = body.description.strip() or w.description
+    else:
+        if not (body.title and body.title.strip()):
+            raise HTTPException(422, "Give the WOD a title")
+        if not body.score_type:
+            raise HTTPException(422, "Choose how the WOD is scored")
+        score_type, title, description = body.score_type, body.title.strip(), body.description.strip()
+    if score_type != "time":
+        data["capped"] = False
+    if msg := scoring.missing_score(score_type, data):
+        raise HTTPException(422, msg)
+    r.performed_on, r.wod_id, r.title, r.description, r.score_type = (
+        body.performed_on, body.wod_id, title, description, score_type)
+    r.time_s, r.rounds, r.reps, r.load_kg, r.amount = (
+        body.time_s, body.rounds, body.reps, body.load_kg, body.amount)
+    r.capped, r.scale, r.rpe, r.notes = data["capped"], body.scale, body.rpe, body.notes.strip()
+
+
+def _get_result(db: Session, user: User, result_id: uuid.UUID) -> WodResult:
+    r = db.scalar(select(WodResult).where(WodResult.id == result_id, WodResult.user_id == user.id))
+    if not r:
+        raise _404("Result")
+    return r
+
+
+@router.get("/wod-results", response_model=list[WodResultOut])
+def list_results(db: Db, user: Me_, from_: From = None, to: To = None,
+                 wod_id: int | None = None, limit: Limit = 500):
+    q = select(WodResult).where(WodResult.user_id == user.id)
+    if from_:
+        q = q.where(WodResult.performed_on >= from_)
+    if to:
+        q = q.where(WodResult.performed_on <= to)
+    if wod_id:
+        q = q.where(WodResult.wod_id == wod_id)
+    q = q.order_by(WodResult.performed_on.desc(), WodResult.created_at).limit(limit)
+    return [result_out(r) for r in db.scalars(q)]
+
+
+@router.post("/wod-results", response_model=WodResultOut, status_code=201)
+def create_result(body: WodResultIn, db: Db, user: Me_):
+    r = WodResult(user_id=user.id)
+    _fill_result(r, body, db, user)
+    db.add(r)
+    db.commit()
+    db.refresh(r)
+    return result_out(r)
+
+
+@router.put("/wod-results/{result_id}", response_model=WodResultOut)
+def update_result(result_id: uuid.UUID, body: WodResultIn, db: Db, user: Me_):
+    r = _get_result(db, user, result_id)
+    _fill_result(r, body, db, user)
+    r.updated_at = _now()
+    db.commit()
+    db.refresh(r)
+    return result_out(r)
+
+
+@router.delete("/wod-results/{result_id}", status_code=204)
+def delete_result(result_id: uuid.UUID, db: Db, user: Me_):
+    db.delete(_get_result(db, user, result_id))
+    db.commit()
+    return Response(status_code=204)
+
+
+# --- bodyweight ----------------------------------------------------------------------
+@router.get("/bodyweight", response_model=list[BodyweightOut])
+def list_bodyweight(db: Db, user: Me_, from_: From = None, to: To = None):
+    start = from_ or (date.today() - timedelta(days=365))
+    q = select(Bodyweight).where(Bodyweight.user_id == user.id, Bodyweight.measured_on >= start)
+    if to:
+        q = q.where(Bodyweight.measured_on <= to)
+    return list(db.scalars(q.order_by(Bodyweight.measured_on)))
+
+
+@router.put("/bodyweight/{measured_on}", response_model=BodyweightOut)
+def put_bodyweight(measured_on: date, body: BodyweightIn, db: Db, user: Me_):
+    row = db.get(Bodyweight, (user.id, measured_on))
+    if row:
+        row.weight_kg = body.weight_kg
+    else:
+        row = Bodyweight(user_id=user.id, measured_on=measured_on, weight_kg=body.weight_kg)
+        db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+@router.delete("/bodyweight/{measured_on}", status_code=204)
+def delete_bodyweight(measured_on: date, db: Db, user: Me_):
+    row = db.get(Bodyweight, (user.id, measured_on))
+    if not row:
+        raise _404("Weigh-in")
+    db.delete(row)
+    db.commit()
+    return Response(status_code=204)
+
+
+# --- export -----------------------------------------------------------------------------
+@router.get("/export/lifts.csv")
+def export_lifts(db: Db, user: Me_):
+    q = (select(LiftEntry).where(LiftEntry.user_id == user.id)
+         .order_by(LiftEntry.performed_on, LiftEntry.created_at))
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["date", "exercise", "set", "weight_kg", "reps", "rpe", "side", "warmup", "notes"])
+    for e in db.scalars(q):
+        for s in e.sets:
+            w.writerow([e.performed_on.isoformat(), e.exercise.name, s.position, float(s.weight_kg), s.reps,
+                        "" if s.rpe is None else float(s.rpe), s.side or "", "y" if s.is_warmup else "",
+                        e.notes if s.position == 1 else ""])
+    return Response(buf.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="lifts.csv"'})
