@@ -270,3 +270,7 @@ request; unsigned calls get 403 from API Gateway.
 - All weights are in kg. Dumbbell weight is per hand. Kettlebell weight is per bell.
 - Warm-up sets are kept, but records ignore them.
 - Benchmark WOD loads are men's Rx, converted to kg.
+
+## Licence
+
+Copyright (c) 2026 Jose. All rights reserved. The code is public to read; see [LICENSE](LICENSE).

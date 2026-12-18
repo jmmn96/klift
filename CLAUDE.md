@@ -1,6 +1,6 @@
 # Klift: context for Claude
 
-Jose's own training log app: Olympic weightlifting, strength work, CrossFit WODs and bodyweight.
+A training log app: Olympic weightlifting, strength work, CrossFit WODs and bodyweight.
 It starts as a mobile-first website (installable on iPhone) and becomes an iPhone app later.
 README.md has the full detail. This file holds the status, the decisions and the next steps.
 
@@ -8,8 +8,8 @@ README.md has the full detail. This file holds the status, the decisions and the
 
 - The code is complete. 21 tests pass against PostgreSQL 16 (Python 3.13 container, 18 Dec).
 - The app was renamed from Lift Log to Klift before any deploy (ADR 0006).
-- GitHub: `jmmn96/klift`, **private**, GitHub Free. Everything is committed locally on `main`
-  (18 Dec, one commit per app element) but not pushed: `origin/main` holds only a stub README.
+- GitHub: `jmmn96/klift`, GitHub Free, going **public** under an all-rights-reserved `LICENSE`
+  (ADR 0009). History uses the GitHub noreply email. Keep personal notes out of the repo.
 - Done 18 Dec: `.gitignore` (state, tfvars, backend.hcl), `pytest.ini`
   (`pytest -q` could not import `app`), RDS-managed master password (ADR 0007), deploy trust on
   `main` + IAM-only `/readyz` + "DB awake 6 h" alarm (ADR 0008). `terraform validate` passes for
@@ -21,8 +21,8 @@ README.md has the full detail. This file holds the status, the decisions and the
 
 ## Next steps, in order
 
-1. `git push origin main`. The deploy workflow then runs the tests and stops at the AWS sign-in
-   until the bootstrap stack is applied and the repository variables exist.
+1. After the repo is public: ruleset on `main` (PR + CI checks, no direct or force pushes) and a
+   read-only `terraform plan` on same-repo PRs (ADR 0009). Bump actions off Node 20.
 2. `docker compose up --build`, then open http://localhost:8000 (AUTH_MODE=dev, no sign-in).
    Needs `brew install docker-compose` (or the compose plugin) on this Mac.
 3. Run the tests locally: `createdb klift_test` and
@@ -51,6 +51,7 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   `klift-migrate` in the invoke payload. Never put it in Terraform state or a Lambda environment.
 - 0008: deploys trust pushes to `main` (no GitHub environments on Free). `/readyz` is IAM-only in
   AWS; nothing unauthenticated may touch the database, or Aurora never pauses.
+- 0009 (Proposed): the repo is public, all rights reserved; `main` changes only through PRs.
 
 After the user approves a plan in plan mode, write an ADR in the same change if the plan
 makes a lasting decision: infrastructure, managed services, libraries, the data model or data
@@ -80,9 +81,3 @@ budget) · `.github/workflows/` CI and deploy.
 - Lambda environment variables are limited to 4 KB in total. The JWKS uses about 1 KB.
 - Mangum logs an asyncio DeprecationWarning on Python 3.13. It is harmless now; check it before Python 3.14.
 - Tests drop and recreate the `public` schema of the test database. Never point `TEST_DATABASE_URL` at real data.
-
-## Working with Jose
-
-DevOps engineer moving into MLOps. He wants a sparring partner: challenge weak assumptions, give
-the trade-offs, and prefer short, plain sentences. His training plan lives in a separate claude.ai
-project (Hybrid PT); keep this project about the app.
