@@ -139,31 +139,35 @@ Until step 3 is done, a push to `main` runs the tests and then stops at the AWS 
 cd infra/bootstrap
 cp terraform.tfvars.example terraform.tfvars   # set github_repo = "<you>/klift"
 terraform init && terraform apply
-terraform output                                # state_bucket, ecr_repository_url, deploy_role_arn
+terraform output                                # state_bucket, ecr_repository_url, deploy_role_arn, plan_role_arn
 ```
 
 If your account already has the GitHub OIDC provider, set `create_github_oidc_provider = false`.
 The deploy role trusts only workflow runs on `deploy_branch` (default `main`) of `github_repo`.
+The plan role trusts pull-request runs of the same repo and can only read (ADR 0009).
 The bootstrap state stays in `infra/bootstrap/terraform.tfstate`. Keep it safe, or move it into
 the new bucket: add a `backend "s3" {}` block and run `terraform init -migrate-state`.
 
 **3. Configure GitHub**
 
-GitHub Free has no environments for private repos (ADR 0008), so use repository variables:
-Settings → Secrets and variables → Actions → Variables. Add:
+Settings → Secrets and variables → Actions. The repo is public and so are its Actions logs, so
+your email goes in a **secret** (masked in logs). Everything else is a **variable**:
 
-| Variable | Value |
-|---|---|
-| `AWS_DEPLOY_ROLE_ARN` | bootstrap output `deploy_role_arn` |
-| `TF_STATE_BUCKET` | bootstrap output `state_bucket` |
-| `ADMIN_EMAIL` | your email |
-| `DOMAIN_NAME` | optional, e.g. `lift.example.com` |
-| `ROUTE53_ZONE_ID` | optional, required with `DOMAIN_NAME` |
+| Name | Kind | Value |
+|---|---|---|
+| `ADMIN_EMAIL` | secret | your email |
+| `AWS_DEPLOY_ROLE_ARN` | variable | bootstrap output `deploy_role_arn` |
+| `AWS_PLAN_ROLE_ARN` | variable | bootstrap output `plan_role_arn` (until set, PRs skip the plan) |
+| `TF_STATE_BUCKET` | variable | bootstrap output `state_bucket` |
+| `DOMAIN_NAME` | variable | optional, e.g. `lift.example.com` |
+| `ROUTE53_ZONE_ID` | variable | optional, required with `DOMAIN_NAME` |
 
-No secrets are needed. GitHub signs in to AWS with OIDC. There is no approval gate: every push
-to `main` deploys, so work on branches and merge when ready.
+GitHub signs in to AWS with OIDC: no AWS keys are stored. A ruleset protects `main` (ADR 0009):
+every change arrives through a pull request whose `test` and `terraform` checks pass, with no
+direct or force pushes. Pull requests from this repo's branches also run a read-only
+`terraform plan`. Every merge to `main` deploys.
 
-**4. Push to `main`**
+**4. Merge a pull request into `main`**
 
 `deploy.yml` then runs:
 
