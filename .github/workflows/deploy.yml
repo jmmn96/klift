@@ -5,7 +5,7 @@
 # for private repos, so the AWS deploy role trusts pushes to main only (ADR 0008).
 #   AWS_DEPLOY_ROLE_ARN  bootstrap output deploy_role_arn
 #   TF_STATE_BUCKET      bootstrap output state_bucket
-#   ADMIN_EMAIL          your email (Cognito user + budget alerts)
+#   ADMIN_EMAIL          a repository SECRET, not a variable: your email (masked in public logs)
 #   DOMAIN_NAME          optional, e.g. lift.example.com
 #   ROUTE53_ZONE_ID      optional, required with DOMAIN_NAME
 name: deploy
@@ -28,8 +28,8 @@ jobs:
     needs: test
     runs-on: ubuntu-24.04-arm # native arm64: no QEMU emulation, fewer Actions minutes
     steps:
-      - uses: actions/checkout@v4
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
         with: {role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}"}
       - id: ecr
         uses: aws-actions/amazon-ecr-login@v2
@@ -39,9 +39,9 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.exists.outputs.skip != 'true'
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       - if: steps.exists.outputs.skip != 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: Dockerfile.lambda
@@ -64,14 +64,14 @@ jobs:
     env:
       TF_IN_AUTOMATION: "1"
       TF_VAR_image_tag: ${{ github.sha }}
-      TF_VAR_admin_email: ${{ vars.ADMIN_EMAIL }}
+      TF_VAR_admin_email: ${{ secrets.ADMIN_EMAIL }} # a secret: masked in public logs
       TF_VAR_domain_name: ${{ vars.DOMAIN_NAME }}
       TF_VAR_route53_zone_id: ${{ vars.ROUTE53_ZONE_ID }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
         with: {role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}"}
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with: {terraform_version: "~1.17", terraform_wrapper: false}
       - run: >-
           terraform init -input=false
@@ -91,7 +91,7 @@ jobs:
     needs: infra
     runs-on: ubuntu-latest
     steps:
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with: {role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}"}
       - name: Image URI
         run: |
