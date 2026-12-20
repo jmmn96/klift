@@ -4,7 +4,7 @@ A training log app: Olympic weightlifting, strength work, CrossFit WODs and body
 It starts as a mobile-first website (installable on iPhone) and becomes an iPhone app later.
 README.md has the full detail. This file holds the status, the decisions and the next steps.
 
-## Status (18 Dec 2026)
+## Status (20 Dec 2026)
 
 - The code is complete. 21 tests pass against PostgreSQL 16 (Python 3.13 container, 18 Dec).
 - The app was renamed from Lift Log to Klift before any deploy (ADR 0006).
@@ -16,6 +16,10 @@ README.md has the full detail. This file holds the status, the decisions and the
   (`pytest -q` could not import `app`), RDS-managed master password (ADR 0007), deploy trust on
   `main` + IAM-only `/readyz` + "DB awake 6 h" alarm (ADR 0008). `terraform validate` passes for
   both stacks (AWS provider 6.75); `actionlint` is clean.
+- 20 Dec: ADR 0010 merged (PR #2). The first bootstrap apply in eu-west-2 created only the IAM
+  resources (OIDC provider, boundary, both roles); S3 and ECR were denied by the Free plan's
+  region policy. ADR 0011 moves Klift to eu-north-1. EC2 calls there returned `AuthFailure` on
+  20 Dec, just after AWS created the default VPC; check `aws ec2 describe-vpcs` before deploying.
 - This Mac: Docker runs on Colima with no compose plugin (`docker compose` fails); system
   `python3` is 3.8, `python3.13` is in Homebrew.
 - Not verified yet: `docker compose up`, the `Dockerfile.lambda` build, `terraform plan`, and a
@@ -23,8 +27,8 @@ README.md has the full detail. This file holds the status, the decisions and the
 
 ## Next steps, in order
 
-1. Merge the PR for ADR 0010 **before** applying `infra/bootstrap`: without it AWS refuses both
-   GitHub roles, and the deploy role can make itself an admin.
+1. Merge the PR for ADR 0011, then re-run `terraform -chdir=infra/bootstrap apply`. It continues
+   from the existing state: 9 to add, 1 to change (`klift-app-boundary`).
 2. `docker compose up --build`, then open http://localhost:8000 (AUTH_MODE=dev, no sign-in).
    Needs `brew install docker-compose` (or the compose plugin) on this Mac.
 3. Run the tests locally: `createdb klift_test` and
@@ -57,6 +61,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   are public: emails go in secrets, `admin_email` is a sensitive Terraform variable.
 - 0010: the AWS trust uses GitHub's ID-based subject (`github_subject_prefix`); recreating the repo
   changes it. A new AWS permission for a Lambda also goes in `klift-app-boundary` (bootstrap).
+- 0011: Klift runs in eu-north-1 (Stockholm). The AWS account is on the Free plan, and an
+  AWS-managed policy denies other regions. Global services (IAM, Route 53, Budgets) still work.
 
 After the user approves a plan in plan mode, write an ADR in the same change if the plan
 makes a lasting decision: infrastructure, managed services, libraries, the data model or data
@@ -85,4 +91,6 @@ budget) · `.github/workflows/` CI and deploy.
 - The AWS provider must be `~> 6.0`: `min_capacity = 0` needs at least 5.81, and `user_pool_tier` is recent.
 - Lambda environment variables are limited to 4 KB in total. The JWKS uses about 1 KB.
 - Mangum logs an asyncio DeprecationWarning on Python 3.13. It is harmless now; check it before Python 3.14.
+- AWS owns this account's organization policies (Free plan, ADR 0011). "Explicit deny in a service
+  control policy" means a region or service the plan blocks, not a bug in our IAM.
 - Tests drop and recreate the `public` schema of the test database. Never point `TEST_DATABASE_URL` at real data.

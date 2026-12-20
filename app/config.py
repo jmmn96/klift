@@ -57,7 +57,7 @@ class Settings:
     db_pool: str = field(default_factory=lambda: _env("DB_POOL", "queue"))
     db_iam_auth: bool = field(default_factory=lambda: _env("DB_IAM_AUTH").lower() in ("1", "true", "yes"))
     db_connect_retries: int = field(default_factory=lambda: int(_env("DB_CONNECT_RETRIES", "4")))
-    aws_region: str = field(default_factory=lambda: _env("AWS_REGION", "eu-west-2"))
+    aws_region: str = field(default_factory=lambda: _env("AWS_REGION", "eu-north-1"))
     # Extra browser origins allowed to call the API (e.g. a Capacitor iOS shell).
     cors_origins: tuple[str, ...] = field(default_factory=lambda: tuple(
         o.strip() for o in _env("CORS_ORIGINS").split(",") if o.strip()))

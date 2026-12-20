@@ -17,7 +17,7 @@ concurrency: {group: deploy-production, cancel-in-progress: false}
 permissions: {contents: read, id-token: write}
 
 env:
-  AWS_REGION: eu-west-2
+  AWS_REGION: eu-north-1
   NAME: klift
 
 jobs:

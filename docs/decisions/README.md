@@ -15,6 +15,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0008](0008-deploy-from-main-iam-only-readyz.md) | Deploy from main without GitHub environments; only the pipeline may call /readyz | Accepted | 2026-12-18 |
 | [0009](0009-public-repo-all-rights-reserved.md) | Make the repo public, all rights reserved; protect main with a ruleset | Accepted | 2026-12-18 |
 | [0010](0010-deploy-role-ids-and-boundary.md) | Trust GitHub by immutable repo ID; cap the roles the pipeline creates | Accepted | 2026-12-20 |
+| [0011](0011-region-eu-north-1-free-plan.md) | Run in eu-north-1, the only region the AWS Free plan allows | Accepted | 2026-12-20 |
 
 ## When to write one
 

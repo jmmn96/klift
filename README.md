@@ -35,7 +35,8 @@ that a native iOS app can use it later with no changes.
 
 ## Where Postgres lives
 
-**Amazon Aurora Serverless v2 (PostgreSQL 16)** runs in two private subnets in eu-west-2.
+**Amazon Aurora Serverless v2 (PostgreSQL 16)** runs in two private subnets in
+eu-north-1 (Stockholm): the AWS account is on the Free plan, which allows only that region (ADR 0011).
 Nothing on the internet can reach it. The minimum capacity is **0 ACUs**: after 5 minutes with no
 connections the database pauses, and you pay only for storage. The first request after a pause
 waits up to about 15 seconds while it resumes. The app retries the connection and tells you it is
@@ -60,8 +61,8 @@ variable, and IAM database tokens are signed locally.
 
 | Item | Monthly cost for one person |
 |---|---|
-| Aurora Serverless v2 compute | $0 while paused. About $0.12 per ACU-hour (US East; London is a little higher) at 0.5 ACU while awake. About 1 hour awake a day ≈ $2 |
-| Aurora storage + I/O | About $0.10 per GB-month. Your log stays under 1 GB for years |
+| Aurora Serverless v2 compute | $0 while paused. About $0.14 per ACU-hour at 0.5 ACU while awake. About 1 hour awake a day ≈ $2 |
+| Aurora storage + I/O | About $0.11 per GB-month. Your log stays under 1 GB for years |
 | Lambda | Inside the free tier (1M requests and 400,000 GB-seconds a month) |
 | API Gateway HTTP API | About $1 per million requests: pennies |
 | Cognito (Lite plan) | Free up to 10,000 monthly active users |
@@ -71,7 +72,7 @@ variable, and IAM database tokens are signed locally.
 | **Total** | **About $2–5** |
 
 For comparison: the EKS control plane alone is $0.10 an hour (about $73 a month), before nodes,
-a load balancer, a NAT gateway and RDS. An always-on RDS db.t4g.micro in London costs about $13 a
+a load balancer, a NAT gateway and RDS. An always-on RDS db.t4g.micro in Stockholm costs about $12 a
 month plus storage. It has no cold start, so pick it if the 15-second wake-up annoys you.
 A budget alert in `infra/app/budget.tf` emails you at 80% (forecast) and 100% (actual) of $10.
 The cheap price depends on the database pausing. Anything that connects more often than every
@@ -209,7 +210,7 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
   and hands it to `klift-migrate` in the invoke payload (ADR 0007).
 - Cognito self sign-up is off: only the user Terraform creates can sign in. TOTP MFA is available. Turn it on for your account.
 - The GitHub deploy role works only for workflow runs on `main` of your repo. Its
-  permissions are limited to eu-west-2, to Lambda functions named `klift-*`, and to RDS-managed secrets.
+  permissions are limited to eu-north-1, to Lambda functions named `klift-*`, and to RDS-managed secrets.
   In IAM it manages only the `klift-api` and `klift-migrate` roles, and only while they carry the
   `klift-app-boundary` permissions boundary, so it cannot make itself an admin (ADR 0010).
 - `/readyz` checks the database, so in AWS it accepts only SigV4-signed calls (the deploy role).
