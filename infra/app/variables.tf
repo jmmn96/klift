@@ -49,6 +49,16 @@ variable "db_auto_pause_seconds" {
   default     = 300
 }
 
+variable "db_backup_retention_days" {
+  description = "Days of automated backups (point-in-time restore window). The AWS Free plan refuses more than 1 (ADR 0012); raise it after upgrading to the paid plan."
+  type        = number
+  default     = 1
+  validation {
+    condition     = var.db_backup_retention_days >= 1 && var.db_backup_retention_days <= 35
+    error_message = "Aurora keeps 1 to 35 days of backups."
+  }
+}
+
 variable "monthly_budget_usd" {
   description = "Account-wide monthly cost alert."
   type        = number

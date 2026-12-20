@@ -28,7 +28,7 @@ resource "aws_rds_cluster" "db" {
   vpc_security_group_ids              = [aws_security_group.db.id]
   storage_encrypted                   = true
   iam_database_authentication_enabled = true
-  backup_retention_period             = 7
+  backup_retention_period             = var.db_backup_retention_days # 1 on the Free plan (ADR 0012)
   preferred_backup_window             = "03:00-04:00"
   copy_tags_to_snapshot               = true
   deletion_protection                 = true
