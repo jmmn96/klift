@@ -137,13 +137,15 @@ Until step 3 is done, a push to `main` runs the tests and then stops at the AWS 
 
 ```bash
 cd infra/bootstrap
-cp terraform.tfvars.example terraform.tfvars   # set github_repo = "<you>/klift"
+cp terraform.tfvars.example terraform.tfvars   # check github_subject_prefix (command in the file)
 terraform init && terraform apply
 terraform output                                # state_bucket, ecr_repository_url, deploy_role_arn, plan_role_arn
 ```
 
 If your account already has the GitHub OIDC provider, set `create_github_oidc_provider = false`.
-The deploy role trusts only workflow runs on `deploy_branch` (default `main`) of `github_repo`.
+Expect 14 resources to add, or 13 without the provider.
+The deploy role trusts only workflow runs on `deploy_branch` (default `main`) of the repo in
+`github_subject_prefix`, which holds GitHub's permanent owner and repo IDs (ADR 0010).
 The plan role trusts pull-request runs of the same repo and can only read (ADR 0009).
 The bootstrap state stays in `infra/bootstrap/terraform.tfstate`. Keep it safe, or move it into
 the new bucket: add a `backend "s3" {}` block and run `terraform init -migrate-state`.
@@ -207,7 +209,9 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
   and hands it to `klift-migrate` in the invoke payload (ADR 0007).
 - Cognito self sign-up is off: only the user Terraform creates can sign in. TOTP MFA is available. Turn it on for your account.
 - The GitHub deploy role works only for workflow runs on `main` of your repo. Its
-  permissions are limited to eu-west-2, to IAM roles named `klift-*`, and to RDS-managed secrets.
+  permissions are limited to eu-west-2, to Lambda functions named `klift-*`, and to RDS-managed secrets.
+  In IAM it manages only the `klift-api` and `klift-migrate` roles, and only while they carry the
+  `klift-app-boundary` permissions boundary, so it cannot make itself an admin (ADR 0010).
 - `/readyz` checks the database, so in AWS it accepts only SigV4-signed calls (the deploy role).
 - API Gateway is throttled to 10 requests a second (burst 20) to cap the cost of abuse.
 

@@ -88,13 +88,50 @@ data "aws_iam_policy_document" "deploy_trust" {
       values   = ["sts.amazonaws.com"]
     }
     # Only workflow runs for pushes to (or manual runs on) the deploy branch can deploy.
-    # GitHub Free has no environments for private repos (ADR 0008), so the trust is the branch.
+    # The trust is the branch, not a GitHub environment (ADR 0008). The subject carries the
+    # immutable owner and repo IDs (ADR 0010).
     condition {
       test     = "StringEquals"
       variable = "${local.github_host}:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/${var.deploy_branch}"]
+      values   = ["${var.github_subject_prefix}:ref:refs/heads/${var.deploy_branch}"]
     }
   }
+}
+
+# --- Ceiling for the app's Lambda roles (ADR 0010) --------------------------------------
+# The pipeline creates klift-api and klift-migrate, but only with this boundary attached. A role
+# can never do more than its boundary allows, whatever policies the pipeline gives it.
+# If a function needs a new AWS permission, add it here and re-apply bootstrap first.
+data "aws_iam_policy_document" "app_boundary" {
+  statement {
+    sid       = "Logs"
+    actions   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["*"]
+  }
+  statement {
+    sid = "VpcNetworking" # what AWSLambdaVPCAccessExecutionRole grants
+    actions = [
+      "ec2:CreateNetworkInterface", "ec2:DescribeNetworkInterfaces", "ec2:DescribeSubnets",
+      "ec2:DeleteNetworkInterface", "ec2:AssignPrivateIpAddresses", "ec2:UnassignPrivateIpAddresses",
+    ]
+    resources = ["*"]
+  }
+  statement {
+    sid       = "AppDatabaseLogin"
+    actions   = ["rds-db:connect"]
+    resources = ["arn:aws:rds-db:${var.region}:${local.account_id}:dbuser:*/klift_app"]
+  }
+}
+
+resource "aws_iam_policy" "app_boundary" {
+  name        = "${var.name}-app-boundary"
+  description = "Upper limit for the Lambda roles that the deploy pipeline creates."
+  policy      = data.aws_iam_policy_document.app_boundary.json
+}
+
+locals {
+  # The only roles the pipeline manages. Never its own role or the plan role.
+  app_role_arns = [for fn in ["api", "migrate"] : "arn:aws:iam::${local.account_id}:role/${var.name}-${fn}"]
 }
 
 resource "aws_iam_role" "deploy" {
@@ -104,12 +141,13 @@ resource "aws_iam_role" "deploy" {
 }
 
 # What the pipeline needs to run `terraform apply` on infra/app and roll out code.
-# Regional services are limited to var.region; IAM is limited to roles named klift-*.
+# Regional services are limited to var.region, Lambda to functions named klift-*, and IAM to
+# the two app roles, which must carry the boundary above (ADR 0010).
 data "aws_iam_policy_document" "deploy" {
   statement {
     sid = "RegionalServices"
     actions = [
-      "ec2:*", "rds:*", "lambda:*", "apigateway:*", "cognito-idp:*", "acm:*", "logs:*",
+      "ec2:*", "rds:*", "apigateway:*", "cognito-idp:*", "acm:*", "logs:*",
       "kms:DescribeKey", "kms:CreateGrant", "kms:ListAliases",
     ]
     resources = ["*"]
@@ -118,6 +156,12 @@ data "aws_iam_policy_document" "deploy" {
       variable = "aws:RequestedRegion"
       values   = [var.region]
     }
+  }
+  statement {
+    # Not every function in the account: changing another function's code would borrow its role.
+    sid       = "AppFunctions"
+    actions   = ["lambda:*"]
+    resources = ["arn:aws:lambda:${var.region}:${local.account_id}:function:${var.name}-*"]
   }
   statement {
     sid       = "EcrPush"
@@ -140,14 +184,38 @@ data "aws_iam_policy_document" "deploy" {
     resources = ["${aws_s3_bucket.state.arn}/*"]
   }
   statement {
+    # No iam:PutRolePermissionsBoundary or iam:DeleteRolePermissionsBoundary: the pipeline
+    # cannot lift the ceiling.
     sid = "AppRoles"
     actions = [
-      "iam:CreateRole", "iam:DeleteRole", "iam:GetRole", "iam:UpdateRole", "iam:TagRole", "iam:UntagRole",
-      "iam:UpdateAssumeRolePolicy", "iam:PassRole", "iam:ListInstanceProfilesForRole",
-      "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:ListAttachedRolePolicies",
-      "iam:PutRolePolicy", "iam:GetRolePolicy", "iam:DeleteRolePolicy", "iam:ListRolePolicies",
+      "iam:DeleteRole", "iam:GetRole", "iam:UpdateRole", "iam:TagRole", "iam:UntagRole",
+      "iam:UpdateAssumeRolePolicy", "iam:ListInstanceProfilesForRole", "iam:ListAttachedRolePolicies",
+      "iam:GetRolePolicy", "iam:ListRolePolicies",
     ]
-    resources = ["arn:aws:iam::${local.account_id}:role/${var.name}-*"]
+    resources = local.app_role_arns
+  }
+  statement {
+    sid = "AppRolesOnlyWithBoundary"
+    actions = [
+      "iam:CreateRole", "iam:AttachRolePolicy", "iam:DetachRolePolicy",
+      "iam:PutRolePolicy", "iam:DeleteRolePolicy",
+    ]
+    resources = local.app_role_arns
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [aws_iam_policy.app_boundary.arn]
+    }
+  }
+  statement {
+    sid       = "PassAppRolesToLambda"
+    actions   = ["iam:PassRole"]
+    resources = local.app_role_arns
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["lambda.amazonaws.com"]
+    }
   }
   statement {
     sid       = "ReadManagedPolicies"
@@ -235,7 +303,7 @@ data "aws_iam_policy_document" "plan_trust" {
     condition {
       test     = "StringEquals"
       variable = "${local.github_host}:sub"
-      values   = ["repo:${var.github_repo}:pull_request"]
+      values   = ["${var.github_subject_prefix}:pull_request"]
     }
   }
 }

@@ -8,9 +8,17 @@ variable "name" {
   default = "klift"
 }
 
-variable "github_repo" {
-  description = "GitHub repository allowed to deploy, as owner/name."
+variable "github_subject_prefix" {
+  description = <<-EOT
+    Start of the OIDC subject GitHub puts in this repo's tokens. Read it, do not build it:
+    gh api repos/<owner>/<repo>/actions/oidc/customization/sub --jq .sub_claim_prefix
+    Deleting and recreating the repo changes it.
+  EOT
   type        = string
+  validation {
+    condition     = can(regex("^repo:[^/@:*?]+@[0-9]+/[^/@:*?]+@[0-9]+$", var.github_subject_prefix))
+    error_message = "Use the form repo:<owner>@<owner id>/<repo>@<repo id>, with no wildcards."
+  }
 }
 
 variable "create_github_oidc_provider" {
