@@ -63,6 +63,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   changes it. A new AWS permission for a Lambda also goes in `klift-app-boundary` (bootstrap).
 - 0011: Klift runs in eu-north-1 (Stockholm). The AWS account is on the Free plan, and an
   AWS-managed policy denies other regions. Global services (IAM, Route 53, Budgets) still work.
+- 0012: Aurora keeps 1 day of backups (`db_backup_retention_days`): the Free plan refuses more.
+  Raise it after upgrading to the paid plan.
 
 After the user approves a plan in plan mode, write an ADR in the same change if the plan
 makes a lasting decision: infrastructure, managed services, libraries, the data model or data
@@ -93,4 +95,6 @@ budget) · `.github/workflows/` CI and deploy.
 - Mangum logs an asyncio DeprecationWarning on Python 3.13. It is harmless now; check it before Python 3.14.
 - AWS owns this account's organization policies (Free plan, ADR 0011). "Explicit deny in a service
   control policy" means a region or service the plan blocks, not a bug in our IAM.
+- The Free plan also limits services: RDS answers `FreeTierRestrictionError` (e.g. more than 1 day
+  of backups). Aurora Serverless is capped at 4 ACU and 1 GiB of storage per cluster.
 - Tests drop and recreate the `public` schema of the test database. Never point `TEST_DATABASE_URL` at real data.
