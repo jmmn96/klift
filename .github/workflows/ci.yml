@@ -51,7 +51,7 @@ jobs:
     defaults:
       run: {working-directory: infra/app}
     env:
-      AWS_REGION: eu-west-2
+      AWS_REGION: eu-north-1
       TF_IN_AUTOMATION: "1"
       TF_VAR_image_tag: plan-only # image_uri changes are ignored after creation (ADR 0004)
       TF_VAR_admin_email: ${{ secrets.ADMIN_EMAIL }} # a secret: masked in public logs

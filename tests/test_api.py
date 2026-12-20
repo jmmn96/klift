@@ -241,8 +241,8 @@ def test_app_role_can_use_data_but_not_change_schema():
 def _http_event(method, path, query=""):
     return {
         "version": "2.0", "routeKey": "$default", "rawPath": path, "rawQueryString": query,
-        "headers": {"host": "abc.execute-api.eu-west-2.amazonaws.com", "accept": "*/*"},
-        "requestContext": {"accountId": "1", "apiId": "abc", "domainName": "abc.execute-api.eu-west-2.amazonaws.com",
+        "headers": {"host": "abc.execute-api.eu-north-1.amazonaws.com", "accept": "*/*"},
+        "requestContext": {"accountId": "1", "apiId": "abc", "domainName": "abc.execute-api.eu-north-1.amazonaws.com",
                            "http": {"method": method, "path": path, "protocol": "HTTP/1.1", "sourceIp": "1.2.3.4",
                                     "userAgent": "pytest"},
                            "requestId": "r1", "routeKey": "$default", "stage": "$default"},

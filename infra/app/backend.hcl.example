@@ -1,5 +1,5 @@
 bucket       = "klift-tfstate-123456789012"  # bootstrap output: state_bucket
 key          = "app/terraform.tfstate"
-region       = "eu-west-2"
+region       = "eu-north-1"
 encrypt      = true
 use_lockfile = true
