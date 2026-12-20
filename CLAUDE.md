@@ -23,7 +23,8 @@ README.md has the full detail. This file holds the status, the decisions and the
 
 ## Next steps, in order
 
-1. Merge the PR that adds the read-only plan role and bumps actions to Node 24.
+1. Merge the PR for ADR 0010 **before** applying `infra/bootstrap`: without it AWS refuses both
+   GitHub roles, and the deploy role can make itself an admin.
 2. `docker compose up --build`, then open http://localhost:8000 (AUTH_MODE=dev, no sign-in).
    Needs `brew install docker-compose` (or the compose plugin) on this Mac.
 3. Run the tests locally: `createdb klift_test` and
@@ -54,6 +55,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   AWS; nothing unauthenticated may touch the database, or Aurora never pauses.
 - 0009: the repo is public, all rights reserved; `main` changes only through PRs. Actions logs
   are public: emails go in secrets, `admin_email` is a sensitive Terraform variable.
+- 0010: the AWS trust uses GitHub's ID-based subject (`github_subject_prefix`); recreating the repo
+  changes it. A new AWS permission for a Lambda also goes in `klift-app-boundary` (bootstrap).
 
 After the user approves a plan in plan mode, write an ADR in the same change if the plan
 makes a lasting decision: infrastructure, managed services, libraries, the data model or data
