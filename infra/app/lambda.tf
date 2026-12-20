@@ -44,9 +44,10 @@ data "aws_iam_policy_document" "lambda_trust" {
 }
 
 resource "aws_iam_role" "fn" {
-  for_each           = local.functions
-  name               = "${local.name}-${each.key}"
-  assume_role_policy = data.aws_iam_policy_document.lambda_trust.json
+  for_each             = local.functions
+  name                 = "${local.name}-${each.key}"
+  assume_role_policy   = data.aws_iam_policy_document.lambda_trust.json
+  permissions_boundary = "arn:aws:iam::${local.account_id}:policy/${var.name}-app-boundary" # from bootstrap (ADR 0010)
 }
 
 resource "aws_iam_role_policy_attachment" "vpc" {
