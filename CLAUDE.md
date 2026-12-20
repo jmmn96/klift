@@ -8,8 +8,10 @@ README.md has the full detail. This file holds the status, the decisions and the
 
 - The code is complete. 21 tests pass against PostgreSQL 16 (Python 3.13 container, 18 Dec).
 - The app was renamed from Lift Log to Klift before any deploy (ADR 0006).
-- GitHub: `jmmn96/klift`, GitHub Free, going **public** under an all-rights-reserved `LICENSE`
-  (ADR 0009). History uses the GitHub noreply email. Keep personal notes out of the repo.
+- GitHub: `jmmn96/klift`, **public**, GitHub Free, all-rights-reserved `LICENSE` (ADR 0009).
+  History uses the GitHub noreply email. Keep personal notes and emails out of the repo and logs.
+- Ruleset "main: PR + CI": changes reach `main` only through a PR with `test` and `terraform`
+  passing; no direct or force pushes, no bypass. Work on a branch, open a PR.
 - Done 18 Dec: `.gitignore` (state, tfvars, backend.hcl), `pytest.ini`
   (`pytest -q` could not import `app`), RDS-managed master password (ADR 0007), deploy trust on
   `main` + IAM-only `/readyz` + "DB awake 6 h" alarm (ADR 0008). `terraform validate` passes for
@@ -21,8 +23,7 @@ README.md has the full detail. This file holds the status, the decisions and the
 
 ## Next steps, in order
 
-1. After the repo is public: ruleset on `main` (PR + CI checks, no direct or force pushes) and a
-   read-only `terraform plan` on same-repo PRs (ADR 0009). Bump actions off Node 20.
+1. Merge the PR that adds the read-only plan role and bumps actions to Node 24.
 2. `docker compose up --build`, then open http://localhost:8000 (AUTH_MODE=dev, no sign-in).
    Needs `brew install docker-compose` (or the compose plugin) on this Mac.
 3. Run the tests locally: `createdb klift_test` and
@@ -32,8 +33,8 @@ README.md has the full detail. This file holds the status, the decisions and the
 5. `docker build -f Dockerfile.lambda --platform linux/arm64 -t klift-lambda .`
    Optional: run it (the base image has the Runtime Interface Emulator) and POST an
    API Gateway v2 event to `localhost:9000/2015-03-31/functions/function/invocations`.
-6. Follow README "Deploy to AWS": bootstrap stack, then GitHub **repository** variables
-   (no environments on Free), push to `main`. Confirm the SNS email for the awake alarm.
+6. Follow README "Deploy to AWS": bootstrap stack, then the `ADMIN_EMAIL` secret and the
+   repository variables (incl. `AWS_PLAN_ROLE_ARN`), merge a PR. Confirm the SNS alarm email.
 
 ## Decisions
 
@@ -51,7 +52,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   `klift-migrate` in the invoke payload. Never put it in Terraform state or a Lambda environment.
 - 0008: deploys trust pushes to `main` (no GitHub environments on Free). `/readyz` is IAM-only in
   AWS; nothing unauthenticated may touch the database, or Aurora never pauses.
-- 0009 (Proposed): the repo is public, all rights reserved; `main` changes only through PRs.
+- 0009: the repo is public, all rights reserved; `main` changes only through PRs. Actions logs
+  are public: emails go in secrets, `admin_email` is a sensitive Terraform variable.
 
 After the user approves a plan in plan mode, write an ADR in the same change if the plan
 makes a lasting decision: infrastructure, managed services, libraries, the data model or data

@@ -16,6 +16,7 @@ variable "image_tag" {
 variable "admin_email" {
   description = "Your email: the first (and only) app user, and where budget alerts go."
   type        = string
+  sensitive   = true # Actions logs are public: plan/apply print (sensitive)
 }
 
 variable "domain_name" {
