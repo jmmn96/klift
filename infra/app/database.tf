@@ -1,10 +1,12 @@
 # Aurora Serverless v2 (PostgreSQL 16) with a minimum of 0 ACUs: the instance pauses after
 # db_auto_pause_seconds with no connections, so you pay for compute only while you use the app.
 # The first request after a pause waits up to ~15 s while it resumes (the app retries).
+# Newest Aurora PostgreSQL 16.x. Match on the version, not parameter_group_family: AWS returns
+# no versions when DescribeDBEngineVersions is filtered by family (checked 20 Dec 2026).
 data "aws_rds_engine_version" "pg" {
-  engine                 = "aurora-postgresql"
-  parameter_group_family = "aurora-postgresql16"
-  latest                 = true
+  engine  = "aurora-postgresql"
+  version = "16"
+  latest  = true
 }
 
 resource "aws_db_subnet_group" "db" {
