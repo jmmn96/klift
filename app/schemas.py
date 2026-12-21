@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .muscles import MUSCLE_KEYS
 
@@ -73,8 +73,19 @@ class SetOut(_Out, SetIn):
     position: int
 
 
-class EntryIn(BaseModel):
-    performed_on: date
+class _InSession(BaseModel):
+    """A lift or WOD result goes into session_id, or into that day's latest session (ADR 0016)."""
+    session_id: uuid.UUID | None = None
+    performed_on: date | None = None     # ignored when session_id is given
+
+    @model_validator(mode="after")
+    def _where(self):
+        if self.session_id is None and self.performed_on is None:
+            raise ValueError("give a session_id or a performed_on date")
+        return self
+
+
+class EntryIn(_InSession):
     exercise_id: int
     notes: str = Field("", max_length=2000)
     sets: list[SetIn] = Field(min_length=1, max_length=60)
@@ -82,6 +93,7 @@ class EntryIn(BaseModel):
 
 class EntryOut(_Out):
     id: uuid.UUID
+    session_id: uuid.UUID | None
     performed_on: date
     exercise: ExerciseOut
     notes: str
@@ -112,6 +124,41 @@ class Records(BaseModel):
     best_reps_bodyweight: int | None  # for unweighted work
 
 
+# --- Sessions (ADR 0016) -------------------------------------------------------------
+class SessionIn(BaseModel):
+    performed_on: date
+    title: str = Field("", max_length=120)
+    notes: str = Field("", max_length=2000)
+    started_at: AwareDatetime | None = None
+    ended_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def _order(self):
+        if self.started_at and self.ended_at and self.ended_at < self.started_at:
+            raise ValueError("the session can't end before it starts")
+        return self
+
+
+class SessionCreate(SessionIn):
+    start: bool = False             # true: started_at = now, unless started_at is given
+
+
+class SessionOut(_Out):
+    id: uuid.UUID
+    performed_on: date
+    title: str
+    notes: str
+    started_at: datetime | None
+    ended_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class SessionDetail(SessionOut):
+    entries: list[EntryOut]
+    results: list[WodResultOut]
+
+
 # --- CSV import (ADR 0015) -------------------------------------------------------
 class ImportIssue(BaseModel):
     row: int                        # line in the file; the header is row 1
@@ -128,6 +175,7 @@ class ImportReport(BaseModel):
     first_date: date | None
     last_date: date | None
     exercises: int                  # distinct exercises among the lifts added
+    sessions: int                   # sessions added (ADR 0016)
     missing_exercises: list[str]    # names Klift doesn't know
     created_exercises: list[str]    # custom exercises made for them (create_missing=true)
     errors: list[ImportIssue]       # the first 50
@@ -152,8 +200,7 @@ class WodOut(_Out):
     custom: bool = False
 
 
-class WodResultIn(BaseModel):
-    performed_on: date
+class WodResultIn(_InSession):
     wod_id: int | None = None
     title: str | None = Field(None, max_length=120)      # required when wod_id is empty
     description: str = Field("", max_length=4000)
@@ -171,6 +218,7 @@ class WodResultIn(BaseModel):
 
 class WodResultOut(_Out):
     id: uuid.UUID
+    session_id: uuid.UUID | None
     performed_on: date
     wod_id: int | None
     title: str
@@ -218,3 +266,6 @@ class SettingsIn(BaseModel):
 
 class SettingsOut(SettingsIn):
     pass
+
+
+SessionDetail.model_rebuild()  # it refers to WodResultOut, defined after it

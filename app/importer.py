@@ -3,12 +3,15 @@
 The format is the export's (`GET /export/lifts.csv`), so an export can be imported again.
 One row per set and a header row; columns may come in any order:
 
-    date, exercise, weight_kg, reps     required
-    set, rpe, side, warmup, notes       optional
+    date, exercise, weight_kg, reps                       required
+    set, rpe, side, warmup, notes                         optional
+    session, session_start, session_end                   optional (ADR 0016)
 
-Rows become lift entries in file order. A new entry starts when the date or the exercise
-changes, or when `set` does not go up. This module only parses and groups: it has no
-database access. The API matches exercise names and writes the entries.
+Rows become lift entries in file order. A new entry starts when the date, the exercise or the
+session changes, or when `set` does not go up. Entries go into sessions by (date, session,
+session_start, session_end); without those columns, one session per date. Session times are
+ISO 8601 with a UTC offset. This module only parses and groups: it has no database access.
+The API matches exercise names and writes the sessions and entries.
 """
 from __future__ import annotations
 
@@ -17,13 +20,13 @@ import io
 import re
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from .catalogue import slugify
 
 REQUIRED = ("date", "exercise", "weight_kg", "reps")
-OPTIONAL = ("set", "rpe", "side", "warmup", "notes")
+OPTIONAL = ("set", "rpe", "side", "warmup", "notes", "session", "session_start", "session_end")
 COLUMNS = REQUIRED + OPTIONAL
 
 MAX_BYTES = 2_000_000   # well under Lambda's 6 MB request limit
@@ -60,9 +63,16 @@ class Row:
     side: str | None
     is_warmup: bool
     notes: str
+    session: str = ""                     # title
+    session_start: datetime | None = None
+    session_end: datetime | None = None
 
     def signature(self) -> tuple:
         return set_signature(self.weight_kg, self.reps, self.rpe, self.side, self.is_warmup)
+
+    @property
+    def session_key(self) -> tuple:
+        return (self.performed_on, self.session, self.session_start, self.session_end)
 
 
 @dataclass
@@ -85,6 +95,10 @@ class Draft:
 
     def signature(self) -> tuple:
         return tuple(r.signature() for r in self.rows)
+
+    @property
+    def session_key(self) -> tuple:
+        return self.rows[0].session_key
 
 
 def set_signature(weight_kg, reps, rpe, side, is_warmup) -> tuple:
@@ -200,13 +214,33 @@ def _row(line: int, v: dict[str, str], today: date, issues: list[Issue]) -> Row 
     if len(notes) > MAX_NOTES:
         bad("notes", f"Notes are longer than {MAX_NOTES} characters")
 
+    session = " ".join(v["session"].split())
+    if len(session) > MAX_NAME:
+        bad("session", f"The session title is longer than {MAX_NAME} characters")
+    times = {}
+    for col in ("session_start", "session_end"):
+        times[col] = None
+        if v[col]:
+            try:
+                t = datetime.fromisoformat(v[col])
+            except ValueError:
+                bad(col, f"'{v[col]}' is not a time like 2026-12-18T12:18+00:00")
+                continue
+            if t.tzinfo is None:
+                bad(col, f"Add the UTC offset to '{v[col]}', e.g. {v[col]}+00:00")
+            else:
+                times[col] = t
+    if times["session_start"] and times["session_end"] and times["session_end"] < times["session_start"]:
+        bad("session_end", "The session ends before it starts")
+
     if errs:
         issues.extend(errs)
         return None
     return Row(line=line, performed_on=performed_on, exercise=exercise, key=key, set_no=set_no,
                weight_kg=weight.quantize(_CENT, ROUND_HALF_UP), reps=reps,
                rpe=None if rpe is None else rpe.quantize(_TENTH, ROUND_HALF_UP),
-               side=side, is_warmup=wu in _TRUE, notes=notes)
+               side=side, is_warmup=wu in _TRUE, notes=notes, session=session,
+               session_start=times["session_start"], session_end=times["session_end"])
 
 
 def parse(data: bytes, today: date) -> tuple[list[Row], list[Issue]]:
@@ -264,6 +298,7 @@ def group(rows: list[Row], ident: Callable[[Row], Hashable]) -> tuple[list[Draft
         i = ident(r)
         last = cur.rows[-1] if cur else None
         same = (cur is not None and cur.performed_on == r.performed_on and cur.ident == i
+                and cur.session_key == r.session_key
                 and not (r.set_no is not None and last.set_no is not None and r.set_no <= last.set_no))
         if not same:
             cur = Draft(line=r.line, performed_on=r.performed_on, exercise=r.exercise, key=r.key, ident=i)

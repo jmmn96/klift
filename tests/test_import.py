@@ -5,8 +5,10 @@ import base64
 from datetime import date
 
 import pytest
+from sqlalchemy import create_engine, text
 
 from app import importer
+from app.config import settings
 
 URL = "/api/v1/import/lifts.csv"
 HEAD = "date,exercise,set,weight_kg,reps,rpe,side,warmup,notes\n"
@@ -219,3 +221,60 @@ def test_import_through_the_lambda_handler():
     r = lambda_handler.http(ev, type("Ctx", (), {"aws_request_id": "r2"})())
     assert r["statusCode"] == 200, r["body"]
     assert '"entries":1' in r["body"]
+
+
+# --- sessions in CSV (ADR 0016) -------------------------------------------------------------
+SES_HEAD = "date,exercise,set,weight_kg,reps,session,session_start,session_end\n"
+
+
+def test_import_groups_rows_into_sessions(client, as_user):
+    as_user("imp_sessions")
+    text = (SES_HEAD +
+            "2025-09-01,Snatch,1,60,2,Upper body,2025-09-01T12:18+01:00,2025-09-01T13:34+01:00\n"
+            "2025-09-01,Clean,1,80,2,Upper body,2025-09-01T12:18+01:00,2025-09-01T13:34+01:00\n"
+            "2025-09-01,Snatch,1,50,3,Evening,2025-09-01T19:00+01:00,\n"
+            "2025-09-02,Snatch,1,62,2,,,\n")
+    rep = post(client, text, dry_run="true").json()
+    assert (rep["entries"], rep["sessions"], rep["errors"]) == (4, 3, [])
+    rep = post(client, text).json()
+    ses = sorted(client.get("/api/v1/sessions").json(), key=lambda s: (s["performed_on"], s["title"]))
+    assert [(s["performed_on"], s["title"]) for s in ses] == [("2025-09-01", "Evening"), ("2025-09-01", "Upper body"),
+                                                              ("2025-09-02", "")]
+    upper = ses[1]
+    assert upper["started_at"].startswith("2025-09-01T11:18") and upper["ended_at"].startswith("2025-09-01T12:34")
+    detail = client.get(f"/api/v1/sessions/{upper['id']}").json()
+    assert [e["exercise"]["name"] for e in detail["entries"]] == ["Snatch", "Clean"]
+
+    # Export carries the sessions; importing it into another account rebuilds them.
+    csv_text = client.get("/api/v1/export/lifts.csv").text
+    assert csv_text.splitlines()[0].endswith("session,session_start,session_end")
+    as_user("imp_sessions_copy")
+    assert post(client, csv_text).json()["sessions"] == 3
+    copy = sorted(client.get("/api/v1/sessions").json(), key=lambda s: (s["performed_on"], s["title"]))
+    assert [(s["title"], s["started_at"], s["ended_at"]) for s in copy] == \
+           [(s["title"], s["started_at"], s["ended_at"]) for s in ses]
+
+    as_user("imp_sessions")
+    assert client.delete(f"/api/v1/imports/{rep['import_id']}").status_code == 204
+    assert client.get("/api/v1/sessions").json() == []
+
+
+def test_session_times_need_an_offset(client, as_user):
+    as_user("imp_ses_bad")
+    text = SES_HEAD + "2025-09-01,Snatch,1,60,2,Morning,2025-09-01T08:00,2025-09-01T07:00+00:00\n"
+    errs = {(e["column"], e["message"][:20]) for e in post(client, text, dry_run="true").json()["errors"]}
+    assert ("session_start", "Add the UTC offset t") in errs
+
+
+def test_undo_removes_backfilled_sessions_it_empties(client, as_user):
+    """Lifts imported before sessions existed got one session per day from the repair step;
+    undoing that import must not leave those sessions behind empty."""
+    as_user("imp_ses_old")
+    rep = post(client, "date,exercise,weight_kg,reps\n2025-01-01,Snatch,50,1\n").json()
+    eng = create_engine(settings.database_url)
+    with eng.begin() as c:  # make it look like a backfilled session: no import_id
+        c.execute(text("UPDATE sessions SET import_id = NULL WHERE user_id = 'imp_ses_old'"))
+    eng.dispose()
+    kept = client.post("/api/v1/sessions", json={"performed_on": "2025-01-01", "title": "Logged by hand"}).json()
+    assert client.delete(f"/api/v1/imports/{rep['import_id']}").status_code == 204
+    assert [s["id"] for s in client.get("/api/v1/sessions").json()] == [kept["id"]]

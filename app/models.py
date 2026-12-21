@@ -30,10 +30,26 @@ class Exercise(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class TrainingSession(Base):
+    """A training session (ADR 0016). Named so it can't be confused with the SQLAlchemy Session."""
+    __tablename__ = "sessions"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[str] = mapped_column(Text)
+    performed_on: Mapped[date] = mapped_column(Date)
+    title: Mapped[str] = mapped_column(Text, default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    import_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class LiftEntry(Base):
     __tablename__ = "lift_entries"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[str] = mapped_column(Text)
+    session_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"))
     performed_on: Mapped[date] = mapped_column(Date)
     exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id"))
     notes: Mapped[str] = mapped_column(Text, default="")
@@ -75,6 +91,7 @@ class WodResult(Base):
     __tablename__ = "wod_results"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[str] = mapped_column(Text)
+    session_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"))
     performed_on: Mapped[date] = mapped_column(Date)
     wod_id: Mapped[int | None] = mapped_column(ForeignKey("wods.id"))
     title: Mapped[str] = mapped_column(Text)

@@ -49,6 +49,26 @@ _UPSERT_WODS = text("""
            description = EXCLUDED.description, time_cap_s = EXCLUDED.time_cap_s
 """)
 
+# Every lift and WOD result belongs to a session (ADR 0016). Idempotent: backfills existing rows
+# on the first run and attaches rows the previous app version wrote during a deploy.
+_ATTACH_ORPHANS = """
+    INSERT INTO sessions (user_id, performed_on)
+    SELECT DISTINCT o.user_id, o.performed_on
+    FROM (SELECT user_id, performed_on FROM lift_entries WHERE session_id IS NULL
+          UNION SELECT user_id, performed_on FROM wod_results WHERE session_id IS NULL) o
+    WHERE NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = o.user_id AND s.performed_on = o.performed_on);
+
+    UPDATE lift_entries e SET session_id = (
+        SELECT s.id FROM sessions s WHERE s.user_id = e.user_id AND s.performed_on = e.performed_on
+        ORDER BY s.created_at DESC LIMIT 1)
+    WHERE e.session_id IS NULL;
+
+    UPDATE wod_results r SET session_id = (
+        SELECT s.id FROM sessions s WHERE s.user_id = r.user_id AND s.performed_on = r.performed_on
+        ORDER BY s.created_at DESC LIMIT 1)
+    WHERE r.session_id IS NULL;
+"""
+
 
 _ROLE_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
@@ -91,6 +111,7 @@ def run(database_url: str | None = None, app_role: str | None = None) -> list[st
                 raw.execute(path.read_text())  # no params: multi-statement files are allowed
                 conn.execute(text("INSERT INTO schema_migrations (version) VALUES (:v)"), {"v": path.stem})
                 applied_now.append(path.stem)
+            raw.execute(_ATTACH_ORPHANS)  # several statements, no params
             conn.execute(_UPSERT_EXERCISES, {"rows": json.dumps(EXERCISES)})
             conn.execute(_UPSERT_WODS, {"rows": json.dumps(WODS)})
             if app_role:

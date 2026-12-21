@@ -151,3 +151,23 @@ svg.body{width:100%;max-width:300px;height:auto;aspect-ratio:200/440;display:blo
 .err{color:var(--red);font-weight:600}
 .errs{margin:4px 0 0;padding-inline-start:20px;font-size:14px;max-height:220px;overflow:auto}
 #imp-last{align-items:center}
+
+/* sessions (ADR 0016) */
+.shead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px}
+.shead h2{margin:0}
+.shead .mute{margin:2px 0 0}
+.edh{margin:0}
+.sitem{border-bottom:1px solid var(--line)}
+.sitem .entry{border-bottom:0}
+.det-btn{font-size:14px;padding:4px 10px;min-height:0;margin:-4px 0 8px}
+.sitem .det{margin:0 0 10px}
+.det h4{margin:0 0 2px;font-size:15px}
+.det .mute{margin:0}
+.lsets{margin:6px 0 4px;padding-inline-start:1.4em;font-variant-numeric:tabular-nums}
+.kpis.rm{grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0 0}
+.kpis.rm div{background:var(--bg)}
+.kpis.rm .mute{display:block;font-size:13px}
+.shd{display:grid;gap:0;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:18px 2px 4px;font-weight:400}
+.shd b{font-size:17px;font-weight:750}
+#w-ctx{margin:-4px 0 4px}
+.armed{color:var(--red);font-weight:700}

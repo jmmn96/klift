@@ -22,43 +22,77 @@
 <p id="boot" class="wrap pad mute">Loading your log…</p>
 
 <main id="app" hidden>
-<!-- LIFT ------------------------------------------------------------------>
-<section id="v-lift">
-  <div class="plat"><div class="wrap">
-    <div id="barbox" class="bar empty" aria-hidden="true"></div>
-    <div class="pinfo"><span class="big" id="bigw">— kg</span><span class="cap" id="barcap">Pick a lift and enter a weight</span>
-      <select id="barkg" aria-label="Bar weight"><option value="20">20 kg bar</option><option value="15">15 kg bar</option><option value="10">10 kg bar</option></select></div>
-  </div></div>
-  <div class="wrap pad form">
+<!-- SESSION (ADR 0016) --------------------------------------------------->
+<section id="v-session">
+  <div id="s-start" class="wrap pad form">
+    <h2>Train</h2>
     <div class="two">
-      <label>Date<input type="date" id="l-date"></label>
-      <div class="picker"><label>Exercise<input id="l-q" autocomplete="off" placeholder="Search: snatch, jerk balance, C&amp;J…" role="combobox" aria-expanded="false" aria-controls="l-list"></label>
-        <div class="list" id="l-list" role="listbox" hidden></div></div>
+      <label>Date<input type="date" id="s-date"></label>
+      <label>Title<input id="s-title" maxlength="120" placeholder="Optional: Snatch day, Upper body…"></label>
     </div>
-    <div class="chips" id="l-recent"></div>
-    <div id="l-new" class="card row" hidden>
-      <label>Equipment<select id="l-new-eq"><option value="barbell">Barbell</option><option value="dumbbell">Dumbbell</option><option value="kettlebell">Kettlebell</option><option value="bodyweight">Bodyweight</option><option value="machine">Machine</option><option value="cable">Cable</option><option value="medicine_ball">Medicine ball</option><option value="other">Other</option></select></label>
-      <label class="chk"><input type="checkbox" id="l-new-uni">One side at a time</label>
-      <div class="mus-pick full" id="l-new-mus"></div>
-      <button id="l-new-go">Create exercise</button>
+    <div class="btns"><button class="go" id="s-go">Start session</button></div>
+    <h3>Recent sessions</h3><div id="s-recent"></div>
+  </div>
+
+  <div id="s-open" hidden>
+    <div class="wrap pad form">
+      <div class="shead">
+        <div><h2 id="s-name">Session</h2><p class="mute" id="s-when"></p></div>
+        <div class="btns"><button class="go" id="s-finish">Finish</button><button class="ghost" id="s-edit-open" aria-expanded="false" aria-controls="s-edit">Edit</button><button class="ghost" id="s-close">Close</button></div>
+      </div>
+      <div id="s-edit" class="card form" hidden>
+        <div class="two">
+          <label>Date<input type="date" id="se-date"></label>
+          <label>Title<input id="se-title" maxlength="120" placeholder="Optional"></label>
+        </div>
+        <div class="row"><label>Started<input type="time" id="se-start"></label><label>Finished<input type="time" id="se-end"></label></div>
+        <label>Notes<input id="se-notes" maxlength="2000"></label>
+        <div class="btns"><button class="go" id="se-save">Save</button><button class="ghost" id="se-cancel">Cancel</button><button class="ghost" id="se-del">Delete session</button></div>
+      </div>
+      <div id="s-body" class="form">
+        <div id="s-items"></div>
+        <div class="btns"><button id="s-add-lift">+ Add lift</button><button id="s-add-wod">+ Add WOD</button></div>
+      </div>
     </div>
-    <button class="ghost musline" id="l-mus-open" hidden></button>
-    <div id="l-mus" class="card form" hidden>
-      <div class="mus-pick" id="l-mus-pick"></div>
-      <div class="btns"><button class="go" id="l-mus-save">Save muscles</button><button class="ghost" id="l-mus-close">Cancel</button></div>
+
+    <div id="l-editor" hidden>
+      <div class="plat"><div class="wrap">
+        <div id="barbox" class="bar empty" aria-hidden="true"></div>
+        <div class="pinfo"><span class="big" id="bigw">— kg</span><span class="cap" id="barcap">Pick a lift and enter a weight</span>
+          <select id="barkg" aria-label="Bar weight"><option value="20">20 kg bar</option><option value="15">15 kg bar</option><option value="10">10 kg bar</option></select></div>
+      </div></div>
+      <div class="wrap pad form">
+        <h3 id="l-edh" class="edh">Add lift</h3>
+        <div class="picker"><label>Exercise<input id="l-q" autocomplete="off" placeholder="Search: snatch, jerk balance, C&amp;J…" role="combobox" aria-expanded="false" aria-controls="l-list"></label>
+          <div class="list" id="l-list" role="listbox" hidden></div></div>
+        <div class="chips" id="l-recent"></div>
+        <div id="l-new" class="card row" hidden>
+          <label>Equipment<select id="l-new-eq"><option value="barbell">Barbell</option><option value="dumbbell">Dumbbell</option><option value="kettlebell">Kettlebell</option><option value="bodyweight">Bodyweight</option><option value="machine">Machine</option><option value="cable">Cable</option><option value="medicine_ball">Medicine ball</option><option value="other">Other</option></select></label>
+          <label class="chk"><input type="checkbox" id="l-new-uni">One side at a time</label>
+          <div class="mus-pick full" id="l-new-mus"></div>
+          <button id="l-new-go">Create exercise</button>
+        </div>
+        <button class="ghost musline" id="l-mus-open" hidden></button>
+        <div id="l-mus" class="card form" hidden>
+          <div class="mus-pick" id="l-mus-pick"></div>
+          <div class="btns"><button class="go" id="l-mus-save">Save muscles</button><button class="ghost" id="l-mus-close">Cancel</button></div>
+        </div>
+        <div class="btns"><button class="ghost det-btn" id="l-det-open" hidden aria-expanded="false" aria-controls="l-det">Details: last sets, 1RM, 3RM</button></div>
+        <div id="l-det" class="card det" hidden></div>
+        <p class="hint" id="l-last"></p>
+        <div class="sets" id="l-sets"></div>
+        <div class="btns"><button id="l-add">+ Add set</button></div>
+        <label>Notes<input id="l-notes" maxlength="2000" placeholder="Felt fast off the floor, left side first…"></label>
+        <div class="btns"><button class="go" id="l-save">Save lift</button><button id="l-cancel">Cancel</button><button class="ghost" id="l-del" hidden>Delete</button></div>
+      </div>
     </div>
-    <p class="hint" id="l-last"></p>
-    <div class="sets" id="l-sets"></div>
-    <div class="btns"><button id="l-add">+ Add set</button></div>
-    <label>Notes<input id="l-notes" maxlength="2000" placeholder="Felt fast off the floor, left side first…"></label>
-    <div class="btns"><button class="go" id="l-save">Save lift</button><button id="l-cancel" hidden>Cancel edit</button><button class="ghost" id="l-del" hidden>Delete</button></div>
-    <h3 id="l-dayh">Today</h3><div id="l-day"></div>
   </div>
 </section>
 
 <!-- WOD ------------------------------------------------------------------->
 <section id="v-wod" hidden><div class="wrap pad form">
   <h2>Log a WOD</h2>
+  <p class="mute" id="w-ctx" hidden></p>
   <div class="two">
     <label>Date<input type="date" id="w-date"></label>
     <label>Workout<select id="w-pick"></select></label>
@@ -81,7 +115,7 @@
 <!-- HISTORY --------------------------------------------------------------->
 <section id="v-history" hidden><div class="wrap pad">
   <h2>History</h2>
-  <div class="row"><label>Filter<input id="h-q" placeholder="Exercise or WOD name"></label><button id="h-csv">Export lifts (CSV)</button><button id="h-imp" aria-expanded="false" aria-controls="imp">Import lifts (CSV)</button></div>
+  <div class="row"><label>Filter<input id="h-q" placeholder="Lift, WOD or session"></label><button id="h-csv">Export lifts (CSV)</button><button id="h-imp" aria-expanded="false" aria-controls="imp">Import lifts (CSV)</button></div>
   <div id="imp" class="card form imp" hidden>
     <h3>Import lifts from a CSV file</h3>
     <p class="mute">One row per set, with a header row. Required columns: <code>date</code> (YYYY-MM-DD), <code>exercise</code>, <code>weight_kg</code>, <code>reps</code>. Optional: <code>set</code>, <code>rpe</code>, <code>side</code> (L or R), <code>warmup</code> (y), <code>notes</code>. Weights in kg: dumbbells per hand, kettlebells per bell, 0 for bodyweight. A Klift export imports as it is.</p>
@@ -138,7 +172,7 @@
       <div class="legend" aria-hidden="true"><span>0</span><i></i><span id="m-max">15+ sets</span></div>
     </div>
     <div id="m-detail" class="card" hidden></div>
-    <p class="mute">Working sets from the Lift tab. Warm-ups don't count, a secondary muscle counts half, and a set on one side (L or R) counts half. Full red is 15 sets a week or more.</p>
+    <p class="mute">Working sets from your sessions. Warm-ups don't count, a secondary muscle counts half, and a set on one side (L or R) counts half. Full red is 15 sets a week or more.</p>
     <div class="row"><div class="seg" id="m-bt" role="group" aria-label="Body type"><button data-v="male" aria-pressed="false">Male body</button><button data-v="female" aria-pressed="false">Female body</button></div></div>
     <h3>Sets per muscle</h3><div id="m-list"></div>
   </div>
@@ -146,7 +180,7 @@
 </main>
 
 <nav class="tabs" aria-label="Sections"><div class="wrap">
-  <a href="#lift"><svg viewBox="0 0 24 24"><path d="M2 12h20M5 7v10M8 5v14M16 5v14M19 7v10"/></svg>Lift</a>
+  <a href="#session"><svg viewBox="0 0 24 24"><path d="M2 12h20M5 7v10M8 5v14M16 5v14M19 7v10"/></svg>Session</a>
   <a href="#wod"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13V9M10 2h4M12 2v3"/></svg>WOD</a>
   <a href="#history"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>History</a>
   <a href="#records"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>Records</a>
