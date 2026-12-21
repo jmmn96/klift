@@ -39,7 +39,13 @@
     <div id="l-new" class="card row" hidden>
       <label>Equipment<select id="l-new-eq"><option value="barbell">Barbell</option><option value="dumbbell">Dumbbell</option><option value="kettlebell">Kettlebell</option><option value="bodyweight">Bodyweight</option><option value="machine">Machine</option><option value="cable">Cable</option><option value="medicine_ball">Medicine ball</option><option value="other">Other</option></select></label>
       <label class="chk"><input type="checkbox" id="l-new-uni">One side at a time</label>
+      <div class="mus-pick full" id="l-new-mus"></div>
       <button id="l-new-go">Create exercise</button>
+    </div>
+    <button class="ghost musline" id="l-mus-open" hidden></button>
+    <div id="l-mus" class="card form" hidden>
+      <div class="mus-pick" id="l-mus-pick"></div>
+      <div class="btns"><button class="go" id="l-mus-save">Save muscles</button><button class="ghost" id="l-mus-close">Cancel</button></div>
     </div>
     <p class="hint" id="l-last"></p>
     <div class="sets" id="l-sets"></div>
@@ -100,12 +106,32 @@
 
 <!-- BODY ------------------------------------------------------------------>
 <section id="v-body" hidden><div class="wrap pad">
-  <h2 id="b-title">Bodyweight</h2>
+  <div class="seg" id="b-mode" role="group" aria-label="Body"><button data-v="weight" aria-pressed="true">Weight</button><button data-v="muscles" aria-pressed="false">Muscles</button></div>
+  <div id="b-weight">
+  <h2 id="b-title" class="pad">Bodyweight</h2>
   <form id="b-form" class="row pad"><label>Date<input type="date" id="b-date"></label><label>Weight kg<input id="b-kg" inputmode="decimal" placeholder="87.0"></label><button class="go">Save</button></form>
   <div class="kpis" id="b-kpis"></div>
   <svg class="chart" id="b-chart" role="img" aria-label="Bodyweight trend"></svg>
   <p class="mute">Dots are single weigh-ins. The red line is the 7-day average: judge progress by the line.</p>
   <div id="b-list"></div>
+  </div>
+  <div id="b-muscles" hidden>
+    <h2 id="m-title" class="pad">Muscles worked</h2>
+    <div class="segs">
+      <div class="seg" id="m-days" role="group" aria-label="Period"><button data-v="7" aria-pressed="true">7 days</button><button data-v="30" aria-pressed="false">30 days</button><button data-v="90" aria-pressed="false">90 days</button></div>
+      <div class="seg" id="m-view" role="group" aria-label="View"><button data-v="front" aria-pressed="true">Front</button><button data-v="back" aria-pressed="false">Back</button></div>
+    </div>
+    <div id="m-pick" class="card pick" hidden><p><b>Which body should the map show?</b></p><p class="mute">Saved to your account. You can change it below the map.</p>
+      <div class="btns"><button data-bt="male">Male</button><button data-bt="female">Female</button></div></div>
+    <div class="mapwrap" id="m-wrap">
+      <svg id="m-svg" class="body" role="group" aria-label="Muscle map. Select a muscle for details."></svg>
+      <div class="legend" aria-hidden="true"><span>0</span><i></i><span id="m-max">15+ sets</span></div>
+    </div>
+    <div id="m-detail" class="card" hidden></div>
+    <p class="mute">Working sets from the Lift tab. Warm-ups don't count, a secondary muscle counts half, and a set on one side (L or R) counts half. Full red is 15 sets a week or more.</p>
+    <div class="row"><div class="seg" id="m-bt" role="group" aria-label="Body type"><button data-v="male" aria-pressed="false">Male body</button><button data-v="female" aria-pressed="false">Female body</button></div></div>
+    <h3>Sets per muscle</h3><div id="m-list"></div>
+  </div>
 </div></section>
 </main>
 
