@@ -1,6 +1,6 @@
 # 0012. Keep 1 day of Aurora backups while on the Free plan
 
-- **Status:** Accepted
+- **Status:** Superseded by [0013](0013-aws-paid-plan-seven-day-backups.md)
 - **Date:** 2026-12-20
 - **Related:** [ADR 0001](0001-hosting-lambda-aurora-serverless.md), [ADR 0011](0011-region-eu-north-1-free-plan.md);
   `infra/app/database.tf`, `infra/app/variables.tf`

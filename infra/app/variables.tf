@@ -50,9 +50,9 @@ variable "db_auto_pause_seconds" {
 }
 
 variable "db_backup_retention_days" {
-  description = "Days of automated backups (point-in-time restore window). The AWS Free plan refuses more than 1 (ADR 0012); raise it after upgrading to the paid plan."
+  description = "Days of automated backups (point-in-time restore window). 7 on the paid plan (ADR 0013); the Free plan allowed only 1."
   type        = number
-  default     = 1
+  default     = 7
   validation {
     condition     = var.db_backup_retention_days >= 1 && var.db_backup_retention_days <= 35
     error_message = "Aurora keeps 1 to 35 days of backups."
