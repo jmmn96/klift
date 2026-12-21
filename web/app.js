@@ -1,5 +1,6 @@
 import { createAuth } from './auth.js';
 import { drawBody, MUSCLES, LABEL } from './body.js';
+import { initTimer, start as startTimer, fmt } from './timer.js';
 
 // ---------- helpers ------------------------------------------------------------
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -47,7 +48,7 @@ const busy = (sel, on) => { const b = $(sel); if (b) b.disabled = on; };
 let auth;
 const S = { ex: [], exId: new Map(), use: new Map(), sessions: [], cur: LS.get('klift.cur', null), entries: [], results: [], wods: [],
   bw: [], settings: { body_type: null }, set: LS.get('klift.settings', { bar: '20', round: '1' }) };
-const blankSet = () => ({ w: '', r: '', rpe: '', side: null, wu: false });
+const blankSet = () => ({ w: '', r: '', rpe: '', side: null, wu: false, done: false });
 let L = { id: null, sid: null, ex: null, sets: [blankSet()], notes: '' }, act = 0;
 let W = { id: null, sid: null, wodId: '', scale: 'rx', score: {} };
 let MM = { mode: LS.get('klift.bodymode', 'weight'), days: 7, view: 'front', sel: null, edit: null };
@@ -294,8 +295,8 @@ function restoreDraft() {
 }
 function renderSets() {
   const uni = !!L.ex?.unilateral, cls = 'set' + (uni ? ' uni' : '');
-  $('#l-sets').innerHTML = `<div class="${cls} head"><span>#</span><span>kg</span><span>Reps</span><span>RPE</span>${uni ? '<span>Side</span>' : ''}<span>Warm</span><span></span></div>` +
-    L.sets.map((s, i) => `<div class="${cls}"><span class="n">${i + 1}</span>` +
+  $('#l-sets').innerHTML = `<div class="${cls} head"><span>Done</span><span>kg</span><span>Reps</span><span>RPE</span>${uni ? '<span>Side</span>' : ''}<span>Warm</span><span></span></div>` +
+    L.sets.map((s, i) => `<div class="${cls}"><button class="done" data-done="${i}" aria-pressed="${!!s.done}" aria-label="Set ${i + 1} done">${s.done ? CHECK : i + 1}</button>` +
       `<input data-i="${i}" data-k="w" inputmode="decimal" value="${esc(s.w)}" placeholder="kg" aria-label="Set ${i + 1} weight in kg">` +
       `<input data-i="${i}" data-k="r" inputmode="numeric" value="${esc(s.r)}" placeholder="reps" aria-label="Set ${i + 1} reps">` +
       `<input data-i="${i}" data-k="rpe" inputmode="decimal" value="${esc(s.rpe)}" placeholder="RPE" aria-label="Set ${i + 1} RPE">` +
@@ -326,7 +327,7 @@ function renderLiftForm() {
   $('#l-del').hidden = !L.id;
   $('#l-save').textContent = L.id ? 'Update lift' : 'Save lift';
   $('#l-new').hidden = true;
-  renderMusLine(); renderDetBtn();
+  renderMusLine(); renderDetBtn(); renderRest();
   act = Math.min(act, L.sets.length - 1);
   renderSets(); renderLast(); drawBar();
 }
@@ -344,7 +345,7 @@ function closeEditor() {
 }
 function selectEx(e) {
   L.ex = e; $('#l-q').value = e.name; hideList(); $('#l-new').hidden = true;
-  renderMusLine(); renderDetBtn(); renderSets(); renderLast(); drawBar(); saveDraft();
+  renderMusLine(); renderDetBtn(); renderRest(); renderSets(); renderLast(); drawBar(); saveDraft();
 }
 function search(q) {
   const n = norm(q); if (!n) return [];
@@ -424,7 +425,7 @@ function initLift() {
   $('#l-det-open').onclick = () => L.ex && toggleDetails($('#l-det-open'), $('#l-det'), L.ex.id, curS(), L.id);
   $('#l-notes').oninput = e => { L.notes = e.target.value; saveDraft(); };
   const q = $('#l-q');
-  q.oninput = () => { if (L.ex && q.value !== L.ex.name) { L.ex = null; renderMusLine(); renderDetBtn(); renderSets(); drawBar(); renderLast(); saveDraft(); } showList(); };
+  q.oninput = () => { if (L.ex && q.value !== L.ex.name) { L.ex = null; renderMusLine(); renderDetBtn(); renderRest(); renderSets(); drawBar(); renderLast(); saveDraft(); } showList(); };
   q.onfocus = () => { if (!L.ex) showList(); };
   q.onblur = () => setTimeout(hideList, 150);
   q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#l-list [data-ex]')?.click(); } if (e.key === 'Escape') hideList(); };
@@ -459,6 +460,11 @@ function initLift() {
       act = Math.min(act, L.sets.length - 1); renderSets(); drawBar(); saveDraft();
     } else if (b.dataset.wu) {
       const s = L.sets[+b.dataset.wu]; s.wu = !s.wu; b.setAttribute('aria-pressed', String(s.wu)); saveDraft();
+    } else if (b.dataset.done) {  // ADR 0019: marking a set done starts its rest
+      const i = +b.dataset.done, s = L.sets[i]; s.done = !s.done; saveDraft(); renderSets();
+      const r = s.done ? restFor(L.ex, s.wu) : 0;
+      if (r) startTimer(r, `${L.ex?.name || 'Rest'} · ${s.wu ? 'warm-up' : 'set ' + (i + 1)}`);
+      $(`#l-sets [data-done="${i}"]`)?.focus();
     } else if (b.dataset.side) {
       const s = L.sets[+b.dataset.side]; s.side = s.side === null ? 'L' : s.side === 'L' ? 'R' : null;
       b.textContent = s.side || '–'; b.setAttribute('aria-pressed', String(!!s.side)); saveDraft();
@@ -466,7 +472,7 @@ function initLift() {
   });
   $('#l-add').onclick = () => {
     const l = L.sets[L.sets.length - 1] || blankSet();
-    L.sets.push({ w: l.w, r: l.r, rpe: '', side: l.side === 'L' ? 'R' : l.side === 'R' ? 'L' : null, wu: false });
+    L.sets.push({ w: l.w, r: l.r, rpe: '', side: l.side === 'L' ? 'R' : l.side === 'R' ? 'L' : null, wu: false, done: false });
     act = L.sets.length - 1; renderSets(); drawBar(); saveDraft();
     $(`#l-sets [data-i="${act}"][data-k="w"]`)?.focus();
   };
@@ -480,10 +486,69 @@ function initLift() {
       upsert(S.ex, ex); S.exId.set(ex.id, ex); L.ex = ex; $('#l-mus').hidden = true; renderMusLine(); toast('Muscles saved');
     } catch (err) { toast(err.message); } finally { busy('#l-mus-save', false); }
   };
+  $('#l-rest').onchange = saveExRest;
   $('#l-cancel').onclick = closeEditor;
   $('#l-del').onclick = deleteLift;
   // the elapsed time of an open session ticks while you look at it
   setInterval(() => { const s = curS(); if (s && s.started_at && !s.ended_at && current() === 'session') $('#s-when').textContent = sesWhen(s); }, 30000);
+}
+
+// ---------- REST TIMER (ADR 0019) -------------------------------------------------------
+const WARMUP_REST_S = 60;  // fixed rest after a warm-up set
+const REST_STEPS = [30, 45, 60, 75, 90, 120, 150, 180, 210, 240, 300, 360, 480, 600, 900];
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const defRest = () => S.settings.rest_s ?? 120;
+const exRest = ex => (ex ? S.settings.exercise_rest?.[ex.id] ?? null : null);
+const restFor = (ex, wu) => (wu ? WARMUP_REST_S : exRest(ex) ?? defRest());
+const restTxt = s => (s ? fmt(s) : 'off');
+function restOptions(sel, value, withDefault) {
+  const steps = [...new Set([...REST_STEPS, ...(value > 0 ? [value] : [])])].sort((a, b) => a - b);
+  sel.innerHTML = (withDefault ? `<option value="">Default (${restTxt(defRest())})</option>` : '') +
+    '<option value="0">Off</option>' + steps.map(s => `<option value="${s}">${fmt(s)}</option>`).join('');
+  sel.value = value == null ? '' : String(value);
+}
+function renderRest() {
+  const e = L.ex; $('#l-rest-l').hidden = !e;
+  if (e) restOptions($('#l-rest'), exRest(e), true);
+}
+async function saveExRest(ev) {
+  const e = L.ex; if (!e) return;
+  const v = ev.target.value === '' ? null : +ev.target.value;
+  try {
+    await api(`/exercises/${e.id}/rest`, { method: 'PUT', body: { rest_s: v } });
+    const m = { ...(S.settings.exercise_rest || {}) };
+    if (v == null) delete m[e.id]; else m[e.id] = v;
+    S.settings.exercise_rest = m;
+    toast(v == null ? `${e.name} uses the default rest (${restTxt(defRest())})` : v ? `Rest for ${e.name}: ${fmt(v)}` : `No rest timer for ${e.name}`);
+  } catch (err) { toast(err.message); renderRest(); }
+}
+function openTimer(on) {
+  $('#t-panel').hidden = !on; $('#t-open').setAttribute('aria-expanded', String(on));
+  if (on) restOptions($('#t-rest'), defRest(), false);
+}
+function initRest() {
+  initTimer({ bar: $('#t-bar'), time: $('#t-time'), label: $('#t-lbl'), fill: $('#t-fill'),
+    minus: $('#t-minus'), plus: $('#t-plus'), pause: $('#t-pause'), skip: $('#t-skip') },
+  { onEnd: st => toast(st.doneTxt || 'Rest over') });
+  $('#t-open').hidden = false;
+  $('#t-open').onclick = () => openTimer($('#t-panel').hidden);
+  $('#t-close').onclick = () => openTimer(false);
+  const go = s => { startTimer(s, 'Timer', "Time's up"); openTimer(false); };
+  $('#t-pre').onclick = e => { const b = e.target.closest('[data-s]'); if (b) go(+b.dataset.s); };
+  $('#t-go').onclick = () => {
+    const s = (int($('#t-min').value) || 0) * 60 + (int($('#t-sec').value) || 0);
+    if (s < 1 || s > 5999) { toast('Enter a time from 0:01 to 99:59'); return; }
+    go(s);
+  };
+  $('#t-rest').onchange = async e => {
+    const v = +e.target.value;
+    try {
+      S.settings = await api('/settings', { method: 'PUT', body: { rest_s: v } });
+      toast(v ? `Default rest: ${fmt(v)}` : 'No rest timer unless an exercise has its own');
+      renderRest();
+    } catch (err) { toast(err.message); openTimer(true); }
+  };
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#t-panel').hidden) { openTimer(false); $('#t-open').focus(); } });
 }
 
 // ---------- WOD view ------------------------------------------------------------------
@@ -1020,7 +1085,7 @@ async function boot() {
   finally { clearTimeout(slow); }
   $('#boot').hidden = true; $('#app').hidden = false;
   restoreDraft();
-  initLift(); initWod(); initRecords(); initBody();
+  initLift(); initWod(); initRecords(); initBody(); initRest();
   $('#h-q').oninput = renderHistory;
   $('#h-csv').onclick = exportCsv;
   initImport();

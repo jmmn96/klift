@@ -9,7 +9,12 @@ that a native iOS app can use it later with no changes.
   **Details**: the sets from last time, your real 1RM and 3RM (heaviest working set of at least
   1 or 3 reps, with its date).
 - **Lift** (inside a session): log sets (kg, reps, RPE, warm-up flag, left/right for one-sided moves). The screen
-  draws the loaded bar in competition plate colours and lists the plates per side.
+  draws the loaded bar in competition plate colours and lists the plates per side. Tap a set's ✓
+  when it's done to start the **rest timer**: the exercise's own rest time (default 2:00, or Off),
+  60 s after a warm-up. Rest times are saved to your account.
+- **Timer**: a general countdown from the header button, on any tab, with presets or a custom
+  time. A bar above the tabs shows the time left, with −15 s, +15 s, pause and skip; it beeps
+  and keeps the screen on while it runs (ADR 0019).
 - **Exercise library**: 203 movements. Every snatch, clean and jerk variant (hang, high-hang,
   block, pause, deficit, power, muscle, split, tall, drop snatch), jerk balance, snatch balance,
   pulls, halting deadlifts, squats, CrossFit gymnastics, KB/DB work, single-arm and machine
@@ -269,7 +274,8 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 | GET, POST | `/exercises` | Catalogue + your custom exercises |
 | DELETE | `/exercises/{id}` | Your custom exercise, if unused |
 | PUT | `/exercises/{id}/muscles` | Primary and secondary muscles of your custom exercise |
-| GET, PUT | `/settings` | Your settings (`body_type`: `male` or `female`) |
+| GET, PUT | `/settings` | Your settings: `body_type` (`male` or `female`), `rest_s` (default rest, 0–900 s), and `exercise_rest` (read only). PUT changes only the fields sent |
+| PUT | `/exercises/{id}/rest` | Your rest time for one exercise (`rest_s` 0–900, 0 = no timer; `null` = use the default) |
 | GET | `/exercises/{id}/records` | Rep maxes and top set per session |
 | GET, POST | `/sessions` | Training sessions (`from`, `to`, `limit`); POST with `start: true` sets the start time |
 | GET, PUT, DELETE | `/sessions/{id}` | GET includes its lifts and WOD results; PUT with a new date moves them; DELETE removes them |

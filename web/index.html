@@ -16,7 +16,9 @@
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<header><div class="wrap"><h1>Klift</h1><span class="who" id="who"></span><button id="signout" hidden>Sign out</button></div></header>
+<header><div class="wrap"><h1>Klift</h1><div class="hright"><span class="who" id="who"></span>
+  <button class="ibtn" id="t-open" aria-label="Timer" aria-expanded="false" aria-controls="t-panel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/></svg></button>
+  <button id="signout" hidden>Sign out</button></div></div></header>
 
 <div id="gate" class="gate" hidden><h2>Sign in to your log</h2><p class="mute">Your lifts, WODs and weigh-ins are private to your account.</p><button class="go" id="signin">Sign in</button></div>
 <p id="boot" class="wrap pad mute">Loading your log…</p>
@@ -73,6 +75,7 @@
           <button id="l-new-go">Create exercise</button>
         </div>
         <button class="ghost musline" id="l-mus-open" hidden></button>
+        <label class="restsel" id="l-rest-l" hidden>Rest after each set<select id="l-rest"></select></label>
         <div id="l-mus" class="card form" hidden>
           <div class="mus-pick" id="l-mus-pick"></div>
           <div class="btns"><button class="go" id="l-mus-save">Save muscles</button><button class="ghost" id="l-mus-close">Cancel</button></div>
@@ -183,6 +186,20 @@
 <nav class="tabs" aria-label="Sections"><div class="wrap">
   <a href="#session">Session</a><a href="#wod">WOD</a><a href="#history">History</a><a href="#records">Records</a><a href="#body">Body</a>
 </div></nav>
+
+<!-- TIMER (ADR 0019) ---------------------------------------------------->
+<div id="t-panel" class="tpanel" role="dialog" aria-labelledby="t-h" hidden>
+  <div class="thead"><h3 id="t-h">Timer</h3><button class="ghost" id="t-close">Close</button></div>
+  <div class="tpre" id="t-pre"><button data-s="30">0:30</button><button data-s="60">1:00</button><button data-s="90">1:30</button><button data-s="120">2:00</button><button data-s="180">3:00</button><button data-s="300">5:00</button></div>
+  <div class="tcustom"><label>Minutes<input id="t-min" inputmode="numeric" placeholder="2"></label><label>Seconds<input id="t-sec" inputmode="numeric" placeholder="30"></label><button class="go" id="t-go">Start</button></div>
+  <label class="restsel">Default rest after a set<select id="t-rest"></select></label>
+  <p class="mute">Used when an exercise has no rest time of its own. Warm-up sets rest 1:00</p>
+</div>
+<div id="t-bar" role="timer" aria-label="Timer" hidden>
+  <div class="tprog"><i id="t-fill"></i></div>
+  <div class="trow"><div class="tinfo"><span class="tlbl" id="t-lbl"></span><b class="ttime" id="t-time">0:00</b></div>
+    <div class="tbtns"><button id="t-minus" aria-label="15 seconds less">−15</button><button id="t-plus" aria-label="15 seconds more">+15</button><button id="t-pause">Pause</button><button id="t-skip">Skip</button></div></div>
+</div>
 
 <div id="toast" role="status" hidden></div>
 <script type="module" src="/app.js"></script>

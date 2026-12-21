@@ -16,9 +16,9 @@ from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
 from .db import get_session
-from .models import Bodyweight, Exercise, LiftEntry, LiftSet, TrainingSession, UserSettings, Wod, WodResult
+from .models import Bodyweight, Exercise, ExerciseRest, LiftEntry, LiftSet, TrainingSession, UserSettings, Wod, WodResult
 from .schemas import (BodyweightIn, BodyweightOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, ImportIssue,
-                      ImportReport, Me, MusclesIn, Records, RepMax, SessionCreate, SessionDetail, SessionIn,
+                      ImportReport, Me, MusclesIn, Records, RepMax, RestIn, RestOut, SessionCreate, SessionDetail, SessionIn,
                       SessionOut, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
                       WodResultOut)
 
@@ -110,19 +110,40 @@ def bootstrap(db: Db, user: Me_):
 @router.get("/settings", response_model=SettingsOut)
 def get_settings(db: Db, user: Me_):
     row = db.get(UserSettings, user.id)
-    return SettingsOut(body_type=row.body_type if row else None)
+    rest = {ex_id: s for ex_id, s in db.execute(select(ExerciseRest.exercise_id, ExerciseRest.rest_s)
+                                                  .where(ExerciseRest.user_id == user.id))}
+    return SettingsOut(body_type=row.body_type if row else None, rest_s=row.rest_s if row else 120,
+                       exercise_rest=rest)
 
 
 @router.put("/settings", response_model=SettingsOut)
 def put_settings(body: SettingsIn, db: Db, user: Me_):
+    """Changes only the fields sent, so the body map and the rest timer don't overwrite each other."""
     row = db.get(UserSettings, user.id)
     if row is None:
-        row = UserSettings(user_id=user.id)
+        row = UserSettings(user_id=user.id, rest_s=120)
         db.add(row)
-    row.body_type = body.body_type
+    for field in body.model_fields_set:
+        setattr(row, field, getattr(body, field))
     row.updated_at = _now()
     db.commit()
-    return SettingsOut(body_type=row.body_type)
+    return get_settings(db, user)
+
+
+@router.put("/exercises/{exercise_id}/rest", response_model=RestOut)
+def set_exercise_rest(exercise_id: int, body: RestIn, db: Db, user: Me_):
+    """Your rest time for one exercise (ADR 0019); null goes back to the default rest."""
+    _get_exercise(db, user, exercise_id)
+    row = db.get(ExerciseRest, (user.id, exercise_id))
+    if body.rest_s is None:
+        if row:
+            db.delete(row)
+    elif row:
+        row.rest_s, row.updated_at = body.rest_s, _now()
+    else:
+        db.add(ExerciseRest(user_id=user.id, exercise_id=exercise_id, rest_s=body.rest_s))
+    db.commit()
+    return RestOut(exercise_id=exercise_id, rest_s=body.rest_s)
 
 
 # --- exercises ---------------------------------------------------------------------

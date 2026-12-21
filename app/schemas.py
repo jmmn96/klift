@@ -261,11 +261,24 @@ class Me(BaseModel):
 
 
 class SettingsIn(BaseModel):
+    """PUT /settings changes only the fields it is sent."""
     body_type: BodyType | None = None
+    rest_s: int = Field(default=120, ge=0, le=900)   # 0 = no automatic rest timer (ADR 0019)
 
 
-class SettingsOut(SettingsIn):
-    pass
+class SettingsOut(BaseModel):
+    body_type: BodyType | None = None
+    rest_s: int = 120                                   # default rest after a working set
+    exercise_rest: dict[int, int] = Field(default_factory=dict)   # exercise id -> your rest for it
+
+
+class RestIn(BaseModel):
+    rest_s: int | None = Field(default=None, ge=0, le=900)   # null = use the default rest again
+
+
+class RestOut(BaseModel):
+    exercise_id: int
+    rest_s: int | None
 
 
 SessionDetail.model_rebuild()  # it refers to WodResultOut, defined after it

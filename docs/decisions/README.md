@@ -23,6 +23,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0016](0016-sessions-as-the-unit-of-training.md) | Sessions are the unit of the log (lifts and WODs, start/finish); Details shows last sets and real 1RM/3RM | Accepted | 2026-12-21 |
 | [0017](0017-access-tokens-only-revoke-on-sign-out.md) | The API accepts only access tokens; sign-out revokes the refresh token; API docs only in dev | Accepted | 2026-12-21 |
 | [0018](0018-pipeline-supply-chain-and-deploy-role-limits.md) | Pin what the pipeline runs (SHAs, hashes, digests; 7-day cooldown); scan in CI; only deploy.yml may deploy, and never delete | Accepted | 2026-12-21 |
+| [0019](0019-rest-timer.md) | Run the rest timer in the browser from a saved end time; rest times per user and exercise; warm-ups rest 60 s | Accepted | 2026-12-21 |
 
 ## When to write one
 
