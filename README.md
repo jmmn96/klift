@@ -16,7 +16,11 @@ that a native iOS app can use it later with no changes.
   calories, distance. Rx / Scaled / Rx+, with bests per scale.
 - **Records**: heaviest working set per rep count (no 1RM estimates), top set per session, and a
   percentage table with plates per side.
-- **Body**: daily weigh-ins with a 7-day average and 4-week change.
+- **Body**: daily weigh-ins with a 7-day average and 4-week change, and a **muscle map**: a male
+  or female body (your choice, saved to your account), front and back, coloured from white to red
+  by working sets per muscle over 7, 30 or 90 days. Full red is 15 sets a week or more. Tap a
+  muscle to see which lifts worked it. Every exercise lists its primary and secondary muscles;
+  you can set them on your own exercises.
 - **History**: filter, tap to edit, delete with undo, CSV export of lifts.
 
 ## How the website works
@@ -248,6 +252,8 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 | GET | `/me` | Current user |
 | GET, POST | `/exercises` | Catalogue + your custom exercises |
 | DELETE | `/exercises/{id}` | Your custom exercise, if unused |
+| PUT | `/exercises/{id}/muscles` | Primary and secondary muscles of your custom exercise |
+| GET, PUT | `/settings` | Your settings (`body_type`: `male` or `female`) |
 | GET | `/exercises/{id}/records` | Rep maxes and top set per session |
 | GET, POST | `/entries` | Lift entries (`from`, `to`, `exercise_id`, `limit`) |
 | GET, PUT, DELETE | `/entries/{id}` | |
@@ -264,7 +270,7 @@ request; unsigned calls get 403 from API Gateway.
 
 ## What has been verified
 
-- 21 tests pass against PostgreSQL 16 (Python 3.13). They cover the API, user isolation, token
+- 25 tests pass against PostgreSQL 16 (Python 3.13). They cover the API, user isolation, token
   checks (with remote and static keys), the least-privilege app role, the Lambda handler (API,
   static files, migrations, the password payload), connections with an IAM token, and that
   unauthenticated calls never open a database connection.
@@ -279,6 +285,8 @@ request; unsigned calls get 403 from API Gateway.
 - All weights are in kg. Dumbbell weight is per hand. Kettlebell weight is per bell.
 - Warm-up sets are kept, but records ignore them.
 - Benchmark WOD loads are men's Rx, converted to kg.
+- Muscle work counts working sets of lifts: primary muscle +1 per set, secondary +0.5, a set on
+  one side (L or R) counts half, warm-ups and WODs don't count (ADR 0014).
 
 ## Licence
 
