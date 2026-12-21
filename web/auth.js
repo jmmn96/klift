@@ -66,8 +66,23 @@ export async function createAuth(cfg) {
     }));
   }
 
-  function logout() {
+  async function logout() {
+    await refreshing; // a refresh in flight would save new tokens after we clear them
+    const t = load();
     save(null);
+    // Cognito's /logout ends the sign-in session but leaves issued tokens valid, so revoke the
+    // refresh token first (ADR 0017). A simple form POST: the browser sends it even if CORS then
+    // hides the reply. Best effort: offline, the token stays valid until it expires.
+    if (t?.refresh_token && cfg.revoke_url) {
+      try {
+        await fetch(cfg.revoke_url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ token: t.refresh_token, client_id: cfg.client_id }),
+          signal: AbortSignal.timeout?.(4000),
+        });
+      } catch { /* the local copy is gone either way */ }
+    }
     if (cfg.logout_url) location.assign(cfg.logout_url + '?' + new URLSearchParams({ client_id: cfg.client_id, logout_uri: redirectUri() }));
     else location.reload();
   }

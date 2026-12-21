@@ -47,6 +47,7 @@ class Settings:
     oidc_authorize_url: str = field(default_factory=lambda: _env("OIDC_AUTHORIZE_URL"))
     oidc_token_url: str = field(default_factory=lambda: _env("OIDC_TOKEN_URL"))
     oidc_logout_url: str = field(default_factory=lambda: _env("OIDC_LOGOUT_URL"))
+    oidc_revoke_url: str = field(default_factory=lambda: _env("OIDC_REVOKE_URL"))
     oidc_scope: str = field(default_factory=lambda: _env("OIDC_SCOPE", "openid email"))
     # Static JSON Web Key Set. Set it when the app has no route to the internet
     # (Lambda in private subnets): the keys are then never fetched at runtime.

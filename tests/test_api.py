@@ -245,14 +245,58 @@ def oidc(monkeypatch):
 
 def test_oidc_accepts_cognito_access_token(oidc):
     assert auth.verify_token(oidc()).id == "user-1"
+    assert auth.verify_token(oidc(token_use="access")).id == "user-1"
     assert auth.verify_token(oidc(client_id=None, aud="web")).id == "user-1"
 
 
-@pytest.mark.parametrize("claims", [{"client_id": "other"}, {"iss": "https://evil"}, {"exp": 1}])
+@pytest.mark.parametrize("claims", [
+    {"client_id": "other"}, {"iss": "https://evil"}, {"exp": 1},
+    {"token_use": "id", "client_id": None, "aud": "web"},  # a Cognito ID token (ADR 0017)
+])
 def test_oidc_rejects_bad_tokens(oidc, claims):
     with pytest.raises(HTTPException) as exc:
         auth.verify_token(oidc(**claims))
     assert exc.value.status_code == 401
+
+
+def test_sign_out_can_revoke_and_csp_allows_it(monkeypatch):
+    """The web app revokes the refresh token on sign-out (ADR 0017): it needs the URL and the CSP."""
+    from app import main
+    monkeypatch.setattr(auth, "settings", replace(
+        auth.settings, auth_mode="oidc", oidc_issuer="https://idp.example", oidc_client_id="web",
+        oidc_authorize_url="https://login.example/oauth2/authorize", oidc_token_url="https://login.example/oauth2/token",
+        oidc_revoke_url="https://revoke.example/oauth2/revoke"))
+    main._csp.cache_clear()
+    try:
+        assert auth.public_config()["revoke_url"] == "https://revoke.example/oauth2/revoke"
+        connect = next(d for d in main._csp().split("; ") if d.startswith("connect-src"))
+        assert connect == "connect-src 'self' https://login.example https://revoke.example"
+    finally:
+        main._csp.cache_clear()
+
+
+def test_security_headers(client):
+    page, api = client.get("/"), client.get("/api/v1/me")
+    for r in (page, api):
+        assert r.headers["strict-transport-security"].startswith("max-age=")
+        assert r.headers["cross-origin-opener-policy"] == "same-origin"
+        assert "camera=()" in r.headers["permissions-policy"]
+        assert r.headers["x-content-type-options"] == "nosniff"
+    assert "object-src 'none'" in page.headers["content-security-policy"]
+    assert page.headers["cache-control"] == "no-cache"
+    assert api.headers["cache-control"] == "no-store"  # personal data stays out of browser caches
+
+
+def test_api_docs_only_in_dev(client):
+    """In AWS (AUTH_MODE=oidc) there is no Swagger UI and no OpenAPI document (ADR 0017)."""
+    import subprocess
+    import sys
+    assert client.get("/api/openapi.json").status_code == 200  # tests run in dev mode
+    env = {"PATH": "/usr/bin:/bin", "AUTH_MODE": "oidc", "OIDC_ISSUER": "https://idp.example",
+           "OIDC_CLIENT_ID": "web", "DATABASE_URL": "postgresql://x:y@localhost:1/none"}
+    code = "from app.main import app; print(app.docs_url, app.openapi_url)"
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "None None"
 
 
 # --- Lambda / AWS-specific paths ---------------------------------------------------------
