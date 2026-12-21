@@ -4,7 +4,11 @@ A training log for Olympic weightlifting, strength work, CrossFit WODs and bodyw
 It is a mobile-first web app that you can add to an iPhone home screen. Its API is built so
 that a native iOS app can use it later with no changes.
 
-- **Lift**: log sets (kg, reps, RPE, warm-up flag, left/right for one-sided moves). The screen
+- **Session**: start a session (date, optional title), add lifts and WODs to it, then Finish. It
+  records start, finish and duration; past sessions can be added without times. Each lift has
+  **Details**: the sets from last time, your real 1RM and 3RM (heaviest working set of at least
+  1 or 3 reps, with its date).
+- **Lift** (inside a session): log sets (kg, reps, RPE, warm-up flag, left/right for one-sided moves). The screen
   draws the loaded bar in competition plate colours and lists the plates per side.
 - **Exercise library**: 203 movements. Every snatch, clean and jerk variant (hang, high-hang,
   block, pause, deficit, power, muscle, split, tall, drop snatch), jerk balance, snatch balance,
@@ -22,7 +26,7 @@ that a native iOS app can use it later with no changes.
   by working sets per muscle over 7, 30 or 90 days. Full red is 15 sets a week or more. Tap a
   muscle to see which lifts worked it. Every exercise lists its primary and secondary muscles;
   you can set them on your own exercises.
-- **History**: filter, tap to edit, delete with undo, CSV export of lifts, and **CSV import** of
+- **History**: grouped by session (title, date, duration); filter, tap to edit, delete with undo, CSV export of lifts, and **CSV import** of
   old lifts in the same format, with a preview, all-or-nothing import and undo (see below).
 
 ## How the website works
@@ -36,8 +40,9 @@ that a native iOS app can use it later with no changes.
    The API checks the token's signature against the Cognito keys. Then it reads and writes Postgres,
    always filtered by your user id.
 4. On first load the app makes a single call, `/api/v1/bootstrap`, which returns everything. Later calls are one per action.
-5. Tabs are hash routes (`#lift`, `#wod`, `#history`, `#records`, `#body`). An unsaved lift
-   draft is kept in the browser, so a page reload at the gym loses nothing.
+5. Tabs are hash routes (`#session`, `#wod`, `#history`, `#records`, `#body`; old `#lift` links
+   open `#session`). The open session and an unsaved lift draft are kept in the browser, so a
+   page reload at the gym loses nothing.
 
 ## Where Postgres lives
 
@@ -257,11 +262,13 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 | PUT | `/exercises/{id}/muscles` | Primary and secondary muscles of your custom exercise |
 | GET, PUT | `/settings` | Your settings (`body_type`: `male` or `female`) |
 | GET | `/exercises/{id}/records` | Rep maxes and top set per session |
-| GET, POST | `/entries` | Lift entries (`from`, `to`, `exercise_id`, `limit`) |
+| GET, POST | `/sessions` | Training sessions (`from`, `to`, `limit`); POST with `start: true` sets the start time |
+| GET, PUT, DELETE | `/sessions/{id}` | GET includes its lifts and WOD results; PUT with a new date moves them; DELETE removes them |
+| GET, POST | `/entries` | Lift entries (`from`, `to`, `exercise_id`, `limit`). Send `session_id`, or `performed_on` for that day's latest session |
 | GET, PUT, DELETE | `/entries/{id}` | |
 | GET, POST | `/wods` | Benchmarks + your named WODs |
 | GET | `/wods/{id}/best` | Best result per scale |
-| GET, POST | `/wod-results` | |
+| GET, POST | `/wod-results` | Same `session_id` / `performed_on` rule as entries |
 | PUT, DELETE | `/wod-results/{id}` | |
 | GET | `/bodyweight` | |
 | PUT, DELETE | `/bodyweight/{date}` | One weigh-in per day |
@@ -274,14 +281,16 @@ request; unsigned calls get 403 from API Gateway.
 
 ## What has been verified
 
-- 45 tests pass against PostgreSQL 16 (Python 3.13). They cover the API, user isolation, token
+- 53 tests pass against PostgreSQL 16 (Python 3.13). They cover the API, user isolation, token
   checks (with remote and static keys), the least-privilege app role, the Lambda handler (API,
   static files, migrations, the password payload), connections with an IAM token, that
   unauthenticated calls never open a database connection, and the CSV import (parsing, errors,
-  round trip of an export, duplicates, unknown exercises, undo).
+  round trip of an export, duplicates, unknown exercises, undo), and sessions (life cycle, which
+  session a lift joins, privacy, the repair step in migrations, CSV session columns).
 - `terraform validate` passes for both stacks (AWS provider 6.75), and `actionlint` passes for
   both workflows.
-- The UI was checked in a 390 px phone viewport with no console errors.
+- The UI was checked in a 390 px phone viewport with no console errors (headless Chromium:
+  start a session, add lifts, Details, add a WOD, finish, History, edit, delete).
 - Not run yet: `terraform plan`, the Lambda image build, and a real AWS deploy. CI runs
   `terraform validate` on every pull request.
 
@@ -304,6 +313,8 @@ in any order (names are not case-sensitive). Comma, semicolon or tab separated, 
 | `side` | no | `L`, `R` or empty |
 | `warmup` | no | `y`, `yes`, `true`, `1` or `x` for a warm-up set; empty or `n` otherwise |
 | `notes` | no | Notes for the lift. Different notes on one lift's rows are joined with `; ` |
+| `session` | no | Session title, up to 120 characters |
+| `session_start`, `session_end` | no | ISO 8601 time **with a UTC offset**, e.g. `2026-12-18T12:18+00:00`. A time without one is refused |
 
 ```csv
 date,exercise,set,weight_kg,reps,rpe,side,warmup,notes
@@ -312,15 +323,17 @@ date,exercise,set,weight_kg,reps,rpe,side,warmup,notes
 2025-03-06,DB curl,1,12,10,,L,,
 ```
 
-- Rows become lifts in file order: a new lift starts when the date or the exercise changes, or
-  when `set` does not go up. One lift holds at most 60 sets.
+- Rows become lifts in file order: a new lift starts when the date, the exercise or the session
+  changes, or when `set` does not go up. One lift holds at most 60 sets.
+- Lifts go into sessions by date, `session`, `session_start` and `session_end`; without those
+  columns, one session per date. Each import makes its own sessions (ADR 0016).
 - One wrong row stops the whole import. The preview lists every wrong row with its column.
 - A lift already in your log (same date, exercise and sets) is skipped, so importing the same
   file twice adds nothing.
 - Unknown exercise names are refused unless you tick "Create the missing exercises": they then
   become custom exercises in the category *Imported*, with equipment *other* and no muscles yet.
 - Undo removes every lift the import added (even ones edited since) and the exercises it created,
-  unless you have logged other lifts with them since.
+  unless you have logged other lifts with them since. Sessions it made, or left empty, go too.
 - Limits: 2 MB and 20,000 sets per file. Split bigger files.
 
 ## Conventions
