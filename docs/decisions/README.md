@@ -24,6 +24,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0017](0017-access-tokens-only-revoke-on-sign-out.md) | The API accepts only access tokens; sign-out revokes the refresh token; API docs only in dev | Accepted | 2026-12-21 |
 | [0018](0018-pipeline-supply-chain-and-deploy-role-limits.md) | Pin what the pipeline runs (SHAs, hashes, digests; 7-day cooldown); scan in CI; only deploy.yml may deploy, and never delete | Accepted | 2026-12-21 |
 | [0019](0019-rest-timer.md) | Run the rest timer in the browser from a saved end time; rest times per user and exercise; warm-ups rest 60 s | Accepted | 2026-12-21 |
+| [0020](0020-one-python-version-image-built-on-prs.md) | Use one Python version everywhere (3.15); build the Lambda image on every pull request | Accepted | 2026-12-21 |
 
 ## When to write one
 

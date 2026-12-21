@@ -108,7 +108,7 @@ open a connection. A CloudWatch alarm emails you if the database has not paused 
 | `CLAUDE.md`, `.claude/` | Context and an ADR reminder hook for Claude Code |
 | `infra/bootstrap/` | One-time Terraform: state bucket, ECR repo, GitHub deploy role |
 | `infra/app/` | Terraform for the app: VPC, Aurora, Lambda, API Gateway, Cognito, budget |
-| `.github/workflows/` | `ci.yml` (tests, terraform fmt/validate, scanners), `plan.yml` (read-only plan on PRs), `deploy.yml` (ship to AWS) |
+| `.github/workflows/` | `ci.yml` (tests, terraform fmt/validate, scanners), `plan.yml` (read-only plan on PRs), `image.yml` (builds the Lambda image on PRs), `deploy.yml` (ship to AWS) |
 | `Dockerfile` / `docker-compose.yml` | Local run with uvicorn and Postgres |
 | `Dockerfile.lambda` | The Lambda image (arm64) |
 
@@ -118,7 +118,7 @@ open a connection. A CloudWatch alarm emails you if the database has not paused 
 docker compose up --build        # http://localhost:8000, no sign-in (AUTH_MODE=dev)
 ```
 
-Without Docker (Python 3.13, PostgreSQL 13+):
+Without Docker (Python 3.15, PostgreSQL 13+):
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
@@ -298,7 +298,7 @@ request; unsigned calls get 403 from API Gateway.
 
 ## What has been verified
 
-- 53 tests pass against PostgreSQL 16 (Python 3.13). They cover the API, user isolation, token
+- 58 tests pass against PostgreSQL 16 (Python 3.15). They cover the API, user isolation, token
   checks (with remote and static keys), the least-privilege app role, the Lambda handler (API,
   static files, migrations, the password payload), connections with an IAM token, that
   unauthenticated calls never open a database connection, and the CSV import (parsing, errors,
@@ -359,14 +359,15 @@ The `requirements*.txt` files are generated locks with hashes: edit the `.in` fi
 regenerate on Linux (some packages differ by platform) and commit both:
 
 ```bash
-docker run --rm -v "$PWD":/src -w /src python:3.13-slim sh -c 'pip install -q pip-tools==7.7.0 && \
+docker run --rm -v "$PWD":/src -w /src python:3.15-slim sh -c 'pip install -q pip-tools==7.7.0 && \
   for f in requirements requirements-lambda requirements-dev requirements-ci; do \
     pip-compile -q --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url \
       --output-file "$f.txt" "$f.in"; done'
 ```
 
-Order matters: `requirements.txt` first, because the other files are constrained by it. Prefer
-versions at least 7 days old (ADR 0018). Dependabot does this for you each week.
+Use the Python version of the Dockerfiles (ADR 0020). Order matters: `requirements.txt` first,
+because the other files are constrained by it. Prefer versions at least 7 days old (ADR 0018).
+Dependabot does this for you each week.
 
 ## Conventions
 

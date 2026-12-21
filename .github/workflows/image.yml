@@ -1,0 +1,29 @@
+name: image
+on:
+  pull_request:
+permissions: {contents: read}
+
+# Builds the Lambda image on pull requests and sends it one request, so a base image or package
+# that doesn't work on the production Python fails here and not in the deploy (ADR 0020). Its own
+# workflow: deploy.yml reuses ci.yml and builds the image itself. Nothing is pushed; no AWS access.
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm # arm64, like production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: docker build -f Dockerfile.lambda -t klift-lambda .
+      # The base image includes AWS's Lambda emulator: this runs the real handler (Mangum + FastAPI).
+      # /healthz needs no database.
+      - name: The handler answers /healthz
+        run: |
+          docker run -d --name api -p 9000:8080 klift-lambda
+          trap 'docker logs api' EXIT
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors --max-time 30 -o result.json \
+            http://localhost:9000/2015-03-31/functions/function/invocations -d '{
+              "version": "2.0", "routeKey": "$default", "rawPath": "/healthz", "rawQueryString": "",
+              "headers": {"host": "localhost"}, "isBase64Encoded": false,
+              "requestContext": {"http": {"method": "GET", "path": "/healthz", "protocol": "HTTP/1.1",
+                "sourceIp": "127.0.0.1", "userAgent": "ci"}, "stage": "$default"}}'
+          cat result.json; echo
+          jq -e '.statusCode == 200' result.json
