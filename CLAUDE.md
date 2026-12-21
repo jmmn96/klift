@@ -75,6 +75,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0019: the rest timer runs in the browser from an end time saved in `localStorage` (`web/timer.js`), with a
   wake lock and beeps, and no push. A set's ✓ starts it: the exercise's `exercise_rest`, else `user_settings.rest_s`
   (default 120 s); warm-ups always 60 s; 0 = no timer; 0–900 s. `PUT /settings` changes only the fields sent.
+- 0020: one Python version (3.15) in both Dockerfiles, CI and the locks: change them together. `image.yml` builds
+  the Lambda image on arm64 on every PR and calls `/healthz` in it; no push, no AWS.
 
 Every new feature gets a GitHub issue (label `enhancement`) before work starts, with the goal,
 the user's steps and acceptance criteria as checkboxes, and an ADR in the same change. The PR
@@ -109,7 +111,8 @@ budget) · `.github/workflows/` CI and deploy.
 - ECR tags are immutable (git SHAs). The pipeline skips the build when the tag already exists.
 - The AWS provider must be `~> 6.0`: `min_capacity = 0` needs at least 5.81, and `user_pool_tier` is recent.
 - Lambda environment variables are limited to 4 KB in total. The JWKS uses about 1 KB.
-- Mangum logs an asyncio DeprecationWarning on Python 3.13. It is harmless now; check it before Python 3.14.
+- On Python 3.14+ `asyncio.get_event_loop()` raises when there is no loop. Mangum 0.22.0 handles it (it makes one);
+  `image.yml` runs the real handler on every PR, so a regression shows there.
 - AWS owns this account's organization policies (ADR 0011). "Explicit deny in a service control
   policy" means a region or service AWS blocks, not a bug in our IAM. `FreeTierRestrictionError`
   from RDS means a Free plan limit; the account left the Free plan on 21 Dec (ADR 0013).
