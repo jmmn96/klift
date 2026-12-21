@@ -78,9 +78,10 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0020: one Python version (3.15) in both Dockerfiles, CI and the locks: change them together. `image.yml` builds
   the Lambda image on arm64 on every PR and calls `/healthz` in it; no push, no AWS.
 
-Every new feature gets a GitHub issue (label `enhancement`) before work starts, with the goal,
-the user's steps and acceptance criteria as checkboxes, and an ADR in the same change. The PR
-says `Closes #N`. The repo is public: no personal data in issues.
+Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
+checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
+docs (`documentation`). The PR says `Closes #N`. A new feature also gets an ADR in the same change.
+The repo is public: no personal data in issues.
 
 After the user approves a plan in plan mode, write an ADR in the same change if the plan
 makes a lasting decision: infrastructure, managed services, libraries, the data model or data
