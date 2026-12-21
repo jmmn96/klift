@@ -32,6 +32,7 @@
     <h2 id="s-day">Today</h2>
     <div id="s-week"></div>
     <button class="go xl" id="s-go">Start session</button>
+    <div id="s-routines"></div>
     <div id="s-repeat"></div>
     <div class="btns"><button id="s-wod">Log only a WOD</button><button id="s-past" aria-expanded="false" aria-controls="s-form">Add a past session</button></div>
     <div id="s-form" class="card form" hidden>
@@ -63,7 +64,7 @@
       <div id="s-body" class="form">
         <div id="s-items"></div>
         <div id="s-plan"></div>
-        <div class="btns"><button id="s-add-lift">+ Add lift</button><button id="s-add-wod">+ Add WOD</button></div>
+        <div class="btns"><button id="s-add-lift">+ Add lift</button><button id="s-add-wod">+ Add WOD</button><button class="ghost" id="s-to-routine" hidden>Save as routine</button></div>
       </div>
     </div>
 
@@ -72,11 +73,13 @@
         <div class="shead"><h2 id="l-edh">Add lift</h2><button class="ghost" id="l-pick-x">Cancel</button></div>
         <div class="picker"><div class="search"><label class="vh" for="l-q">Exercise</label><input id="l-q" autocomplete="off" enterkeyhint="search" placeholder="Search: snatch, jerk balance, C&amp;J…" role="combobox" aria-expanded="false" aria-controls="l-list"><kbd class="key" aria-hidden="true">/</kbd></div>
           <div class="list" id="l-list" role="listbox" hidden></div></div>
+        <div id="l-new-at">
         <div id="l-new" class="card row" hidden>
           <label>Equipment<select id="l-new-eq"><option value="barbell">Barbell</option><option value="dumbbell">Dumbbell</option><option value="kettlebell">Kettlebell</option><option value="bodyweight">Bodyweight</option><option value="machine">Machine</option><option value="cable">Cable</option><option value="medicine_ball">Medicine ball</option><option value="other">Other</option></select></label>
           <label class="chk"><input type="checkbox" id="l-new-uni">One side at a time</label>
           <div class="mus-pick full" id="l-new-mus"></div>
           <button id="l-new-go">Create exercise</button>
+        </div>
         </div>
         <div id="l-recent"></div>
       </div>
@@ -131,6 +134,18 @@
   <label>Notes<input id="w-notes" maxlength="2000" placeholder="Scaling, splits, how it felt…"></label>
   <div class="btns"><button class="go" id="w-save">Save result</button><button class="ghost" id="w-del" hidden>Delete</button></div>
   <h3>Recent WODs</h3><div id="w-recent"></div>
+</div></section>
+
+<!-- ROUTINE (ADR 0024) ------------------------------------------------------>
+<section id="v-routine" hidden><div class="wrap pad form">
+  <div class="shead"><h2 id="rt-h">New routine</h2><button class="ghost" id="rt-cancel">Cancel</button></div>
+  <label>Name<input id="rt-name" maxlength="120" autocomplete="off" placeholder="Snatch day, Upper body…"></label>
+  <div id="rt-items" class="form"></div>
+  <div class="picker"><div class="search"><label class="vh" for="rt-q">Add a lift or WOD</label><input id="rt-q" autocomplete="off" enterkeyhint="search" placeholder="Add a lift or WOD: snatch, Fran…" role="combobox" aria-expanded="false" aria-controls="rt-list"></div>
+    <div class="list" id="rt-list" role="listbox" hidden></div></div>
+  <div id="rt-new"></div>
+  <p class="hint">Leave kg empty to use the weight from last time.</p>
+  <div class="btns"><button class="go" id="rt-save">Save routine</button><button class="ghost" id="rt-del" hidden>Delete</button></div>
 </div></section>
 
 <!-- HISTORY --------------------------------------------------------------->

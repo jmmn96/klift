@@ -4,6 +4,7 @@ import { initTimer, start as startTimer, fmt } from './timer.js';
 import { pcls, plates, barHtml, samePlates, stack } from './plates.js';
 import { rmBest, newRecord, addToBests, showRecord, recordImage } from './record.js';
 import { readLog, saveLog, clearLog } from './cache.js';
+import { planSets, linesOf, lineTxt } from './routine.js';
 
 // ---------- helpers ------------------------------------------------------------
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -51,7 +52,7 @@ const busy = (sel, on) => { const b = $(sel); if (b) b.disabled = on; };
 // ---------- state ---------------------------------------------------------------
 let auth;
 const S = { ex: [], exId: new Map(), use: new Map(), sessions: [], cur: LS.get('klift.cur', null), entries: [], results: [], wods: [],
-  bw: [], bests: {}, me: {}, settings: { body_type: null }, set: LS.get('klift.settings', { bar: '20', round: '1' }) };
+  bw: [], bests: {}, routines: [], me: {}, settings: { body_type: null }, set: LS.get('klift.settings', { bar: '20', round: '1' }) };
 // pre: a suggestion from last time (ADR 0021). It is saved only once it is ticked (done) or typed in (pre goes off).
 const blankSet = () => ({ w: '', r: '', rpe: '', side: null, wu: false, done: false, pre: false });
 let L = { id: null, sid: null, ex: null, sets: [blankSet()], notes: '' }, act = 0;
@@ -61,9 +62,9 @@ let recEx = null, recMode = 'lifts', baseAuto = true, chartR = [], chartB = { pt
 
 // While the copy on this device is on screen, everything else waits for the fresh log (ADR 0023), so
 // nothing saved in the meantime can be overwritten by it.
-let ready = Promise.resolve(), uid = null, saving = null;
+let ready = Promise.resolve(), uid = null, saving = null, stale = false;  // stale: showing the saved copy
 const keepCopy = () => { clearTimeout(saving); saving = setTimeout(() => { if (uid) saveLog(uid, snapshot()); }, 800); };
-const snapshot = () => ({ me: S.me, settings: S.settings, exercises: S.ex, wods: S.wods, sessions: S.sessions, entries: S.entries, results: S.results, bodyweight: S.bw, bests: S.bests });
+const snapshot = () => ({ me: S.me, settings: S.settings, exercises: S.ex, wods: S.wods, sessions: S.sessions, entries: S.entries, results: S.results, bodyweight: S.bw, bests: S.bests, routines: S.routines });
 
 async function api(path, { method = 'GET', body, type } = {}) {
   if (path !== '/bootstrap') await ready;
@@ -202,7 +203,7 @@ function renderSession() {
   const { es, rs } = sesItems(s.id);
   $('#s-items').innerHTML = [...es.map(e => ({ t: e.created_at, h: liftRow(e) })), ...rs.map(r => ({ t: r.created_at, h: resultItem(r) }))]
     .sort((a, b) => a.t.localeCompare(b.t)).map(x => x.h).join('') || (planned().length ? '' : '<p class="mute">Nothing logged yet. Add your first lift.</p>');
-  renderPlan();
+  renderPlan(); $('#s-to-routine').hidden = !es.length && !rs.some(x => x.wod_id);
   $('#s-main').hidden = E.open; $('#l-editor').hidden = !E.open;
 }
 
@@ -216,6 +217,7 @@ function renderStart() {
   const on = new Set(S.sessions.filter(x => x.performed_on >= days[0].d && x.performed_on <= days[6].d).map(x => x.performed_on));
   $('#s-week').innerHTML = `<div class="week" aria-hidden="true">${days.map(x => `<span class="${on.has(x.d) ? 'on' : ''}${x.d === today() ? ' now' : ''}">${x.n}<i>${x.dd}</i></span>`).join('')}</div>` +
     `<p class="mute wsum">${on.size ? `Trained ${plural(on.size, 'day')} this week` : 'No sessions this week yet'}</p>`;
+  renderRoutines();
   const again = repeatable();
   $('#s-repeat').innerHTML = again.map(x => `<div class="rep"><span><b>${esc(sesTitle(x))}</b><span class="mute">${esc(liftsOf(x.id).map(e => e.exercise.name).join(', '))}</span></span><button data-again="${esc(x.id)}" aria-label="Repeat ${esc(sesTitle(x))}">Repeat</button></div>`).join('');
   const rec = latestRecord();
@@ -225,7 +227,7 @@ function renderStart() {
 const liftsOf = id => { const seen = new Set(); return S.entries.filter(e => e.session_id === id).sort(byCreated).filter(e => !seen.has(e.exercise.id) && seen.add(e.exercise.id)); };
 /** Titled sessions of the last six weeks, the one you did longest ago first: the likely next one. */
 function repeatable() {
-  const from = iso(daysAgo(42)), seen = new Set(), out = [];
+  const from = iso(daysAgo(42)), seen = new Set(S.routines.map(r => norm(r.name))), out = [];  // a routine has its own Start
   for (const s of [...S.sessions].sort(sesOrder)) {
     const k = norm(s.title);
     if (s.performed_on < from || !k || seen.has(k) || !liftsOf(s.id).length) continue;
@@ -243,13 +245,24 @@ function latestRecord() {
   }
   return last;
 }
-// ---- the plan of a repeated session: a list on this device, never saved as training (ADR 0021)
-const plan = () => { const p = LS.get('klift.plan', null); return p && p.sid === S.cur ? p : null; };
-const planned = () => { const p = plan(); return p ? p.ex.filter(id => S.exId.has(id) && !S.entries.some(e => e.session_id === p.sid && e.exercise.id === id)) : []; };
+// ---- the plan of a session started from a routine or by Repeat: a list on this device, never saved as
+// training (ADR 0021). Items: { ex, lines? } or { wod }.
+const plan = () => { const p = LS.get('klift.plan', null); return p && p.sid === S.cur && p.items ? p : null; };
+/** What is still to do. An item is done when the session has its lift or WOD; twice in the plan needs it twice. */
+function planned() {
+  const p = plan(); if (!p) return [];
+  const { es, rs } = sesItems(p.sid), done = {}, key = x => (x.wod ? 'w' + x.wod : 'e' + x.ex);
+  for (const k of [...es.map(e => 'e' + e.exercise.id), ...rs.map(x => 'w' + x.wod_id)]) done[k] = (done[k] || 0) + 1;
+  return p.items.map((x, i) => ({ ...x, i })).filter(x => {
+    if (done[key(x)]) { done[key(x)]--; return false; }
+    return x.wod ? S.wods.some(w => w.id === x.wod) : S.exId.has(x.ex);
+  });
+}
 function renderPlan() {
-  $('#s-plan').innerHTML = planned().map(id => {
-    const ex = S.exId.get(id), last = lastBefore(id, curS());
-    return `<div class="rep"><span><b>${esc(ex.name)}</b><span class="mute">${last ? 'Last time: ' + esc(summ(last.sets)) : 'Planned'}</span></span><span class="btns"><button data-plan="${id}">Log</button><button class="ghost" data-skip="${id}" aria-label="Skip ${esc(ex.name)}">Skip</button></span></div>`;
+  $('#s-plan').innerHTML = planned().map(x => {
+    const last = x.ex && lastBefore(x.ex, curS()), name = x.wod ? S.wods.find(w => w.id === x.wod).name : S.exId.get(x.ex).name;
+    const sub = x.wod ? 'WOD' : x.lines?.length ? x.lines.map(lineTxt).join(', ') : last ? 'Last time: ' + summ(last.sets) : 'Planned';
+    return `<div class="rep"><span><b>${esc(name)}</b><span class="mute">${esc(sub)}</span></span><span class="btns"><button data-plan="${x.i}" aria-label="Log ${esc(name)}">Log</button><button class="ghost" data-skip="${x.i}" aria-label="Skip ${esc(name)}">Skip</button></span></div>`;
   }).join('');
 }
 async function openSession(id) {
@@ -260,20 +273,25 @@ async function openSession(id) {
   return true;
 }
 function closeSession() { S.cur = null; LS.set('klift.cur', null); E.open = false; saveDraft(); renderSession(); scrollTo(0, 0); }
-async function startSession({ d = today(), title = '', again = null } = {}) {
+async function startSession({ d = today(), title = '', items = null } = {}) {
   const btns = ['#s-go', '#s-go-past', '#s-again']; btns.forEach(b => busy(b, true));
   try {  // times come from this device's clock, so start and finish are always in order
     const s = await api('/sessions', { method: 'POST', body: { performed_on: d, title, started_at: d === today() ? new Date().toISOString() : null } });
     S.sessions.push(s); $('#s-title').value = ''; $('#s-date').value = today(); $('#s-form').hidden = true;
-    LS.set('klift.plan', again ? { sid: s.id, ex: liftsOf(again).map(e => e.exercise.id) } : null);
+    LS.set('klift.plan', items ? { sid: s.id, items } : null);
     openSession(s.id);
   } catch (e) { toast(e.message); } finally { btns.forEach(b => busy(b, false)); }
 }
 async function repeatSession(id) {
   const from = ses(id); if (!from || !(await settleLift())) return;
-  const open = S.sessions.find(x => x.id !== id && x.performed_on === today() && x.started_at && !x.ended_at && x.title === from.title && !S.entries.some(e => e.session_id === x.id));
-  if (open) { LS.set('klift.plan', { sid: open.id, ex: liftsOf(id).map(e => e.exercise.id) }); openSession(open.id); return; }  // started, nothing in it yet
-  startSession({ title: from.title, again: id });
+  await startPlan(from.title, liftsOf(id).map(e => ({ ex: e.exercise.id })), id);
+}
+/** Start a session with a plan. One already started today with this name and nothing in it is used again. */
+async function startPlan(title, items, notId) {
+  const open = S.sessions.find(x => x.id !== notId && x.performed_on === today() && x.started_at && !x.ended_at && x.title === title &&
+    ![...S.entries, ...S.results].some(e => e.session_id === x.id));
+  if (open) { LS.set('klift.plan', { sid: open.id, items }); openSession(open.id); return; }
+  await startSession({ title, items });
 }
 async function finishSession() {
   const s = curS(); if (!s) return;
@@ -364,12 +382,12 @@ function toggleDetails(btn, box, exId, s, notId) {
 // ---------- lift editor (inside a session) ------------------------------------------
 let E = { open: false, pick: false };
 function saveDraft() {
-  LS.set('klift.draft', { id: L.id, sid: L.sid, exId: L.ex?.id ?? null, sets: L.sets, notes: L.notes, open: E.open });
+  LS.set('klift.draft', { id: L.id, sid: L.sid, exId: L.ex?.id ?? null, sets: L.sets, notes: L.notes, open: E.open, src: L.src });
 }
 function restoreDraft() {
   const d = LS.get('klift.draft', null);
   if (!d || !d.open || !d.sid || d.sid !== S.cur || (d.id && !S.entries.some(e => e.id === d.id))) return;
-  L = { id: d.id || null, sid: d.sid, ex: S.exId.get(d.exId) || null, sets: d.sets?.length ? d.sets : [blankSet()], notes: d.notes || '' };
+  L = { id: d.id || null, sid: d.sid, ex: S.exId.get(d.exId) || null, sets: d.sets?.length ? d.sets : [blankSet()], notes: d.notes || '', src: d.src };
   E.open = true; E.pick = !L.ex;
 }
 /** Will this set be saved? Suggestions count only when they are ticked. */
@@ -378,7 +396,11 @@ function renderSaveBtn() {
   const n = L.sets.filter(counts).length;
   $('#l-save').textContent = L.id ? 'Update lift' : n ? `Save ${plural(n, 'set')}` : 'Save lift';
 }
-function suggest(ex) {
+/** The sets to fill in: what the plan says for this lift, else the last time. */
+function suggest(ex, item) {
+  const it = item || planned().find(x => x.ex === ex.id && x.lines?.length);
+  L.src = it?.lines?.length ? 'plan' : null;
+  if (L.src) return planSets(it.lines, ex, lastBefore(ex.id, curS())?.sets).map(s => ({ ...blankSet(), ...s, w: s.w ? kg(s.w) : '', r: String(s.r), pre: true }));
   const last = lastBefore(ex.id, curS(), L.id);
   return last ? setsIn(last.sets).map(s => ({ ...s, rpe: '', done: false, pre: true })) : [blankSet()];
 }
@@ -406,7 +428,7 @@ function setAct(i) {
 }
 function renderLast() {
   const e = L.ex && lastBefore(L.ex.id, curS(), L.id), sug = L.sets.some(s => s.pre && !s.done);
-  $('#l-last').textContent = e ? (sug ? `Faded sets are from ${fd(e.performed_on)}. Tick the ones you do.` : `Last time (${fd(e.performed_on)}): ${summ(e.sets)}`)
+  $('#l-last').textContent = sug && L.src === 'plan' ? 'Faded sets are from your plan. Tick the ones you do.' : e ? (sug ? `Faded sets are from ${fd(e.performed_on)}. Tick the ones you do.` : `Last time (${fd(e.performed_on)}): ${summ(e.sets)}`)
     : L.ex ? `First time logging ${L.ex.name}` : '';
 }
 function renderMore(on) {
@@ -434,25 +456,25 @@ function renderLiftForm() {
   act = Math.min(act, L.sets.length - 1);
   renderSets(); renderLast(); drawBar();
 }
-function openEditor(entry, ex) {
+function openEditor(entry, ex, item) {
   const s = curS(); if (!s) return;
   L = entry
     ? { id: entry.id, sid: s.id, ex: S.exId.get(entry.exercise.id) || entry.exercise, notes: entry.notes || '',
       sets: setsIn(entry.sets) }
     : { id: null, sid: s.id, ex: null, sets: [blankSet()], notes: '' };
   E.open = true; E.pick = !L.ex; act = 0; onBar = null; saveDraft(); renderLiftForm(); renderSession(); scrollTo(0, 0);
-  if (ex) selectEx(ex);
+  if (ex) selectEx(ex, item);
 }
 function closeEditor() {
   E.open = E.pick = false; L = { id: null, sid: S.cur, ex: null, sets: [blankSet()], notes: '' }; act = 0;
   saveDraft(); renderSession(); scrollTo(0, 0);
 }
-function selectEx(e) {
-  // the sets of the last time come along, unless something was already typed for this lift
+function selectEx(e, item) {
+  // the planned sets, or those of the last time, come along unless something was already typed for this lift
   const fresh = !L.id && !L.sets.some(s => (s.pre ? s.done : s.w || s.r || s.rpe));
   L.ex = e; E.pick = false; onBar = null;
   recordsOf(e.id).catch(() => {});  // ready for Details
-  if (fresh) { L.sets = suggest(e); act = 0; }
+  if (fresh) { L.sets = suggest(e, item); act = 0; }
   renderLiftForm(); saveDraft(); scrollTo(0, 0);
 }
 function search(q) {
@@ -469,11 +491,18 @@ function search(q) {
   return out.sort((a, b) => a[0] - b[0] || (S.use.get(b[1].id) || 0) - (S.use.get(a[1].id) || 0) || a[1].name.length - b[1].name.length)
     .slice(0, 12).map(x => x[1]);
 }
+function exOptions(q) {
+  const m = search(q);
+  return m.map(e => `<button role="option" data-ex="${e.id}">${esc(e.name)}<span>${esc(e.category)}</span></button>`).join('') +
+    (q && !m.some(e => norm(e.name) === norm(q)) ? `<button class="new" data-new="1">+ Create “${esc(q)}”</button>` : '');
+}
+let newEx = { name: '', then: null };
+function askNewEx(name, box, then) {
+  newEx = { name, then }; newMus = { p: [], s: [] };
+  box.append($('#l-new')); musPicker($('#l-new-mus'), newMus); $('#l-new').hidden = false;
+}
 function showList() {
-  const q = $('#l-q').value.trim(), m = search(q), exact = m.some(e => norm(e.name) === norm(q));
-  let h = m.map(e => `<button role="option" data-ex="${e.id}">${esc(e.name)}<span>${esc(e.category)}</span></button>`).join('');
-  if (q && !exact) h += `<button class="new" data-new="1">+ Create “${esc(q)}”</button>`;
-  const list = $('#l-list'); list.innerHTML = h; list.hidden = !h;
+  const h = exOptions($('#l-q').value.trim()), list = $('#l-list'); list.innerHTML = h; list.hidden = !h;
   $('#l-q').setAttribute('aria-expanded', String(!!h));
 }
 function hideList() { $('#l-list').hidden = true; $('#l-q').setAttribute('aria-expanded', 'false'); }
@@ -497,6 +526,9 @@ async function settleLift() {
 }
 async function saveLift() {
   if (!L.ex) { toast('Pick an exercise from the list'); $('#l-q').focus(); return false; }
+  // a planned set of a lift never logged before has no weight yet: 0 kg would be wrong in the log
+  const bare = L.sets.findIndex(s => counts(s) && s.pre && s.w === '');
+  if (bare >= 0 && STEP[L.ex.equipment]) { toast(`Add the weight for set ${bare + 1}`); $(`#l-sets [data-i="${bare}"][data-k="w"]`)?.focus(); return false; }
   const sets = setsOut(L.sets.filter(counts));
   if (!sets.length) { toast(L.sets.some(s => !s.pre && s.w) || !L.sets.some(s => s.pre) ? 'Add reps to at least one set' : 'Tick the sets you did first'); return false; }
   if (sets.some(s => s.rpe != null && (s.rpe < 1 || s.rpe > 10))) { toast('RPE runs from 1 to 10'); return false; }
@@ -574,8 +606,9 @@ function initLift() {
   $('#s-rec').onclick = e => { const b = e.target.closest('[data-lift]'); if (b) location.hash = 'records/' + b.dataset.lift; };
   $('#s-plan').onclick = e => {
     const a = e.target.closest('[data-plan]'), b = e.target.closest('[data-skip]');
-    if (a) openEditor(null, S.exId.get(+a.dataset.plan));
-    if (b) { const p = plan(); LS.set('klift.plan', { ...p, ex: p.ex.filter(id => id !== +b.dataset.skip) }); renderSession(); }
+    const p = plan(), x = a && p?.items[+a.dataset.plan];
+    if (x) x.wod ? startWodIn(curS(), x.wod) : openEditor(null, S.exId.get(x.ex), x);
+    if (b && p) { LS.set('klift.plan', { ...p, items: p.items.filter((_, i) => i !== +b.dataset.skip) }); renderSession(); }
   };
   $('#s-finish').onclick = finishSession;
   $('#s-close').onclick = async () => { if (await settleLift()) closeSession(); };
@@ -600,17 +633,17 @@ function initLift() {
   $('#l-list').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.ex) selectEx(S.exId.get(+b.dataset.ex));
-    else if (b.dataset.new) { hideList(); newMus = { p: [], s: [] }; musPicker($('#l-new-mus'), newMus); $('#l-new').hidden = false; }
+    else if (b.dataset.new) { hideList(); askNewEx(q.value.trim(), $('#l-new-at'), selectEx); }
   };
   $('#l-recent').onclick = e => { const b = e.target.closest('[data-pick]'); if (b) selectEx(S.exId.get(+b.dataset.pick)); };
   $('#l-new-go').onclick = async () => {
-    const name = $('#l-q').value.trim(); if (!name) return;
+    const { name, then } = newEx; if (!name) return;
     busy('#l-new-go', true);
     try {
       const ex = await api('/exercises', { method: 'POST', body: { name, category: 'Custom', equipment: $('#l-new-eq').value, unilateral: $('#l-new-uni').checked,
         primary_muscles: newMus.p, secondary_muscles: newMus.s } });
       newMus = { p: [], s: [] };
-      S.ex.push(ex); S.exId.set(ex.id, ex); selectEx(ex); toast(`Created ${ex.name}`);
+      S.ex.push(ex); S.exId.set(ex.id, ex); $('#l-new').hidden = true; then(ex); toast(`Created ${ex.name}`);
     } catch (err) { toast(err.message); } finally { busy('#l-new-go', false); }
   };
   const sets = $('#l-sets');
@@ -727,6 +760,145 @@ function initRest() {
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#t-panel').hidden) { openTimer(false); $('#t-open').focus(); } });
 }
 
+// ---------- ROUTINES (ADR 0024) -----------------------------------------------------------
+const routineItems = r => r.items.map(i => (i.wod_id ? { wod: i.wod_id } : { ex: i.exercise_id, lines: i.sets }));
+const itemName = x => (x.wod ? S.wods.find(w => w.id === x.wod)?.name : S.exId.get(x.ex)?.name) || 'Unknown';
+const byName = (a, b) => a.name.localeCompare(b.name, 'en', { numeric: true });
+function renderRoutines() {
+  const d = drafts(), made = Object.values(d).filter(x => x.key.startsWith('from-'));
+  const last = r => S.sessions.filter(x => norm(x.title) === norm(r.name)).sort(sesOrder)[0];
+  $('#s-routines').innerHTML = '<h3>Routines</h3>' + ([...S.routines].sort(byName).map(r => {
+    const l = last(r);
+    return `<div class="rep"><a href="#routine/${esc(r.id)}" aria-label="Edit ${esc(r.name)}"><b>${esc(r.name)}</b><span class="mute">${esc(routineItems(r).map(itemName).join(', '))}${l ? ` · ${esc(fd(l.performed_on))}` : ''}${d[r.id] ? ' · unsaved changes' : ''}</span></a><button data-routine="${esc(r.id)}" aria-label="Start ${esc(r.name)}">Start</button></div>`;
+  }).join('') || '<p class="mute">Plan a session now and start it at the gym</p>') +
+    `<div class="btns"><a class="btn" href="#routine/new">${d.new ? 'Continue new routine' : '+ New routine'}</a>${made.map(x => `<a class="btn" href="#routine/${esc(x.key)}">Continue ${esc(x.name || 'routine')}</a>`).join('')}</div>`;
+}
+async function startRoutine(id) {
+  const r = S.routines.find(x => x.id === id); if (r) await startPlan(r.name, routineItems(r));
+}
+// Drafts live in the browser until they are saved or cancelled, one per routine and for one user, so a reload loses nothing.
+const drafts = () => { const d = LS.get('klift.routines', null); return d && d.user === uid ? d.all : {}; };
+const lineIn = l => ({ n: String(l.sets), r: String(l.reps), w: l.weight_kg ? kg(l.weight_kg) : '', wu: !!l.is_warmup });
+let R = null;  // { key, id, name, items: [{ ex, lines } | { wod }] }
+function keepDraft(on = true) {
+  const d = drafts(); if (on) d[R.key] = R; else delete d[R.key];
+  LS.set('klift.routines', { user: uid, all: d });
+}
+function openRoutine() {
+  const key = location.hash.split('/')[1] || 'new', saved = S.routines.find(r => r.id === key);
+  const draft = drafts()[key];
+  if (!draft && !saved && key !== 'new') {
+    if (stale) { R = null; $('#v-routine').hidden = true; return; }  // boot() opens it when the fresh log is in
+    toast('That routine no longer exists'); location.hash = 'session'; return;
+  }
+  $('#v-routine').hidden = false;
+  R = draft || { key, id: saved?.id || null, name: saved?.name || '', items: saved ? routineItems(saved).map(x => (x.wod ? x : { ex: x.ex, lines: x.lines.map(lineIn) })) : [] };
+  $('#rt-h').textContent = R.id ? 'Edit routine' : 'New routine'; $('#rt-del').hidden = !R.id;
+  $('#rt-name').value = R.name; $('#rt-q').value = ''; $('#rt-list').hidden = true; $('#l-new').hidden = true;
+  renderRtItems();
+}
+function renderRtItems() {
+  const many = R.items.length > 1;
+  $('#rt-items').innerHTML = R.items.map((x, i) => {
+    const name = esc(itemName(x)), move = many ? `<button class="ghost" data-up="${i}" aria-label="Move ${name} up"${i ? '' : ' disabled'}>↑</button><button class="ghost" data-down="${i}" aria-label="Move ${name} down"${i < R.items.length - 1 ? '' : ' disabled'}>↓</button>` : '';
+    const f = (k, j, l, ph, mode, lab) => `<input data-n="${i}" data-j="${j}" data-f="${k}" inputmode="${mode}" value="${esc(l[k])}" placeholder="${ph}" aria-label="${name}, line ${j + 1}, ${lab}">`;
+    const lines = x.wod ? `<p class="mute">${esc(short(S.wods.find(w => w.id === x.wod)?.description))}</p>` :
+      (x.lines.length ? '<div class="rset head"><span>Sets</span><span>Reps</span><span>kg</span><span>Warm</span><span></span></div>' : '<p class="mute">The sets from last time</p>') +
+      x.lines.map((l, j) => `<div class="rset">${f('n', j, l, '3', 'numeric', 'sets')}${f('r', j, l, '5', 'numeric', 'reps')}${f('w', j, l, 'last', 'decimal', 'weight in kg')}` +
+        `<button class="tog" data-rwu="${i}.${j}" aria-pressed="${l.wu}" aria-label="${name}, line ${j + 1} is a warm-up">W</button><button class="x" data-rdel="${i}.${j}" aria-label="Remove line ${j + 1} of ${name}">×</button></div>`).join('') +
+      `<div class="btns"><button data-more="${i}">+ Add sets</button></div>`;
+    return `<div class="card ritem"><div class="rhead"><b>${name}${S.exId.get(x.ex)?.unilateral ? '<span class="tag">each side</span>' : ''}${x.wod ? '<span class="tag">WOD</span>' : ''}</b>${move}<button class="ghost" data-out="${i}" aria-label="Remove ${name}">×</button></div>${lines}</div>`;
+  }).join('') || '<p class="mute">Add the lifts and WODs in the order you do them</p>';
+}
+function addToRoutine(x) {
+  if (x.ex) { const last = lastBefore(x.ex); x.lines = last ? linesOf(last.sets).map(lineIn) : [{ n: '3', r: '5', w: '', wu: false }]; }
+  R.items.push(x); keepDraft(); renderRtItems();
+  $('#rt-q').value = ''; $('#rt-list').hidden = true; $('#rt-q').setAttribute('aria-expanded', 'false');
+}
+function showRtList() {
+  const q = $('#rt-q').value.trim(), n = norm(q), ws = n ? S.wods.filter(w => norm(w.name).includes(n)).slice(0, 4) : [];
+  const h = ws.map(w => `<button role="option" data-wodid="${w.id}">${esc(w.name)}<span>WOD</span></button>`), ex = exOptions(q);
+  const list = $('#rt-list'); list.innerHTML = ws.some(w => norm(w.name).startsWith(n)) ? h.join('') + ex : ex + h.join('');
+  list.hidden = !list.innerHTML; $('#rt-q').setAttribute('aria-expanded', String(!list.hidden));
+}
+/** The routine as the API wants it, or null after saying what is wrong. */
+function routineBody() {
+  const bad = (msg, sel) => { toast(msg); $(sel)?.focus(); return null; };
+  if (!R.name.trim()) return bad('Give the routine a name', '#rt-name');
+  if (!R.items.length) return bad('Add at least one lift or WOD', '#rt-q');
+  const items = [];
+  for (const [i, x] of R.items.entries()) {
+    if (x.wod) { items.push({ wod_id: x.wod }); continue; }
+    const sets = [];
+    for (const [j, l] of x.lines.entries()) {
+      const at = f => `#rt-items [data-n="${i}"][data-j="${j}"][data-f="${f}"]`, n = int(l.n), reps = int(l.r), w = num(l.w);
+      if (!(n >= 1 && n <= 20)) return bad(`${itemName(x)}: sets run from 1 to 20`, at('n'));
+      if (!(reps >= 1 && reps <= 1000)) return bad(`${itemName(x)}: add the reps`, at('r'));
+      if (l.w.trim() && (w == null || w < 0 || w > 1000)) return bad(`${itemName(x)}: check the weight`, at('w'));
+      sets.push({ sets: n, reps, weight_kg: w || null, is_warmup: l.wu });
+    }
+    items.push({ exercise_id: x.ex, sets });
+  }
+  return { name: R.name.trim(), items };
+}
+async function saveRoutine() {
+  const body = routineBody(); if (!body) return;
+  busy('#rt-save', true);
+  try {
+    const saved = await api(R.id ? '/routines/' + R.id : '/routines', { method: R.id ? 'PUT' : 'POST', body });
+    upsert(S.routines, saved); keepDraft(false); location.hash = 'session'; toast(`Saved ${saved.name}`);
+  } catch (e) { toast(e.message); } finally { busy('#rt-save', false); }
+}
+async function deleteRoutine() {
+  const r = S.routines.find(x => x.id === R.id); if (!r) return;
+  busy('#rt-del', true);
+  try {
+    await api('/routines/' + r.id, { method: 'DELETE' });
+    S.routines = S.routines.filter(x => x !== r); keepDraft(false); location.hash = 'session';
+    toast('Routine deleted', async () => { upsert(S.routines, await api('/routines', { method: 'POST', body: { name: r.name, items: r.items } })); refresh(); toast('Restored'); });
+  } catch (e) { toast(e.message); } finally { busy('#rt-del', false); }
+}
+/** A new routine from what was done in a session: its lifts and named WODs in order, weights left to follow. */
+function sessionToRoutine() {
+  const s = curS(), { es, rs } = sesItems(s.id), key = 'from-' + s.id;
+  if (drafts()[key]) { location.hash = 'routine/' + key; return; }  // already started: keep what was typed
+  const items = [...es.map(e => ({ t: e.created_at, x: { ex: e.exercise.id, lines: linesOf(e.sets).map(lineIn) } })), ...rs.filter(x => x.wod_id).map(x => ({ t: x.created_at, x: { wod: x.wod_id } }))]
+    .sort((a, b) => a.t.localeCompare(b.t)).map(a => a.x);
+  R = { key, id: null, name: s.title, items }; keepDraft(); location.hash = 'routine/' + key;
+}
+function initRoutines() {
+  $('#s-routines').onclick = e => { const b = e.target.closest('[data-routine]'); if (b) { b.disabled = true; startRoutine(b.dataset.routine).finally(() => { b.disabled = false; }); } };
+  $('#s-to-routine').onclick = sessionToRoutine;
+  $('#rt-name').oninput = e => { R.name = e.target.value; keepDraft(); };
+  const q = $('#rt-q'), list = $('#rt-list');
+  q.oninput = q.onfocus = showRtList;
+  q.onblur = () => setTimeout(() => { list.hidden = true; q.setAttribute('aria-expanded', 'false'); }, 150);
+  q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); list.querySelector('[data-ex],[data-wodid]')?.click(); } if (e.key === 'Escape') list.hidden = true; };
+  list.addEventListener('mousedown', e => e.preventDefault());
+  list.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.ex) addToRoutine({ ex: +b.dataset.ex });
+    else if (b.dataset.wodid) addToRoutine({ wod: +b.dataset.wodid });
+    else if (b.dataset.new) { list.hidden = true; askNewEx(q.value.trim(), $('#rt-new'), ex => addToRoutine({ ex: ex.id })); }
+  };
+  const box = $('#rt-items');
+  box.oninput = e => { const d = e.target.dataset; if (d.f) { R.items[+d.n].lines[+d.j][d.f] = e.target.value; keepDraft(); } };
+  box.onclick = e => {
+    const d = e.target.closest('button')?.dataset; if (!d) return;
+    const swap = (a, b) => { [R.items[a], R.items[b]] = [R.items[b], R.items[a]]; };
+    const gone = (what, arr, i) => { const [x] = arr.splice(i, 1), r = R; toast(`${what} removed`, async () => { if (R !== r) return; arr.splice(i, 0, x); keepDraft(); renderRtItems(); }); };
+    const [i, j] = (d.rwu || d.rdel || '').split('.').map(Number);
+    if (d.up) swap(+d.up, d.up - 1); else if (d.down) swap(+d.down, +d.down + 1);
+    else if (d.out) gone(itemName(R.items[d.out]), R.items, +d.out);
+    else if (d.rdel) gone('Line', R.items[i].lines, j);
+    else if (d.rwu) R.items[i].lines[j].wu = !R.items[i].lines[j].wu;
+    else if (d.more) { const ls = R.items[d.more].lines, l = ls[ls.length - 1]; ls.push(l ? { ...l, wu: false } : { n: '3', r: '5', w: '', wu: false }); }
+    keepDraft(); renderRtItems();
+  };
+  $('#rt-save').onclick = saveRoutine; $('#rt-del').onclick = deleteRoutine;
+  $('#rt-cancel').onclick = () => { keepDraft(false); location.hash = 'session'; };
+}
+
 // ---------- WOD view ------------------------------------------------------------------
 const curWod = () => S.wods.find(x => String(x.id) === String(W.wodId));
 function renderWodPicker() {
@@ -834,7 +1006,8 @@ async function deleteWod() {
     toast('Result deleted', async () => { upsert(S.results, await api('/wod-results', { method: 'POST', body: resultBody(r) })); refresh(); toast('Restored'); });
   } catch (err) { toast(err.message); }
 }
-function startWodIn(s) {  // no session: the API puts it in that day's session (ADR 0016)
+function startWodIn(s, wodId) {  // no session: the API puts it in that day's session (ADR 0016)
+  if (wodId) W.wodId = String(wodId);
   resetWod(); if (s) { W.sid = s.id; $('#w-date').value = s.performed_on; } renderWodForm();
   if (location.hash !== '#wod') location.hash = 'wod'; else scrollTo(0, 0);
 }
@@ -1246,8 +1419,8 @@ function drawLine(svg, pts, avg) {
 const ro = new ResizeObserver(() => { drawLine($('#r-chart'), chartR, []); drawLine($('#b-chart'), chartB.pts, chartB.avg); });
 
 // ---------- routing & boot ------------------------------------------------------------------
-const VIEWS = ['session', 'wod', 'history', 'records', 'body', 'settings'];
-const TAB = { wod: 'session' };  // a WOD belongs to the session: its tab stays lit
+const VIEWS = ['session', 'wod', 'history', 'records', 'body', 'settings', 'routine'];
+const TAB = { wod: 'session', routine: 'session' };  // a WOD belongs to the session: its tab stays lit
 function current() { const h = location.hash.slice(1).split('/')[0]; return VIEWS.includes(h) ? h : 'session'; }
 function route() {
   if (location.hash === '#lift') history.replaceState(null, '', '#session');  // old bookmarks and home-screen links
@@ -1256,6 +1429,7 @@ function route() {
   $$('nav.tabs a').forEach(a => a.getAttribute('href') === '#' + (TAB[v] || v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   v === 'settings' ? $('#set-open').setAttribute('aria-current', 'page') : $('#set-open').removeAttribute('aria-current');
   if (v === 'session') renderSession();
+  if (v === 'routine') openRoutine();
   if (v === 'history') renderHistory();
   if (v === 'records') renderRecords();
   if (v === 'body') renderBody();
@@ -1293,10 +1467,10 @@ async function boot() {
   if (copy && knowsOpen(copy)) {  // show the last saved log now; the fresh one replaces it when the database is awake
     ready = fresh.then(() => {}, () => { throw new Error("Your log isn't up to date, so nothing can be saved. Reload to try again."); });
     ready.catch(() => {});
-    takeLog(copy); start();
+    stale = true; takeLog(copy); start();
     const note = setTimeout(() => { $('#sync').textContent = 'Showing your saved log while it updates…'; $('#sync').hidden = false; }, 400);
-    try { takeLog(await fresh); $('#sync').hidden = true; renderWodPicker(); if (E.open && L.ex) L.ex = S.exId.get(L.ex.id) || L.ex; refresh(); if (current() === 'body') renderBody(); keepCopy(); }
-    catch (e) { if (uid) { $('#sync').textContent = `Couldn't update: ${e.message}. This is your last saved log. Reload to try again.`; $('#sync').hidden = false; } }
+    try { takeLog(await fresh); stale = false; $('#sync').hidden = true; renderWodPicker(); if (E.open && L.ex) L.ex = S.exId.get(L.ex.id) || L.ex; refresh(); if (current() === 'body') renderBody(); if (current() === 'routine' && !drafts()[R?.key]) openRoutine(); keepCopy(); }
+    catch (e) { if (uid) { $('#sync').textContent = `Couldn't update: ${e.message}. This is your last saved log. Reload to try again.`; $('#sync').hidden = false; if (current() === 'routine' && !R) location.hash = 'session'; } }
     finally { clearTimeout(note); }
     return;
   }
@@ -1313,7 +1487,7 @@ function userOf(t) {
 }
 function takeLog(b) {
   Object.assign(S, { ex: b.exercises, wods: b.wods, sessions: b.sessions, entries: b.entries, results: b.results, bw: b.bodyweight,
-    bests: b.bests || {}, me: b.me, settings: b.settings, exId: new Map(b.exercises.map(e => [e.id, e])) });
+    bests: b.bests || {}, routines: b.routines || [], me: b.me, settings: b.settings, exId: new Map(b.exercises.map(e => [e.id, e])) });
   recCache.clear();
 }
 function start() {
@@ -1325,7 +1499,7 @@ function start() {
   $('#signout').onclick = async () => { clearTimeout(saving); uid = null; await clearLog(); auth.logout(); };
   $('#boot').hidden = true; $('#app').hidden = false; $('#set-open').hidden = false;
   restoreDraft();
-  initLift(); initWod(); initRecords(); initBody(); initRest();
+  initLift(); initRoutines(); initWod(); initRecords(); initBody(); initRest();
   $('#h-q').oninput = renderHistory;
   $('#h-csv').onclick = exportCsv;
   initImport();

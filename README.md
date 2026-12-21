@@ -6,6 +6,8 @@ that a native iOS app can use it later with no changes.
 
 - **Train** (first screen): this week, one Start button, your latest record, and **Repeat** for
   earlier sessions, which lists their lifts as a plan (ADR 0021).
+- **Routines**: write a session beforehand (lifts with their sets, and WODs), then tap Start at the gym. Leave the
+  weight empty to use the one from last time. **Save as routine** makes one from a session (ADR 0024).
 - **Session**: add lifts and WODs to it, then Finish. It records start, finish and duration; past
   sessions can be added without times. Tap a lift for its **Details**: the sets from last time, your real 1RM and 3RM (heaviest working set of at least
   1 or 3 reps, with its date).
@@ -279,13 +281,15 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 | GET | `/bootstrap` | Everything for first load in one call |
 | GET | `/me` | Current user |
 | GET, POST | `/exercises` | Catalogue + your custom exercises |
-| DELETE | `/exercises/{id}` | Your custom exercise, if unused |
+| DELETE | `/exercises/{id}` | Your custom exercise, if no lift or routine uses it |
 | PUT | `/exercises/{id}/muscles` | Primary and secondary muscles of your custom exercise |
 | GET, PUT | `/settings` | Your settings: `body_type` (`male` or `female`), `rest_s` (default rest, 0–900 s), and `exercise_rest` (read only). PUT changes only the fields sent |
 | PUT | `/exercises/{id}/rest` | Your rest time for one exercise (`rest_s` 0–900, 0 = no timer; `null` = use the default) |
 | GET | `/exercises/{id}/records` | Rep maxes and top set per session |
 | GET, POST | `/sessions` | Training sessions (`from`, `to`, `limit`); POST with `start: true` sets the start time |
 | GET, PUT, DELETE | `/sessions/{id}` | GET includes its lifts and WOD results; PUT with a new date moves them; DELETE removes them |
+| GET, POST | `/routines` | Your routines: a name and `items` in order, each an `exercise_id` with `sets` or a `wod_id` |
+| PUT, DELETE | `/routines/{id}` | PUT replaces the whole routine. Neither changes a session |
 | GET, POST | `/entries` | Lift entries (`from`, `to`, `exercise_id`, `limit`). Send `session_id`, or `performed_on` for that day's latest session |
 | GET, PUT, DELETE | `/entries/{id}` | |
 | GET, POST | `/wods` | Benchmarks + your named WODs |
