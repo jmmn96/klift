@@ -26,6 +26,7 @@ class Exercise(Base):
     primary_muscles: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     secondary_muscles: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     owner_id: Mapped[str | None] = mapped_column(Text)
+    import_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # created by a CSV import (ADR 0015)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -36,6 +37,7 @@ class LiftEntry(Base):
     performed_on: Mapped[date] = mapped_column(Date)
     exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id"))
     notes: Mapped[str] = mapped_column(Text, default="")
+    import_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # set by a CSV import (ADR 0015)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
