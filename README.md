@@ -21,7 +21,8 @@ that a native iOS app can use it later with no changes.
   by working sets per muscle over 7, 30 or 90 days. Full red is 15 sets a week or more. Tap a
   muscle to see which lifts worked it. Every exercise lists its primary and secondary muscles;
   you can set them on your own exercises.
-- **History**: filter, tap to edit, delete with undo, CSV export of lifts.
+- **History**: filter, tap to edit, delete with undo, CSV export of lifts, and **CSV import** of
+  old lifts in the same format, with a preview, all-or-nothing import and undo (see below).
 
 ## How the website works
 
@@ -264,21 +265,62 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 | GET | `/bodyweight` | |
 | PUT, DELETE | `/bodyweight/{date}` | One weigh-in per day |
 | GET | `/export/lifts.csv` | All lift sets |
+| POST | `/import/lifts.csv` | Add lifts from a CSV body (`Content-Type: text/csv`; `dry_run`, `create_missing`) |
+| DELETE | `/imports/{id}` | Undo one import |
 
 Health: `/healthz` (process) and `/readyz` (database). In AWS, `/readyz` needs an IAM-signed
 request; unsigned calls get 403 from API Gateway.
 
 ## What has been verified
 
-- 25 tests pass against PostgreSQL 16 (Python 3.13). They cover the API, user isolation, token
+- 44 tests pass against PostgreSQL 16 (Python 3.13). They cover the API, user isolation, token
   checks (with remote and static keys), the least-privilege app role, the Lambda handler (API,
-  static files, migrations, the password payload), connections with an IAM token, and that
-  unauthenticated calls never open a database connection.
+  static files, migrations, the password payload), connections with an IAM token, that
+  unauthenticated calls never open a database connection, and the CSV import (parsing, errors,
+  round trip of an export, duplicates, unknown exercises, undo).
 - `terraform validate` passes for both stacks (AWS provider 6.75), and `actionlint` passes for
   both workflows.
 - The UI was checked in a 390 px phone viewport with no console errors.
 - Not run yet: `terraform plan`, the Lambda image build, and a real AWS deploy. CI runs
   `terraform validate` on every pull request.
+
+## Importing lifts from CSV
+
+History → **Import lifts (CSV)**. Choose a file; Klift checks it and shows what it will add before
+anything is saved. ADR 0015 has the reasons behind these rules.
+
+The format is the export's, so an export imports as it is. One row per set, a header row, columns
+in any order (names are not case-sensitive). Comma, semicolon or tab separated, UTF-8.
+
+| Column | Required | Values |
+|---|---|---|
+| `date` | yes | `YYYY-MM-DD`, not in the future |
+| `exercise` | yes | A Klift exercise name or alias, or one of your own; case and spacing don't matter |
+| `weight_kg` | yes | 0–1000 kg, `.` or `,` for decimals, rounded to 0.01. Dumbbells per hand, kettlebells per bell, 0 for bodyweight |
+| `reps` | yes | Whole number, 1–1000 |
+| `set` | no | Set number. When it doesn't go up, a new lift starts |
+| `rpe` | no | 1–10, rounded to 0.1 |
+| `side` | no | `L`, `R` or empty |
+| `warmup` | no | `y`, `yes`, `true`, `1` or `x` for a warm-up set; empty or `n` otherwise |
+| `notes` | no | Notes for the lift. Different notes on one lift's rows are joined with `; ` |
+
+```csv
+date,exercise,set,weight_kg,reps,rpe,side,warmup,notes
+2025-03-04,Snatch,1,40,3,,,y,"Felt fast, good turnover"
+2025-03-04,Snatch,2,70,1,8.5,,,
+2025-03-06,DB curl,1,12,10,,L,,
+```
+
+- Rows become lifts in file order: a new lift starts when the date or the exercise changes, or
+  when `set` does not go up. One lift holds at most 60 sets.
+- One wrong row stops the whole import. The preview lists every wrong row with its column.
+- A lift already in your log (same date, exercise and sets) is skipped, so importing the same
+  file twice adds nothing.
+- Unknown exercise names are refused unless you tick "Create the missing exercises": they then
+  become custom exercises in the category *Imported*, with equipment *other* and no muscles yet.
+- Undo removes every lift the import added (even ones edited since) and the exercises it created,
+  unless you have logged other lifts with them since.
+- Limits: 2 MB and 20,000 sets per file. Split bigger files.
 
 ## Conventions
 

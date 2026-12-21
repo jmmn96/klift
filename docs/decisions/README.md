@@ -19,6 +19,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0012](0012-aurora-backups-one-day-free-plan.md) | Keep 1 day of Aurora backups while on the Free plan | Superseded by 0013 | 2026-12-20 |
 | [0013](0013-aws-paid-plan-seven-day-backups.md) | Move the AWS account to the paid plan; keep 7 days of Aurora backups | Accepted | 2026-12-21 |
 | [0014](0014-muscle-targets-and-muscle-map.md) | Store target muscles per exercise; show a muscle map counted in working sets | Accepted | 2026-12-21 |
+| [0015](0015-csv-import-of-lifts.md) | Import old lifts from CSV in the export's format, all or nothing, with undo | Accepted | 2026-12-21 |
 
 ## When to write one
 

@@ -61,6 +61,13 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   "express configuration", which Terraform cannot set. Aurora keeps 7 days of backups.
 - 0014: each exercise has `primary_muscles` / `secondary_muscles` (`text[]`, 18 keys in
   `app/muscles.py`; add keys, never rename). `user_settings.body_type` picks the muscle map body.
+- 0015: CSV import of lifts uses the export's columns (`app/importer.py`). Dry run first, then all
+  or nothing; duplicates skipped; unknown exercises only with `create_missing`; undo by `import_id`.
+  Keep export and import in step: a new export column must also be read by the import.
+
+Every new feature gets a GitHub issue (label `enhancement`) before work starts, with the goal,
+the user's steps and acceptance criteria as checkboxes, and an ADR in the same change. The PR
+says `Closes #N`. The repo is public: no personal data in issues.
 
 After the user approves a plan in plan mode, write an ADR in the same change if the plan
 makes a lasting decision: infrastructure, managed services, libraries, the data model or data
