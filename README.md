@@ -4,12 +4,15 @@ A training log for Olympic weightlifting, strength work, CrossFit WODs and bodyw
 It is a mobile-first web app that you can add to an iPhone home screen. Its API is built so
 that a native iOS app can use it later with no changes.
 
-- **Session**: start a session (date, optional title), add lifts and WODs to it, then Finish. It
-  records start, finish and duration; past sessions can be added without times. Each lift has
-  **Details**: the sets from last time, your real 1RM and 3RM (heaviest working set of at least
+- **Train** (first screen): this week, one Start button, your latest record, and **Repeat** for
+  earlier sessions, which lists their lifts as a plan (ADR 0021).
+- **Session**: add lifts and WODs to it, then Finish. It records start, finish and duration; past
+  sessions can be added without times. Tap a lift for its **Details**: the sets from last time, your real 1RM and 3RM (heaviest working set of at least
   1 or 3 reps, with its date).
-- **Lift** (inside a session): log sets (kg, reps, RPE, warm-up flag, left/right for one-sided moves). The screen
-  draws the loaded bar in competition plate colours and lists the plates per side. Tap a set's ✓
+- **Lift** (inside a session): the sets from last time are filled in; tick the ones you do, or type (kg, reps,
+  RPE, warm-up flag, left/right for one-sided moves). The loaded bar stays on screen in competition
+  plate colours: tap plates to add or remove them. A new record gets its own screen and an image
+  to share (ADR 0022). Tap a set's ✓
   when it's done to start the **rest timer**: the exercise's own rest time (default 2:00, or Off),
   60 s after a warm-up. Rest times are saved to your account.
 - **Timer**: a general countdown from the header button, on any tab, with presets or a custom
@@ -24,15 +27,16 @@ that a native iOS app can use it later with no changes.
   Annie, Nancy, Kelly, Angie, Cindy, Mary, Murph, DT, Fight Gone Bad), class WODs typed in as
   written, and your own named WODs. Scores: time (or capped + reps), rounds + reps, reps, load,
   calories, distance. Rx / Scaled / Rx+, with bests per scale.
-- **Records**: heaviest working set per rep count (no 1RM estimates), top set per session, and a
+- **Records**: best snatch, clean & jerk and total, then every lift with its trend. For each lift:
+  heaviest working set per rep count (no 1RM estimates), top set per session, and a
   percentage table with plates per side.
 - **Body**: daily weigh-ins with a 7-day average and 4-week change, and a **muscle map**: a male
-  or female body (your choice, saved to your account), front and back, coloured from white to red
+  or female body (your choice, saved to your account), front and back, coloured from white (grey in dark mode) to red
   by working sets per muscle over 7, 30 or 90 days. Full red is 15 sets a week or more. Tap a
   muscle to see which lifts worked it. Every exercise lists its primary and secondary muscles;
   you can set them on your own exercises.
-- **History**: grouped by session (title, date, duration); filter, tap to edit, delete with undo, CSV export of lifts, and **CSV import** of
-  old lifts in the same format, with a preview, all-or-nothing import and undo (see below).
+- **History**: grouped by session (title, date, duration); filter, tap for details and edit, delete with undo.
+- **Settings**: account, CSV export of lifts, and **CSV import** of old lifts in the same format, with a preview, all-or-nothing import and undo (see below).
 
 ## How the website works
 
@@ -45,7 +49,9 @@ that a native iOS app can use it later with no changes.
    The API checks the token's signature against the Cognito keys. Then it reads and writes Postgres,
    always filtered by your user id.
 4. On first load the app makes a single call, `/api/v1/bootstrap`, which returns everything. Later calls are one per action.
-5. Tabs are hash routes (`#session`, `#wod`, `#history`, `#records`, `#body`; old `#lift` links
+   A copy of that answer stays on the device, so the next visit opens at once while the database
+   wakes; signing out deletes it (ADR 0023).
+5. Tabs are hash routes (`#session`, `#history`, `#records`, `#records/<exercise id>`, `#body`, plus `#wod` and `#settings`; old `#lift` links
    open `#session`). The open session and an unsaved lift draft are kept in the browser, so a
    page reload at the gym loses nothing. Finish, Close and opening another session save the open
    lift first; only Cancel throws it away.
@@ -103,7 +109,7 @@ open a connection. A CloudWatch alarm emails you if the database has not paused 
 |---|---|
 | `app/` | FastAPI API, auth, migration runner, exercise and WOD catalogue, Lambda handlers |
 | `migrations/` | SQL schema (source of truth), applied in order and recorded in `schema_migrations` |
-| `web/` | Front end: plain HTML/CSS/JS modules, PWA manifest and icons |
+| `web/` | Front end: plain HTML/CSS/JS modules, PWA manifest and icons. `web/fonts/` holds Barlow Condensed under its own licence (SIL OFL, `OFL.txt`) |
 | `tests/` | pytest suite against real PostgreSQL |
 | `docs/decisions/` | Decision records (ADRs): why the app is built this way |
 | `CLAUDE.md`, `.claude/` | Context and an ADR reminder hook for Claude Code |
@@ -314,7 +320,7 @@ request; unsigned calls get 403 from API Gateway.
 
 ## Importing lifts from CSV
 
-History → **Import lifts (CSV)**. Choose a file; Klift checks it and shows what it will add before
+Settings → **Import lifts (CSV)**. Choose a file; Klift checks it and shows what it will add before
 anything is saved. ADR 0015 has the reasons behind these rules.
 
 The format is the export's, so an export imports as it is. One row per set, a header row, columns
