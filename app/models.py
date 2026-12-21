@@ -133,3 +133,41 @@ class ExerciseRest(Base):
     exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id", ondelete="CASCADE"), primary_key=True)
     rest_s: Mapped[int] = mapped_column(SmallInteger)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Routine(Base):
+    """A session planned beforehand (ADR 0024). Sessions never point to it."""
+    __tablename__ = "routines"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    items: Mapped[list[RoutineItem]] = relationship(
+        order_by="RoutineItem.position", cascade="all, delete-orphan", lazy="selectin")
+
+
+class RoutineItem(Base):
+    """One lift or one named WOD of a routine: exactly one of the two ids is set."""
+    __tablename__ = "routine_items"
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    routine_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("routines.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(SmallInteger)
+    exercise_id: Mapped[int | None] = mapped_column(ForeignKey("exercises.id"))
+    wod_id: Mapped[int | None] = mapped_column(ForeignKey("wods.id"))
+
+    sets: Mapped[list[RoutineSet]] = relationship(
+        order_by="RoutineSet.position", cascade="all, delete-orphan", lazy="selectin")
+
+
+class RoutineSet(Base):
+    """`sets` sets of `reps` reps. No weight means the weight from last time."""
+    __tablename__ = "routine_sets"
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("routine_items.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(SmallInteger)
+    sets: Mapped[int] = mapped_column(SmallInteger)
+    reps: Mapped[int] = mapped_column(SmallInteger)
+    weight_kg: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    is_warmup: Mapped[bool] = mapped_column(Boolean, default=False)
