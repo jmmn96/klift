@@ -337,10 +337,35 @@ def test_bootstrap_returns_everything_in_one_call(client, as_user):
     as_user("booter")
     client.put("/api/v1/bodyweight/2026-12-15", json={"weight_kg": 86.2})
     b = client.get("/api/v1/bootstrap").json()
-    assert set(b) == {"me", "settings", "exercises", "wods", "sessions", "entries", "results", "bodyweight"}
+    assert set(b) == {"me", "settings", "exercises", "wods", "sessions", "entries", "results", "bodyweight", "bests"}
+    assert b["bests"] == {}
     assert b["settings"] == {"body_type": None, "rest_s": 120, "exercise_rest": {}}
     assert b["me"]["id"] == "booter" and len(b["exercises"]) >= 150 and len(b["wods"]) >= 18
     assert b["bodyweight"] == [{"measured_on": "2026-12-15", "weight_kg": 86.2}]
+
+
+def test_bootstrap_bests_match_the_records_of_each_exercise(client, as_user):
+    as_user("bests_other")
+    ids = {e["name"]: e["id"] for e in client.get("/api/v1/exercises").json()}
+    sn, pu = ids["Snatch"], ids["Pull-up"]
+
+    def log(day, ex, *sets):
+        body = {"performed_on": day, "exercise_id": ex, "sets": [dict(zip(("weight_kg", "reps", "is_warmup", "rpe"), s)) for s in sets]}
+        assert client.post("/api/v1/entries", json=body).status_code == 201
+
+    log("2026-12-01", sn, (150, 1))                       # another user's lift must not leak in
+    as_user("bests")
+    log("2026-12-03", sn, (80, 1, False, 9), (70, 3))     # the same 80 kg again: the earlier date must win
+    log("2026-12-01", sn, (80, 1), (90, 1, True), (75, 2))  # a warm-up never counts
+    log("2026-12-02", pu, (0, 9), (0, 12), (15, 5))
+    bests = client.get("/api/v1/bootstrap").json()["bests"]
+    assert set(bests) == {str(sn), str(pu)}
+    assert [(m["reps"], m["weight_kg"], m["performed_on"]) for m in bests[str(sn)]["rep_maxes"]] == [
+        (1, 80, "2026-12-01"), (2, 75, "2026-12-01"), (3, 70, "2026-12-03")]
+    assert bests[str(pu)]["best_reps_bodyweight"] == 12
+    for ex in (sn, pu):
+        rec = client.get(f"/api/v1/exercises/{ex}/records").json()
+        assert bests[str(ex)] == {k: rec[k] for k in ("rep_maxes", "best_reps_bodyweight")}
 
 
 def test_static_jwks_needs_no_network(monkeypatch):

@@ -17,7 +17,7 @@ from .catalogue import slugify
 from .config import settings
 from .db import get_session
 from .models import Bodyweight, Exercise, ExerciseRest, LiftEntry, LiftSet, TrainingSession, UserSettings, Wod, WodResult
-from .schemas import (BodyweightIn, BodyweightOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, ImportIssue,
+from .schemas import (Bests, BodyweightIn, BodyweightOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, ImportIssue,
                       ImportReport, Me, MusclesIn, Records, RepMax, RestIn, RestOut, SessionCreate, SessionDetail, SessionIn,
                       SessionOut, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
                       WodResultOut)
@@ -103,7 +103,28 @@ def bootstrap(db: Db, user: Me_):
         "entries": entries,
         "results": results,
         "bodyweight": [BodyweightOut.model_validate(r) for r in list_bodyweight(db, user, from_=since)],
+        "bests": all_bests(db, user),
     }
+
+
+def all_bests(db: Session, user: User) -> dict[int, Bests]:
+    """Rep maxes of every exercise over the whole log: `entries` above stops at 2000 lifts (ADR 0022).
+    Same rules as /exercises/{id}/records: heaviest working set per rep count, the first date wins a tie."""
+    mine = select(LiftSet).join(LiftEntry, LiftEntry.id == LiftSet.entry_id).where(LiftEntry.user_id == user.id)
+    top = (mine.with_only_columns(LiftEntry.exercise_id, LiftSet.reps, LiftSet.weight_kg, LiftEntry.performed_on, LiftSet.rpe)
+           .where(LiftSet.weight_kg > 0, LiftSet.is_warmup.is_(False))
+           .distinct(LiftEntry.exercise_id, LiftSet.reps)
+           .order_by(LiftEntry.exercise_id, LiftSet.reps, LiftSet.weight_kg.desc(), LiftEntry.performed_on,
+                     LiftEntry.created_at, LiftSet.position))
+    out: dict[int, Bests] = defaultdict(lambda: Bests(rep_maxes=[], best_reps_bodyweight=None))
+    for ex_id, reps, weight, day, rpe in db.execute(top):
+        out[ex_id].rep_maxes.append(RepMax(reps=reps, weight_kg=float(weight), performed_on=day,
+                                           rpe=float(rpe) if rpe is not None else None))
+    unweighted = (mine.with_only_columns(LiftEntry.exercise_id, func.max(LiftSet.reps))
+                  .where(LiftSet.weight_kg == 0).group_by(LiftEntry.exercise_id))
+    for ex_id, reps in db.execute(unweighted):
+        out[ex_id].best_reps_bodyweight = reps
+    return dict(out)
 
 
 # --- settings ------------------------------------------------------------------

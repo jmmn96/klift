@@ -117,11 +117,14 @@ class SessionTop(BaseModel):
     volume_kg: float
 
 
-class Records(BaseModel):
-    exercise: ExerciseOut
+class Bests(BaseModel):
     rep_maxes: list[RepMax]          # actual heaviest set per rep count, warm-ups excluded
-    sessions: list[SessionTop]       # oldest first
     best_reps_bodyweight: int | None  # for unweighted work
+
+
+class Records(Bests):
+    exercise: ExerciseOut
+    sessions: list[SessionTop]       # oldest first
 
 
 # --- Sessions (ADR 0016) -------------------------------------------------------------
