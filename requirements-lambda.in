@@ -1,0 +1,4 @@
+# The Lambda image: runtime dependencies plus the API Gateway adapter.
+-c requirements.txt
+-r requirements.in
+mangum==0.22.0
