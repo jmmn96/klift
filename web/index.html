@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Klift</title>
 <meta name="description" content="Training log for Olympic weightlifting, strength work, CrossFit WODs and bodyweight.">
-<meta name="theme-color" content="#1f4fbf">
+<meta name="theme-color" content="#15171b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -139,14 +139,14 @@
     <div class="kpis" id="r-kpis"></div>
     <h3>Best weight by reps</h3><p class="mute">Heaviest working set you have logged for each rep count. No estimates.</p>
     <div class="scroll"><table id="r-rm"></table></div>
-    <h3>Top set by session</h3><svg class="chart" id="r-chart" role="img" aria-label="Top set by session"></svg>
+    <h3 id="r-chart-h">Top set by session</h3><svg class="chart" id="r-chart" role="img" aria-label="Top set by session"></svg>
     <h3>Percentage table</h3>
     <div class="row"><label>Base kg<input id="p-base" inputmode="decimal"></label>
       <label>Round to<select id="p-round"><option value="0.5">0.5 kg</option><option value="1" selected>1 kg</option><option value="2.5">2.5 kg</option></select></label></div>
     <div class="scroll"><table id="p-table"></table></div>
   </div>
   <div id="r-wods" hidden><h2 class="pad">WOD bests</h2><div id="r-wlist"></div></div>
-  <p id="r-empty" class="mute pad" hidden>Log a lift to see records here.</p>
+  <p id="r-empty" class="mute pad" hidden>Log a lift to see records here</p>
 </div></section>
 
 <!-- BODY ------------------------------------------------------------------>

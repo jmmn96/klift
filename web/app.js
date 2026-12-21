@@ -262,7 +262,7 @@ async function showDetails(box, exId, s, notId) {
   const last = lastBefore(exId, s, notId), ls = last && ses(last.session_id);
   box.innerHTML = '<h4>Last time</h4>' + (last
     ? `<p class="mute">${esc(fd(last.performed_on))}${ls?.title ? ' · ' + esc(ls.title) : ''}</p><ol class="lsets">${last.sets.map(setLine).join('')}</ol>${last.notes ? `<p class="mute">${esc(last.notes)}</p>` : ''}`
-    : '<p class="mute">Nothing logged before this.</p>') +
+    : '<p class="mute">Nothing logged before this</p>') +
     '<div class="kpis rm"><div><span class="mute">1RM</span><b>…</b></div><div><span class="mute">3RM</span><b>…</b></div></div>';
   box.hidden = false;
   try {
@@ -531,7 +531,7 @@ function renderWodRecent() {
   const rs = [...S.results].sort((a, b) => b.performed_on.localeCompare(a.performed_on) || b.created_at.localeCompare(a.created_at)).slice(0, 8);
   const g = new Map();
   for (const r of rs) { if (!g.has(r.performed_on)) g.set(r.performed_on, []); g.get(r.performed_on).push(resultItem(r)); }
-  $('#w-recent').innerHTML = [...g].map(([d, hs]) => `<div class="day"><h3>${esc(fd(d))}</h3>${hs.join('')}</div>`).join('') || '<p class="mute">No WODs logged yet.</p>';
+  $('#w-recent').innerHTML = [...g].map(([d, hs]) => `<div class="day"><h3>${esc(fd(d))}</h3>${hs.join('')}</div>`).join('') || '<p class="mute">No WODs logged yet</p>';
 }
 function resetWod() {
   W = { id: null, sid: null, wodId: W.wodId, scale: 'rx', score: {} };
@@ -632,9 +632,9 @@ function renderHistory() {
     ? `<button class="shd" data-ses="${esc(x.s.id)}"><b>${esc(sesTitle(x.s))}</b><span class="mute">${esc(sesWhen(x.s))}</span></button>`
     : `<h3>${esc(fd(x.d))}</h3>`;
   $('#h-list').innerHTML = groups.slice(0, cut).map(x => `<div class="day">${head(x)}${x.items.map(i => i.h()).join('') ||
-    '<p class="mute">Nothing logged in this session.</p>'}</div>`).join('') +
+    '<p class="mute">Nothing logged in this session</p>'}</div>`).join('') +
     (cut < groups.length ? `<p class="mute">Showing the latest ${cut} of ${groups.length} sessions. Filter to find older ones.</p>` : '') ||
-    `<p class="mute">${S.entries.length + S.results.length ? 'Nothing matches that filter.' : 'Nothing logged yet. Start a session on the Session tab.'}</p>`;
+    `<p class="mute">${S.entries.length + S.results.length ? 'Nothing matches that filter' : 'Nothing logged yet. Start a session on the Session tab.'}</p>`;
 }
 function saveFile(blob, name) {
   const url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -774,15 +774,16 @@ async function renderRecords() {
     .map(([k, v]) => `<div><span class="mute">${k}</span><b>${esc(v)}</b></div>`).join('');
   $('#r-rm').innerHTML = rm.length
     ? `<thead><tr><th>Reps</th><th>Best kg</th><th>Date</th><th>RPE</th></tr></thead><tbody>${rm.map(m => `<tr><td>${m.reps}</td><td><b>${kg(m.weight_kg)}</b></td><td>${esc(fds(m.performed_on))}</td><td>${m.rpe ?? '—'}</td></tr>`).join('')}</tbody>`
-    : '<tbody><tr><td class="mute">No weighted working sets yet.</td></tr></tbody>';
+    : '<tbody><tr><td class="mute">No weighted working sets yet</td></tr></tbody>';
   chartR = rec.sessions.filter(s => s.top_weight_kg > 0).map(s => ({ d: s.performed_on, v: s.top_weight_kg }));
   drawLine($('#r-chart'), chartR, []);
+  for (const el of [$('#r-chart-h'), $('#r-chart')]) el.toggleAttribute('hidden', !chartR.length);  // no weighted sets: no empty chart
   if (baseAuto) $('#p-base').value = one ? kg(one.weight_kg) : '';
   renderPct();
 }
 function renderPct() {
   const b = num($('#p-base').value), rd = +S.set.round, bar = +S.set.bar, t = $('#p-table'), ex = lastRec?.exercise;
-  if (!b) { t.innerHTML = '<tbody><tr><td class="mute">Log a single, or type a base weight, to fill this table.</td></tr></tbody>'; return; }
+  if (!b) { t.innerHTML = '<tbody><tr><td class="mute">Log a single, or type a base weight, to fill this table</td></tr></tbody>'; return; }
   const showPl = isBarbell(ex);
   t.innerHTML = `<thead><tr><th>%</th><th>kg</th>${showPl ? '<th>Plates each side</th>' : ''}</tr></thead><tbody>` +
     [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105].map(p => {
@@ -797,7 +798,7 @@ function renderWodBests() {
   $('#r-wlist').innerHTML = ids.map(id => {
     const w = S.wods.find(x => x.id === id), b = bests(id);
     return w ? `<button class="entry" data-wod="${id}"><b>${esc(w.name)}</b><span class="r">${esc((b.b.rx_plus || b.b.rx || b.b.scaled).score)}</span><span class="s">${esc(bestTxt(b))} · ${b.n} logged</span></button>` : '';
-  }).join('') || '<p class="mute">Log a benchmark or a saved WOD to see your bests here.</p>';
+  }).join('') || '<p class="mute">Log a benchmark or a saved WOD to see your bests here</p>';
 }
 function initRecords() {
   $('#r-mode').onclick = e => { const b = e.target.closest('button'); if (b) { recMode = b.dataset.v; renderRecords(); } };
@@ -824,7 +825,7 @@ function renderWeight() {
   drawLine($('#b-chart'), chartB.pts, chartB.avg);
   if (!A.length) {
     $('#b-title').textContent = 'Bodyweight'; $('#b-kpis').innerHTML = '';
-    $('#b-list').innerHTML = '<p class="mute">Weigh in at the same time each morning for a clean trend.</p>'; return;
+    $('#b-list').innerHTML = '<p class="mute">Weigh in at the same time each morning for a clean trend</p>'; return;
   }
   const last = avg[avg.length - 1], tl = toD(last.d).getTime();
   const prev = [...avg].reverse().find(q => toD(q.d).getTime() <= tl - 28 * 864e5);
@@ -915,7 +916,7 @@ function renderMuscles() {
     const ex = Object.entries(by[MM.sel] || {}).sort((a, b) => b[1].sets - a[1].sets);
     d.innerHTML = `<h3>${esc(LABEL[MM.sel])}: ${n1(sets(MM.sel))} of ${Math.round(target)} sets</h3>` + (ex.length
       ? ex.map(([n, x]) => `<div class="entry"><b>${esc(n)}</b><span class="r">${n1(x.sets)}</span><span class="s">${x.role}</span></div>`).join('')
-      : `<p class="mute">No logged lift worked this muscle in the last ${MM.days} days.</p>`);
+      : `<p class="mute">No logged lift worked this muscle in the last ${MM.days} days</p>`);
   }
   $('#m-list').innerHTML = [...MUSCLES].sort((a, b) => sets(b[0]) - sets(a[0])).map(([m, l]) => {
     const v = sets(m), pct = Math.min(100, v / target * 100);
