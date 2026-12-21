@@ -67,6 +67,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0016: the session is the unit of the log. Every lift and WOD result has a `session_id`; its
   `performed_on` must equal the session's date (a session date change moves them). Migrate runs an
   idempotent repair that attaches rows without a session. CSV `session_start`/`end` need a UTC offset.
+- 0017: the API accepts only access tokens (`token_use` other than `access` gets 401). Sign-out
+  revokes the refresh token at `/oauth2/revoke` first. `/api/docs` and the OpenAPI JSON exist only in dev.
 
 Every new feature gets a GitHub issue (label `enhancement`) before work starts, with the goal,
 the user's steps and acceptance criteria as checkboxes, and an ADR in the same change. The PR

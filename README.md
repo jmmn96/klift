@@ -225,6 +225,10 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
   In IAM it manages only the `klift-api` and `klift-migrate` roles, and only while they carry the
   `klift-app-boundary` permissions boundary, so it cannot make itself an admin (ADR 0010).
 - `/readyz` checks the database, so in AWS it accepts only SigV4-signed calls (the deploy role).
+- The API accepts only access tokens; a Cognito ID token gets 401. Sign-out revokes the refresh
+  token at Cognito before it calls `/logout`, which alone leaves tokens valid (ADR 0017).
+- Pages send a strict CSP, HSTS, `Cross-Origin-Opener-Policy` and a `Permissions-Policy`. API
+  responses carry `Cache-Control: no-store`. Swagger UI (`/api/docs`) exists only in local dev.
 - API Gateway is throttled to 10 requests a second (burst 20) to cap the cost of abuse.
 
 ## Configuration (environment variables)
@@ -239,7 +243,7 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 | `APP_DB_ROLE` | – | Migrate only: create and grant this least-privilege login role |
 | `AUTH_MODE` | dev | `dev` = one fixed user, local only. `oidc` = Bearer JWT required |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | – | Cognito user pool issuer URL and app client id |
-| `OIDC_AUTHORIZE_URL`, `OIDC_TOKEN_URL`, `OIDC_LOGOUT_URL` | from discovery | Cognito hosted UI endpoints |
+| `OIDC_AUTHORIZE_URL`, `OIDC_TOKEN_URL`, `OIDC_REVOKE_URL`, `OIDC_LOGOUT_URL` | from discovery | Cognito hosted UI endpoints. Sign-out revokes the refresh token at `OIDC_REVOKE_URL` |
 | `OIDC_JWKS_JSON` | – | Static signing keys (no network needed). Otherwise fetched from the issuer |
 | `OIDC_SCOPE` | openid email | |
 | `CORS_ORIGINS` | – | e.g. `capacitor://localhost` for an iOS shell |
@@ -248,9 +252,9 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 
 - **Now**: Safari → Share → Add to Home Screen. It opens full screen with its own icon.
 - **Same code in the App Store**: wrap `web/` with Capacitor. Set `CORS_ORIGINS=capacitor://localhost` and add the app's callback URL in `extra_callback_urls`.
-- **Native**: a SwiftUI app can call the same `/api/v1` with a Cognito token from `ASWebAuthenticationSession` (PKCE). No backend change is needed.
+- **Native**: a SwiftUI app can call the same `/api/v1` with a Cognito access token from `ASWebAuthenticationSession` (PKCE). No backend change is needed.
 
-## API (`/api/v1`, Bearer token)
+## API (`/api/v1`, Bearer access token)
 
 | Method | Path | |
 |---|---|---|
@@ -275,6 +279,8 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 | GET | `/export/lifts.csv` | All lift sets |
 | POST | `/import/lifts.csv` | Add lifts from a CSV body (`Content-Type: text/csv`; `dry_run`, `create_missing`) |
 | DELETE | `/imports/{id}` | Undo one import |
+
+Local dev (`AUTH_MODE=dev`) also serves Swagger UI at `/api/docs`; AWS does not (ADR 0017).
 
 Health: `/healthz` (process) and `/readyz` (database). In AWS, `/readyz` needs an IAM-signed
 request; unsigned calls get 403 from API Gateway.
