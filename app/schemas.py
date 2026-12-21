@@ -4,9 +4,13 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from .muscles import MUSCLE_KEYS
 
 ScoreType = Literal["time", "rounds_reps", "reps", "load", "calories", "distance"]
+Muscle = Literal[MUSCLE_KEYS]  # type: ignore[valid-type]  # the 18 keys in app/muscles.py
+BodyType = Literal["male", "female"]
 Equipment = Literal["barbell", "dumbbell", "kettlebell", "bodyweight", "machine", "cable", "medicine_ball", "other"]
 
 
@@ -15,7 +19,21 @@ class _Out(BaseModel):
 
 
 # --- Exercises ---------------------------------------------------------------
-class ExerciseIn(BaseModel):
+class MusclesIn(BaseModel):
+    primary_muscles: list[Muscle] = Field(default_factory=list, max_length=6)
+    secondary_muscles: list[Muscle] = Field(default_factory=list, max_length=6)
+
+    @model_validator(mode="after")
+    def _distinct(self):
+        p, s = self.primary_muscles, self.secondary_muscles
+        if len(set(p)) != len(p) or len(set(s)) != len(s):
+            raise ValueError("a muscle is listed twice")
+        if set(p) & set(s):
+            raise ValueError("a muscle can't be both primary and secondary")
+        return self
+
+
+class ExerciseIn(MusclesIn):
     name: str = Field(min_length=1, max_length=120)
     category: str = Field("Custom", min_length=1, max_length=40)
     equipment: Equipment = "barbell"
@@ -37,6 +55,8 @@ class ExerciseOut(_Out):
     equipment: str
     unilateral: bool
     aliases: list[str]
+    primary_muscles: list[str]
+    secondary_muscles: list[str]
     custom: bool = False
 
 
@@ -168,3 +188,11 @@ class Me(BaseModel):
     id: str
     email: str | None
     auth_mode: str
+
+
+class SettingsIn(BaseModel):
+    body_type: BodyType | None = None
+
+
+class SettingsOut(SettingsIn):
+    pass

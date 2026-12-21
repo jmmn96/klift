@@ -79,6 +79,65 @@ def test_custom_exercise(client):
     assert client.delete(f"/api/v1/exercises/{r.json()['id']}").status_code == 204
 
 
+def test_every_builtin_exercise_has_valid_muscles(client):
+    from app.muscles import MUSCLE_KEYS
+    exs = [e for e in client.get("/api/v1/exercises").json() if not e["custom"]]
+    assert len(exs) >= 150
+    for e in exs:
+        p, s = e["primary_muscles"], e["secondary_muscles"]
+        assert p, f"{e['name']} has no primary muscle"
+        assert set(p) | set(s) <= set(MUSCLE_KEYS), e["name"]
+        assert not set(p) & set(s), e["name"]
+        assert len(set(p)) == len(p) and len(set(s)) == len(s), e["name"]
+    bench = next(e for e in exs if e["name"] == "Bench press")
+    assert bench["primary_muscles"] == ["chest", "triceps"] and bench["secondary_muscles"] == ["front_delts"]
+
+
+def test_migrate_keeps_muscles(client):
+    migrate.run()
+    snatch = next(e for e in client.get("/api/v1/exercises").json() if e["name"] == "Snatch")
+    assert "quads" in snatch["primary_muscles"]
+
+
+def test_custom_exercise_muscles(client, as_user):
+    as_user("muscly")
+    r = client.post("/api/v1/exercises", json={"name": "Landmine press", "equipment": "barbell",
+                                               "primary_muscles": ["front_delts", "chest"],
+                                               "secondary_muscles": ["triceps"]})
+    assert r.status_code == 201, r.text
+    ex = r.json()
+    assert ex["primary_muscles"] == ["front_delts", "chest"] and ex["secondary_muscles"] == ["triceps"]
+    plain = client.post("/api/v1/exercises", json={"name": "Sled push"}).json()
+    assert plain["primary_muscles"] == [] and plain["secondary_muscles"] == []  # muscles are optional
+
+    r = client.put(f"/api/v1/exercises/{plain['id']}/muscles",
+                   json={"primary_muscles": ["quads", "glutes"], "secondary_muscles": ["calves"]})
+    assert r.status_code == 200 and r.json()["primary_muscles"] == ["quads", "glutes"]
+
+    for bad in ({"primary_muscles": ["wings"]},
+                {"primary_muscles": ["quads"], "secondary_muscles": ["quads"]},
+                {"primary_muscles": ["quads", "quads"]},
+                {"primary_muscles": ["quads", "glutes", "calves", "abs", "chest", "lats", "traps"]}):
+        assert client.put(f"/api/v1/exercises/{plain['id']}/muscles", json=bad).status_code == 422, bad
+
+    assert client.put(f"/api/v1/exercises/{ex_id(client, 'Snatch')}/muscles",
+                      json={"primary_muscles": ["biceps"]}).status_code == 404  # built-ins are fixed
+    as_user("someone_else")
+    assert client.put(f"/api/v1/exercises/{plain['id']}/muscles",
+                      json={"primary_muscles": ["biceps"]}).status_code == 404
+
+
+def test_settings_per_user(client, as_user):
+    as_user("setter")
+    assert client.get("/api/v1/settings").json() == {"body_type": None}
+    assert client.put("/api/v1/settings", json={"body_type": "female"}).json() == {"body_type": "female"}
+    assert client.put("/api/v1/settings", json={"body_type": "male"}).json() == {"body_type": "male"}
+    assert client.put("/api/v1/settings", json={"body_type": "other"}).status_code == 422
+    assert client.get("/api/v1/bootstrap").json()["settings"] == {"body_type": "male"}
+    as_user("other_setter")
+    assert client.get("/api/v1/settings").json() == {"body_type": None}
+
+
 def test_users_are_isolated(client, as_user):
     as_user("alice")
     curl = ex_id(client, "DB curl")
@@ -185,7 +244,8 @@ def test_bootstrap_returns_everything_in_one_call(client, as_user):
     as_user("booter")
     client.put("/api/v1/bodyweight/2026-12-15", json={"weight_kg": 86.2})
     b = client.get("/api/v1/bootstrap").json()
-    assert set(b) == {"me", "exercises", "wods", "entries", "results", "bodyweight"}
+    assert set(b) == {"me", "settings", "exercises", "wods", "entries", "results", "bodyweight"}
+    assert b["settings"] == {"body_type": None}
     assert b["me"]["id"] == "booter" and len(b["exercises"]) >= 150 and len(b["wods"]) >= 18
     assert b["bodyweight"] == [{"measured_on": "2026-12-15", "weight_kg": 86.2}]
 
@@ -228,6 +288,8 @@ def test_app_role_can_use_data_but_not_change_schema():
             assert c.execute(text("SELECT count(*) FROM exercises")).scalar_one() >= 150
             c.execute(text("INSERT INTO bodyweight (user_id, measured_on, weight_kg) VALUES ('r', '2026-01-01', 80)"))
             c.execute(text("DELETE FROM bodyweight WHERE user_id = 'r'"))
+            c.execute(text("INSERT INTO user_settings (user_id, body_type) VALUES ('r', 'female')"))
+            c.execute(text("DELETE FROM user_settings WHERE user_id = 'r'"))
             c.execute(text("INSERT INTO exercises (slug, name, category, equipment, owner_id) "
                            "VALUES ('x-test', 'X', 'Custom', 'barbell', 'r')"))  # identity sequence usable
             c.execute(text("DELETE FROM exercises WHERE slug = 'x-test'"))

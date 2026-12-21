@@ -16,9 +16,10 @@ from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
 from .db import get_session
-from .models import Bodyweight, Exercise, LiftEntry, LiftSet, Wod, WodResult
-from .schemas import (BodyweightIn, BodyweightOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, Me, Records,
-                      RepMax, SessionTop, WodBest, WodIn, WodOut, WodResultIn, WodResultOut)
+from .models import Bodyweight, Exercise, LiftEntry, LiftSet, UserSettings, Wod, WodResult
+from .schemas import (BodyweightIn, BodyweightOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, Me, MusclesIn,
+                      Records, RepMax, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
+                      WodResultOut)
 
 router = APIRouter(prefix="/api/v1")
 Db = Annotated[Session, Depends(get_session)]
@@ -91,12 +92,32 @@ def bootstrap(db: Db, user: Me_):
     since = date.today() - timedelta(days=400)
     return {
         "me": me(user),
+        "settings": get_settings(db, user),
         "exercises": list_exercises(db, user),
         "wods": list_wods(db, user),
         "entries": list_entries(db, user, limit=2000),
         "results": list_results(db, user, limit=2000),
         "bodyweight": [BodyweightOut.model_validate(r) for r in list_bodyweight(db, user, from_=since)],
     }
+
+
+# --- settings ------------------------------------------------------------------
+@router.get("/settings", response_model=SettingsOut)
+def get_settings(db: Db, user: Me_):
+    row = db.get(UserSettings, user.id)
+    return SettingsOut(body_type=row.body_type if row else None)
+
+
+@router.put("/settings", response_model=SettingsOut)
+def put_settings(body: SettingsIn, db: Db, user: Me_):
+    row = db.get(UserSettings, user.id)
+    if row is None:
+        row = UserSettings(user_id=user.id)
+        db.add(row)
+    row.body_type = body.body_type
+    row.updated_at = _now()
+    db.commit()
+    return SettingsOut(body_type=row.body_type)
 
 
 # --- exercises ---------------------------------------------------------------------
@@ -113,8 +134,21 @@ def create_exercise(body: ExerciseIn, db: Db, user: Me_):
     if clash:
         raise HTTPException(status.HTTP_409_CONFLICT, f"'{clash.name}' already exists")
     ex = Exercise(slug=slug, name=body.name, category=body.category, equipment=body.equipment,
-                  unilateral=body.unilateral, aliases=[], owner_id=user.id)
+                  unilateral=body.unilateral, aliases=[], owner_id=user.id,
+                  primary_muscles=list(body.primary_muscles), secondary_muscles=list(body.secondary_muscles))
     db.add(ex)
+    db.commit()
+    return ex_out(ex)
+
+
+@router.put("/exercises/{exercise_id}/muscles", response_model=ExerciseOut)
+def set_exercise_muscles(exercise_id: int, body: MusclesIn, db: Db, user: Me_):
+    """Only your own custom exercises: built-in muscles come from app/muscles.py."""
+    ex = db.scalar(select(Exercise).where(Exercise.id == exercise_id, Exercise.owner_id == user.id))
+    if not ex:
+        raise _404("Custom exercise")
+    ex.primary_muscles = list(body.primary_muscles)
+    ex.secondary_muscles = list(body.secondary_muscles)
     db.commit()
     return ex_out(ex)
 

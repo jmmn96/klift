@@ -24,14 +24,19 @@ LOCK_KEY = 724_501  # arbitrary, constant for this app
 log = logging.getLogger("klift.migrate")
 
 _UPSERT_EXERCISES = text("""
-    INSERT INTO exercises (slug, name, category, equipment, unilateral, aliases)
+    INSERT INTO exercises (slug, name, category, equipment, unilateral, aliases,
+                           primary_muscles, secondary_muscles)
     SELECT e.slug, e.name, e.category, e.equipment, e.unilateral,
-           ARRAY(SELECT jsonb_array_elements_text(e.aliases))
+           ARRAY(SELECT jsonb_array_elements_text(e.aliases)),
+           ARRAY(SELECT jsonb_array_elements_text(e.primary_muscles)),
+           ARRAY(SELECT jsonb_array_elements_text(e.secondary_muscles))
     FROM jsonb_to_recordset(CAST(:rows AS jsonb))
-         AS e(slug text, name text, category text, equipment text, unilateral boolean, aliases jsonb)
+         AS e(slug text, name text, category text, equipment text, unilateral boolean, aliases jsonb,
+              primary_muscles jsonb, secondary_muscles jsonb)
     ON CONFLICT (slug) WHERE owner_id IS NULL DO UPDATE
        SET name = EXCLUDED.name, category = EXCLUDED.category, equipment = EXCLUDED.equipment,
-           unilateral = EXCLUDED.unilateral, aliases = EXCLUDED.aliases
+           unilateral = EXCLUDED.unilateral, aliases = EXCLUDED.aliases,
+           primary_muscles = EXCLUDED.primary_muscles, secondary_muscles = EXCLUDED.secondary_muscles
 """)
 
 _UPSERT_WODS = text("""
