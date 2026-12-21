@@ -69,6 +69,9 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   idempotent repair that attaches rows without a session. CSV `session_start`/`end` need a UTC offset.
 - 0017: the API accepts only access tokens (`token_use` other than `access` gets 401). Sign-out
   revokes the refresh token at `/oauth2/revoke` first. `/api/docs` and the OpenAPI JSON exist only in dev.
+- 0018: actions pinned to SHAs, Python to hashes (`requirements*.in` → pip-compile on Linux), base images to
+  digests; Dependabot with a 7-day cooldown; CI `scan` job (zizmor, pip-audit, Checkov). Only `deploy.yml` on
+  `main` may assume the deploy role, which denies deletes of the DB, backups, user pool and user.
 
 Every new feature gets a GitHub issue (label `enhancement`) before work starts, with the goal,
 the user's steps and acceptance criteria as checkboxes, and an ADR in the same change. The PR
@@ -108,3 +111,7 @@ budget) · `.github/workflows/` CI and deploy.
   policy" means a region or service AWS blocks, not a bug in our IAM. `FreeTierRestrictionError`
   from RDS means a Free plan limit; the account left the Free plan on 21 Dec (ADR 0013).
 - Tests drop and recreate the `public` schema of the test database. Never point `TEST_DATABASE_URL` at real data.
+- Never edit `requirements*.txt` by hand: they are pip-compile locks with hashes (README: Dependencies).
+  A new Checkov finding fails CI: fix it, or add a skip with its reason to `.checkov.yaml`.
+- `infra/bootstrap` changes (deploy and plan roles, boundary) are applied by hand with admin
+  credentials, never by the pipeline. Apply them before the PR that needs them merges.
