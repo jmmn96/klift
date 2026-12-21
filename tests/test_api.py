@@ -91,6 +91,10 @@ def test_every_builtin_exercise_has_valid_muscles(client):
         assert len(set(p)) == len(p) and len(set(s)) == len(s), e["name"]
     bench = next(e for e in exs if e["name"] == "Bench press")
     assert bench["primary_muscles"] == ["chest", "triceps"] and bench["secondary_muscles"] == ["front_delts"]
+    by = {e["name"]: e for e in exs}
+    assert "quads" in by["Power clean"]["primary_muscles"] and "quads" in by["Hang power snatch"]["primary_muscles"]
+    assert "forearms" in by["Clean & jerk"]["secondary_muscles"]
+    assert "quads" in by["Toes-to-bar"]["secondary_muscles"]  # rectus femoris stands in for hip flexors
 
 
 def test_migrate_keeps_muscles(client):

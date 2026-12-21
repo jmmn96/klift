@@ -39,11 +39,11 @@ def m(primary: str, secondary: str = "") -> M:
 
 # --- shared patterns -------------------------------------------------------------
 SNATCH = m("quads glutes traps", "hamstrings lower_back upper_back front_delts triceps abs")
-POWER_SNATCH = m("glutes hamstrings traps", "quads lower_back upper_back front_delts triceps abs")
+POWER_SNATCH = m("quads glutes hamstrings traps", "lower_back upper_back front_delts triceps abs")
 CLEAN = m("quads glutes traps", "hamstrings lower_back upper_back abs forearms")
-POWER_CLEAN = m("glutes hamstrings traps", "quads lower_back upper_back abs forearms")
-CLEAN_JERK = m("quads glutes traps front_delts", "hamstrings triceps lower_back upper_back abs")
-POWER_CLEAN_JERK = m("glutes hamstrings traps front_delts", "quads triceps lower_back upper_back abs")
+POWER_CLEAN = m("quads glutes hamstrings traps", "lower_back upper_back abs forearms")
+CLEAN_JERK = m("quads glutes traps front_delts", "hamstrings triceps lower_back upper_back abs forearms")
+POWER_CLEAN_JERK = m("quads glutes hamstrings traps front_delts", "triceps lower_back upper_back abs forearms")
 JERK = m("quads front_delts triceps", "glutes side_delts traps abs calves")
 PUSH_PRESS = m("front_delts triceps", "side_delts quads glutes traps abs")
 STRICT_PRESS = m("front_delts triceps", "side_delts traps upper_back abs")
@@ -71,7 +71,7 @@ MUSCLE_UP = m("lats triceps chest", "upper_back biceps abs forearms front_delts"
 ROW = m("upper_back lats", "biceps rear_delts lower_back forearms")
 CURL = m("biceps", "forearms")
 TRICEPS = m("triceps")
-HANGING_CORE = m("abs", "lats forearms obliques")
+HANGING_CORE = m("abs", "quads lats forearms obliques")  # quads: rectus femoris is a hip flexor
 CORE = m("abs", "obliques")
 BURPEE = m("chest quads", "triceps glutes front_delts abs calves")
 BOX_JUMP = m("quads glutes", "calves hamstrings")
