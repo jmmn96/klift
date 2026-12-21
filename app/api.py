@@ -3,23 +3,23 @@ from __future__ import annotations
 import csv
 import io
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import func, or_, select
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
+from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from . import scoring
+from . import importer, scoring
 from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
 from .db import get_session
 from .models import Bodyweight, Exercise, LiftEntry, LiftSet, UserSettings, Wod, WodResult
-from .schemas import (BodyweightIn, BodyweightOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, Me, MusclesIn,
-                      Records, RepMax, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
-                      WodResultOut)
+from .schemas import (BodyweightIn, BodyweightOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, ImportIssue,
+                      ImportReport, Me, MusclesIn, Records, RepMax, SessionTop, SettingsIn, SettingsOut, WodBest,
+                      WodIn, WodOut, WodResultIn, WodResultOut)
 
 router = APIRouter(prefix="/api/v1")
 Db = Annotated[Session, Depends(get_session)]
@@ -423,3 +423,125 @@ def export_lifts(db: Db, user: Me_):
                         e.notes if s.position == 1 else ""])
     return Response(buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="lifts.csv"'})
+
+
+# --- import (ADR 0015) ---------------------------------------------------------------------
+MAX_REPORTED_ERRORS = 50
+CsvBody = Annotated[bytes, Body(media_type="text/csv",
+                                description="CSV in the export's format: date, exercise, weight_kg, reps "
+                                            "and optionally set, rpe, side, warmup, notes")]
+
+
+def _exercise_keys(db: Session, user: User) -> dict[str, Exercise]:
+    """How a name in a file finds an exercise: every name first, then every alias, slugified."""
+    exs = db.scalars(select(Exercise).where(_visible(Exercise, user))).all()
+    keys: dict[str, Exercise] = {}
+    for e in exs:
+        keys.setdefault(slugify(e.name), e)
+    for e in exs:
+        for a in e.aliases:
+            keys.setdefault(slugify(a), e)
+    return keys
+
+
+def _logged(db: Session, user: User, drafts: list[importer.Draft]) -> Counter:
+    """The lifts already in the log on the import's days, as (date, exercise, sets) signatures."""
+    ids = {d.ident for d in drafts if isinstance(d.ident, int)}
+    if not ids:
+        return Counter()
+    days = [d.performed_on for d in drafts]
+    q = select(LiftEntry).where(LiftEntry.user_id == user.id, LiftEntry.exercise_id.in_(ids),
+                                LiftEntry.performed_on.between(min(days), max(days)))
+    return Counter((e.performed_on, e.exercise_id,
+                    tuple(importer.set_signature(s.weight_kg, s.reps, s.rpe, s.side, s.is_warmup) for s in e.sets))
+                   for e in db.scalars(q))
+
+
+def _errors_text(errors: list[importer.Issue]) -> str:
+    e = errors[0]
+    where = f"Row {e.row}" + (f", {e.column}" if e.column else "")
+    more = f" ({len(errors) - 1} more errors)" if len(errors) > 1 else ""
+    return f"{where}: {e.message}{more}. Nothing was imported"
+
+
+@router.post("/import/lifts.csv", response_model=ImportReport)
+def import_lifts(body: CsvBody, db: Db, user: Me_, dry_run: bool = False, create_missing: bool = False):
+    """Add lifts from a CSV file, all or nothing. `dry_run=true` checks the file and reports what
+    would happen without writing. Lifts already in the log (same date, exercise and sets) are
+    skipped. Unknown exercise names are refused unless `create_missing=true`, which makes them
+    custom exercises."""
+    try:
+        rows, errors = importer.parse(body, today=date.today())
+    except importer.CsvError as e:
+        raise HTTPException(422, e.issue.message) from None
+    keys = _exercise_keys(db, user)
+    drafts, more = importer.group(rows, lambda r: keys[r.key].id if r.key in keys else ("new", r.key))
+    errors = sorted(errors + more, key=lambda i: i.row)
+
+    logged, new = _logged(db, user, drafts), []
+    for d in drafts:
+        sig = (d.performed_on, d.ident, d.signature())
+        if logged[sig]:
+            logged[sig] -= 1  # each lift in the log matches one lift in the file
+        else:
+            new.append(d)
+    missing: dict[str, str] = {}
+    for d in new:
+        if not isinstance(d.ident, int):
+            missing.setdefault(d.key, d.exercise)
+
+    report = ImportReport(
+        dry_run=dry_run, import_id=None, entries=len(new), sets=sum(len(d.rows) for d in new),
+        duplicates=len(drafts) - len(new),
+        first_date=min((d.performed_on for d in new), default=None),
+        last_date=max((d.performed_on for d in new), default=None),
+        exercises=len({d.ident for d in new}), missing_exercises=list(missing.values()), created_exercises=[],
+        errors=[ImportIssue(row=i.row, column=i.column, message=i.message) for i in errors[:MAX_REPORTED_ERRORS]],
+        more_errors=max(0, len(errors) - MAX_REPORTED_ERRORS))
+    if dry_run:
+        return report
+    if errors:
+        raise HTTPException(422, _errors_text(errors))
+    if missing and not create_missing:
+        raise HTTPException(422, f"Klift doesn't know {', '.join(missing.values())}. Rename them in the file to "
+                                 "Klift's names, or create them as custom exercises. Nothing was imported")
+    if not new:
+        return report
+
+    import_id = uuid.uuid4()
+    created: dict[str, Exercise] = {}
+    for key, name in missing.items():
+        sided = any(r.side for d in new if d.ident == ("new", key) for r in d.rows)
+        created[key] = Exercise(slug=key, name=name, category="Imported", equipment="other", unilateral=sided,
+                                aliases=[], primary_muscles=[], secondary_muscles=[], owner_id=user.id,
+                                import_id=import_id)
+    db.add_all(created.values())
+    db.flush()  # ids for the new exercises
+    now = _now()
+    for i, d in enumerate(new):
+        at = now + timedelta(microseconds=i)  # keeps the file's order within a day (lists sort by created_at)
+        entry = LiftEntry(user_id=user.id, performed_on=d.performed_on, notes=d.notes, import_id=import_id,
+                          exercise_id=d.ident if isinstance(d.ident, int) else created[d.key].id,
+                          created_at=at, updated_at=at)
+        entry.sets = [LiftSet(position=i, weight_kg=r.weight_kg, reps=r.reps, rpe=r.rpe, side=r.side,
+                              is_warmup=r.is_warmup) for i, r in enumerate(d.rows, start=1)]
+        db.add(entry)
+    db.commit()
+    report.import_id = import_id
+    report.created_exercises = [e.name for e in created.values()]
+    return report
+
+
+@router.delete("/imports/{import_id}", status_code=204)
+def undo_import(import_id: uuid.UUID, db: Db, user: Me_):
+    """Delete every lift an import added, edited since or not, and the custom exercises it
+    created unless other lifts use them now."""
+    n = db.execute(delete(LiftEntry).where(LiftEntry.user_id == user.id, LiftEntry.import_id == import_id)
+                   .execution_options(synchronize_session=False)).rowcount
+    if not n:
+        raise _404("Import")
+    db.execute(delete(Exercise).where(Exercise.owner_id == user.id, Exercise.import_id == import_id,
+                                      ~exists().where(LiftEntry.exercise_id == Exercise.id))
+               .execution_options(synchronize_session=False))
+    db.commit()
+    return Response(status_code=204)

@@ -143,3 +143,11 @@ svg.body{width:100%;max-width:300px;height:auto;aspect-ratio:200/440;display:blo
 .mus-pick .chips button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
 .mus-pick .chips.sec button[aria-pressed=true]{background:light-dark(#f3b9b6,#6e2420);border-color:light-dark(#f3b9b6,#6e2420);color:var(--ink)}
 .musline{justify-self:start;padding-inline:2px;font-size:14px;font-weight:550;min-height:36px;text-align:left}
+
+/* CSV import (ADR 0015) */
+.imp{margin:12px 0}.imp h3{margin:0}.imp p{margin:0}#imp-out{display:grid;gap:6px}
+.imp code{font-size:14px;background:var(--bg);border-radius:4px;padding:0 3px}
+.imp input[type=file]{padding:8px}
+.err{color:var(--red);font-weight:600}
+.errs{margin:4px 0 0;padding-inline-start:20px;font-size:14px;max-height:220px;overflow:auto}
+#imp-last{align-items:center}

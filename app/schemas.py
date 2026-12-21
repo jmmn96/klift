@@ -112,6 +112,28 @@ class Records(BaseModel):
     best_reps_bodyweight: int | None  # for unweighted work
 
 
+# --- CSV import (ADR 0015) -------------------------------------------------------
+class ImportIssue(BaseModel):
+    row: int                        # line in the file; the header is row 1
+    column: str | None
+    message: str
+
+
+class ImportReport(BaseModel):
+    dry_run: bool
+    import_id: uuid.UUID | None     # pass to DELETE /imports/{id} to undo; None for a preview
+    entries: int                    # lifts added (or that would be added)
+    sets: int
+    duplicates: int                 # lifts skipped because the log already has them
+    first_date: date | None
+    last_date: date | None
+    exercises: int                  # distinct exercises among the lifts added
+    missing_exercises: list[str]    # names Klift doesn't know
+    created_exercises: list[str]    # custom exercises made for them (create_missing=true)
+    errors: list[ImportIssue]       # the first 50
+    more_errors: int                # errors beyond those
+
+
 # --- WODs ----------------------------------------------------------------------
 class WodIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)

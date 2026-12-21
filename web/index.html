@@ -81,7 +81,17 @@
 <!-- HISTORY --------------------------------------------------------------->
 <section id="v-history" hidden><div class="wrap pad">
   <h2>History</h2>
-  <div class="row"><label>Filter<input id="h-q" placeholder="Exercise or WOD name"></label><button id="h-csv">Export lifts (CSV)</button></div>
+  <div class="row"><label>Filter<input id="h-q" placeholder="Exercise or WOD name"></label><button id="h-csv">Export lifts (CSV)</button><button id="h-imp" aria-expanded="false" aria-controls="imp">Import lifts (CSV)</button></div>
+  <div id="imp" class="card form imp" hidden>
+    <h3>Import lifts from a CSV file</h3>
+    <p class="mute">One row per set, with a header row. Required columns: <code>date</code> (YYYY-MM-DD), <code>exercise</code>, <code>weight_kg</code>, <code>reps</code>. Optional: <code>set</code>, <code>rpe</code>, <code>side</code> (L or R), <code>warmup</code> (y), <code>notes</code>. Weights in kg: dumbbells per hand, kettlebells per bell, 0 for bodyweight. A Klift export imports as it is.</p>
+    <div class="btns"><button class="ghost" id="imp-example">Download an example file</button></div>
+    <label>CSV file<input type="file" id="imp-file" accept=".csv,text/csv"></label>
+    <div id="imp-out" aria-live="polite"></div>
+    <label class="chk" id="imp-create-l" hidden><input type="checkbox" id="imp-create">Create the missing exercises as custom exercises</label>
+    <div class="btns"><button class="go" id="imp-go" disabled>Import</button><button class="ghost" id="imp-close">Close</button></div>
+    <div id="imp-last" class="btns" hidden><span class="mute" id="imp-last-t"></span><button class="ghost" id="imp-undo">Undo this import</button></div>
+  </div>
   <div id="h-list"></div>
 </div></section>
 
