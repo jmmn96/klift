@@ -6,9 +6,10 @@ that a native iOS app can use it later with no changes.
 
 - **Lift**: log sets (kg, reps, RPE, warm-up flag, left/right for one-sided moves). The screen
   draws the loaded bar in competition plate colours and lists the plates per side.
-- **Exercise library**: 190 movements. Every snatch, clean and jerk variant (hang, high-hang,
+- **Exercise library**: 203 movements. Every snatch, clean and jerk variant (hang, high-hang,
   block, pause, deficit, power, muscle, split, tall, drop snatch), jerk balance, snatch balance,
-  pulls, halting deadlifts, squats, CrossFit gymnastics, KB/DB work and the physio rehab moves.
+  pulls, halting deadlifts, squats, CrossFit gymnastics, KB/DB work, single-arm and machine
+  accessories, and the physio rehab moves.
   Search accepts aliases (C&J, OHS, HPC, T2B). Add your own, including complexes.
 - **WODs**: 18 benchmarks (Fran, Grace, Isabel, Diane, Elizabeth, Amanda, Helen, Karen, Jackie,
   Annie, Nancy, Kelly, Angie, Cindy, Mary, Murph, DT, Fight Gone Bad), class WODs typed in as
@@ -273,7 +274,7 @@ request; unsigned calls get 403 from API Gateway.
 
 ## What has been verified
 
-- 44 tests pass against PostgreSQL 16 (Python 3.13). They cover the API, user isolation, token
+- 45 tests pass against PostgreSQL 16 (Python 3.13). They cover the API, user isolation, token
   checks (with remote and static keys), the least-privilege app role, the Lambda handler (API,
   static files, migrations, the password payload), connections with an IAM token, that
   unauthenticated calls never open a database connection, and the CSV import (parsing, errors,

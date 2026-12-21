@@ -28,9 +28,21 @@ def test_catalogue_has_weightlifting_library(client):
     names = {e["name"] for e in client.get("/api/v1/exercises").json()}
     for must in ["Snatch", "Hang power snatch", "Snatch balance", "Clean & jerk", "Jerk balance",
                  "Split jerk", "Squat jerk", "Block clean (below knee)", "Front squat", "Overhead squat",
-                 "Snatch pull", "Halting clean deadlift", "Wall ball", "DB curl"]:
+                 "Snatch pull", "Halting clean deadlift", "Wall ball", "DB curl", "Single-arm lat pulldown",
+                 "Single-arm triceps pushdown", "DB preacher curl", "Machine chest press", "DB shrug"]:
         assert must in names
     assert len(names) >= 150
+
+
+def test_catalogue_names_and_aliases_point_at_one_exercise():
+    """CSV import (ADR 0015) matches names and aliases: each must lead to exactly one exercise."""
+    from collections import defaultdict
+    from app.catalogue import EXERCISES, slugify
+    owners = defaultdict(set)
+    for e in EXERCISES:
+        for n in [e["name"], *e["aliases"]]:
+            owners[slugify(n)].add(e["name"])
+    assert {k: v for k, v in owners.items() if len(v) > 1} == {}
 
 
 def test_migrate_is_idempotent():
