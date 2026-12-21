@@ -24,6 +24,8 @@ first load and after each save.
 - Until the fresh log arrives, every other call waits for it. A save can't be overwritten by an
   older answer, and a lift being typed is left alone.
 - If the update fails, the page says that it shows the last saved log, and saving is refused.
+- A copy that misses the session or the lift that was open is not shown: the app waits for the fresh log,
+  so nothing half-typed is lost.
 - Signing out deletes the copy, and so does being sent to the sign-in screen. A copy that belongs
   to another user is deleted, never shown.
 

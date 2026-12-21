@@ -1277,6 +1277,12 @@ function showGate() {
   $('#signin').onclick = () => auth.login();
 }
 
+/** The copy is saved a moment after a change. If it misses the session or the lift that was open, wait for the
+ *  fresh log: opening without them would close the session and drop the lift being typed. */
+function knowsOpen(copy) {
+  const d = LS.get('klift.draft', null);
+  return (!S.cur || copy.sessions.some(s => s.id === S.cur)) && !(d?.open && d.id && !copy.entries.some(e => e.id === d.id));
+}
 async function boot() {
   let cfg;
   try { cfg = await (await fetch('/api/v1/config')).json(); } catch { $('#boot').textContent = 'Cannot reach the server. Check your connection and reload.'; return; }
@@ -1284,7 +1290,7 @@ async function boot() {
   if (auth.mode === 'oidc' && !(await auth.token())) { showGate(); return; }
   uid = userOf(await auth.token());
   const copy = await readLog(uid), fresh = api('/bootstrap');
-  if (copy) {  // show the last saved log now; the fresh one replaces it when the database is awake
+  if (copy && knowsOpen(copy)) {  // show the last saved log now; the fresh one replaces it when the database is awake
     ready = fresh.then(() => {}, () => { throw new Error("Your log isn't up to date, so nothing can be saved. Reload to try again."); });
     ready.catch(() => {});
     takeLog(copy); start();
