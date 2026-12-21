@@ -260,7 +260,7 @@ def test_bootstrap_returns_everything_in_one_call(client, as_user):
     as_user("booter")
     client.put("/api/v1/bodyweight/2026-12-15", json={"weight_kg": 86.2})
     b = client.get("/api/v1/bootstrap").json()
-    assert set(b) == {"me", "settings", "exercises", "wods", "entries", "results", "bodyweight"}
+    assert set(b) == {"me", "settings", "exercises", "wods", "sessions", "entries", "results", "bodyweight"}
     assert b["settings"] == {"body_type": None}
     assert b["me"]["id"] == "booter" and len(b["exercises"]) >= 150 and len(b["wods"]) >= 18
     assert b["bodyweight"] == [{"measured_on": "2026-12-15", "weight_kg": 86.2}]
@@ -306,6 +306,8 @@ def test_app_role_can_use_data_but_not_change_schema():
             c.execute(text("DELETE FROM bodyweight WHERE user_id = 'r'"))
             c.execute(text("INSERT INTO user_settings (user_id, body_type) VALUES ('r', 'female')"))
             c.execute(text("DELETE FROM user_settings WHERE user_id = 'r'"))
+            c.execute(text("INSERT INTO sessions (user_id, performed_on) VALUES ('r', '2026-01-01')"))
+            c.execute(text("DELETE FROM sessions WHERE user_id = 'r'"))
             c.execute(text("INSERT INTO exercises (slug, name, category, equipment, owner_id) "
                            "VALUES ('x-test', 'X', 'Custom', 'barbell', 'r')"))  # identity sequence usable
             c.execute(text("DELETE FROM exercises WHERE slug = 'x-test'"))

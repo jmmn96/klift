@@ -16,10 +16,11 @@ from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
 from .db import get_session
-from .models import Bodyweight, Exercise, LiftEntry, LiftSet, UserSettings, Wod, WodResult
+from .models import Bodyweight, Exercise, LiftEntry, LiftSet, TrainingSession, UserSettings, Wod, WodResult
 from .schemas import (BodyweightIn, BodyweightOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, ImportIssue,
-                      ImportReport, Me, MusclesIn, Records, RepMax, SessionTop, SettingsIn, SettingsOut, WodBest,
-                      WodIn, WodOut, WodResultIn, WodResultOut)
+                      ImportReport, Me, MusclesIn, Records, RepMax, SessionCreate, SessionDetail, SessionIn,
+                      SessionOut, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
+                      WodResultOut)
 
 router = APIRouter(prefix="/api/v1")
 Db = Annotated[Session, Depends(get_session)]
@@ -90,13 +91,17 @@ def me(user: Me_):
 def bootstrap(db: Db, user: Me_):
     """Everything the app needs on first load, in one request (one Lambda cold start, not six)."""
     since = date.today() - timedelta(days=400)
+    entries, results = list_entries(db, user, limit=2000), list_results(db, user, limit=2000)
+    days = [x.performed_on for x in [*entries, *results]]
     return {
         "me": me(user),
         "settings": get_settings(db, user),
         "exercises": list_exercises(db, user),
         "wods": list_wods(db, user),
-        "entries": list_entries(db, user, limit=2000),
-        "results": list_results(db, user, limit=2000),
+        # every session the lifts and WODs below belong to, and newer ones still empty
+        "sessions": list_sessions(db, user, from_=min(days) if days else None, limit=5000),
+        "entries": entries,
+        "results": results,
         "bodyweight": [BodyweightOut.model_validate(r) for r in list_bodyweight(db, user, from_=since)],
     }
 
@@ -203,6 +208,84 @@ def records(exercise_id: int, db: Db, user: Me_):
                    sessions=sessions, best_reps_bodyweight=best_bw_reps)
 
 
+# --- sessions (ADR 0016) ------------------------------------------------------------
+def _get_session(db: Session, user: User, session_id: uuid.UUID) -> TrainingSession:
+    s = db.scalar(select(TrainingSession).where(TrainingSession.id == session_id, TrainingSession.user_id == user.id))
+    if not s:
+        raise _404("Session")
+    return s
+
+
+def _session_for(db: Session, user: User, session_id: uuid.UUID | None, performed_on: date | None) -> TrainingSession:
+    """Where a lift or WOD result goes: the given session, else that day's latest, else a new one."""
+    if session_id is not None:
+        return _get_session(db, user, session_id)
+    s = db.scalar(select(TrainingSession).where(TrainingSession.user_id == user.id,
+                                                TrainingSession.performed_on == performed_on)
+                  .order_by(TrainingSession.created_at.desc()).limit(1))
+    if s is None:
+        s = TrainingSession(user_id=user.id, performed_on=performed_on, title="", notes="")
+        db.add(s)
+        db.flush()
+    return s
+
+
+@router.get("/sessions", response_model=list[SessionOut])
+def list_sessions(db: Db, user: Me_, from_: From = None, to: To = None,
+                  limit: Annotated[int, Query(ge=1, le=5000)] = 500):
+    q = select(TrainingSession).where(TrainingSession.user_id == user.id)
+    if from_:
+        q = q.where(TrainingSession.performed_on >= from_)
+    if to:
+        q = q.where(TrainingSession.performed_on <= to)
+    q = q.order_by(TrainingSession.performed_on.desc(), TrainingSession.created_at.desc()).limit(limit)
+    return [SessionOut.model_validate(s) for s in db.scalars(q)]
+
+
+@router.post("/sessions", response_model=SessionOut, status_code=201)
+def create_session(body: SessionCreate, db: Db, user: Me_):
+    s = TrainingSession(user_id=user.id, performed_on=body.performed_on, title=" ".join(body.title.split()),
+                        notes=body.notes.strip(), started_at=body.started_at or (_now() if body.start else None),
+                        ended_at=body.ended_at)
+    if s.started_at and s.ended_at and s.ended_at < s.started_at:
+        raise HTTPException(422, "The session can't end before it starts")
+    db.add(s)
+    db.commit()
+    db.refresh(s)
+    return SessionOut.model_validate(s)
+
+
+@router.get("/sessions/{session_id}", response_model=SessionDetail)
+def get_session_detail(session_id: uuid.UUID, db: Db, user: Me_):
+    s = _get_session(db, user, session_id)
+    entries = db.scalars(select(LiftEntry).where(LiftEntry.session_id == s.id).order_by(LiftEntry.created_at))
+    results = db.scalars(select(WodResult).where(WodResult.session_id == s.id).order_by(WodResult.created_at))
+    return SessionDetail(**SessionOut.model_validate(s).model_dump(),
+                         entries=[entry_out(e) for e in entries], results=[result_out(r) for r in results])
+
+
+@router.put("/sessions/{session_id}", response_model=SessionOut)
+def update_session(session_id: uuid.UUID, body: SessionIn, db: Db, user: Me_):
+    """Replaces date, title, notes and times. A new date moves the session's lifts and WODs too."""
+    s = _get_session(db, user, session_id)
+    if body.performed_on != s.performed_on:
+        for model in (LiftEntry, WodResult):
+            db.execute(model.__table__.update().where(model.session_id == s.id).values(performed_on=body.performed_on))
+    s.performed_on, s.title, s.notes = body.performed_on, " ".join(body.title.split()), body.notes.strip()
+    s.started_at, s.ended_at, s.updated_at = body.started_at, body.ended_at, _now()
+    db.commit()
+    db.refresh(s)
+    return SessionOut.model_validate(s)
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+def delete_session(session_id: uuid.UUID, db: Db, user: Me_):
+    """Deletes the session with its lifts and WOD results (ON DELETE CASCADE)."""
+    db.delete(_get_session(db, user, session_id))
+    db.commit()
+    return Response(status_code=204)
+
+
 # --- lift entries ----------------------------------------------------------------
 def _apply_sets(entry: LiftEntry, body: EntryIn) -> None:
     entry.sets = [LiftSet(position=i, weight_kg=s.weight_kg, reps=s.reps, rpe=s.rpe, side=s.side,
@@ -233,7 +316,8 @@ def list_entries(db: Db, user: Me_, from_: From = None, to: To = None,
 @router.post("/entries", response_model=EntryOut, status_code=201)
 def create_entry(body: EntryIn, db: Db, user: Me_):
     _get_exercise(db, user, body.exercise_id)
-    entry = LiftEntry(user_id=user.id, performed_on=body.performed_on, exercise_id=body.exercise_id,
+    s = _session_for(db, user, body.session_id, body.performed_on)
+    entry = LiftEntry(user_id=user.id, session_id=s.id, performed_on=s.performed_on, exercise_id=body.exercise_id,
                       notes=body.notes.strip())
     _apply_sets(entry, body)
     db.add(entry)
@@ -251,7 +335,9 @@ def get_entry(entry_id: uuid.UUID, db: Db, user: Me_):
 def update_entry(entry_id: uuid.UUID, body: EntryIn, db: Db, user: Me_):
     entry = _get_entry(db, user, entry_id)
     _get_exercise(db, user, body.exercise_id)
-    entry.performed_on, entry.exercise_id, entry.notes = body.performed_on, body.exercise_id, body.notes.strip()
+    s = _session_for(db, user, body.session_id, body.performed_on)
+    entry.session_id, entry.performed_on = s.id, s.performed_on
+    entry.exercise_id, entry.notes = body.exercise_id, body.notes.strip()
     entry.updated_at = _now()
     entry.sets.clear()
     db.flush()  # delete old sets before inserting new ones with the same positions
@@ -320,8 +406,9 @@ def _fill_result(r: WodResult, body: WodResultIn, db: Session, user: User) -> No
         data["capped"] = False
     if msg := scoring.missing_score(score_type, data):
         raise HTTPException(422, msg)
-    r.performed_on, r.wod_id, r.title, r.description, r.score_type = (
-        body.performed_on, body.wod_id, title, description, score_type)
+    s = _session_for(db, user, body.session_id, body.performed_on)
+    r.session_id, r.performed_on, r.wod_id, r.title, r.description, r.score_type = (
+        s.id, s.performed_on, body.wod_id, title, description, score_type)
     r.time_s, r.rounds, r.reps, r.load_kg, r.amount = (
         body.time_s, body.rounds, body.reps, body.load_kg, body.amount)
     r.capped, r.scale, r.rpe, r.notes = data["capped"], body.scale, body.rpe, body.notes.strip()
@@ -413,14 +500,21 @@ def delete_bodyweight(measured_on: date, db: Db, user: Me_):
 def export_lifts(db: Db, user: Me_):
     q = (select(LiftEntry).where(LiftEntry.user_id == user.id)
          .order_by(LiftEntry.performed_on, LiftEntry.created_at))
+    sessions = {s.id: s for s in db.scalars(select(TrainingSession).where(TrainingSession.user_id == user.id))}
+
+    def utc(t: datetime | None) -> str:
+        return t.astimezone(timezone.utc).isoformat(timespec="minutes") if t else ""
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["date", "exercise", "set", "weight_kg", "reps", "rpe", "side", "warmup", "notes"])
+    w.writerow(["date", "exercise", "set", "weight_kg", "reps", "rpe", "side", "warmup", "notes",
+                "session", "session_start", "session_end"])
     for e in db.scalars(q):
+        ses = sessions.get(e.session_id)
+        where = [ses.title, utc(ses.started_at), utc(ses.ended_at)] if ses else ["", "", ""]
         for s in e.sets:
             w.writerow([e.performed_on.isoformat(), e.exercise.name, s.position, float(s.weight_kg), s.reps,
                         "" if s.rpe is None else float(s.rpe), s.side or "", "y" if s.is_warmup else "",
-                        e.notes if s.position == 1 else ""])
+                        e.notes if s.position == 1 else "", *where])
     return Response(buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="lifts.csv"'})
 
@@ -495,7 +589,8 @@ def import_lifts(body: CsvBody, db: Db, user: Me_, dry_run: bool = False, create
         duplicates=len(drafts) - len(new),
         first_date=min((d.performed_on for d in new), default=None),
         last_date=max((d.performed_on for d in new), default=None),
-        exercises=len({d.ident for d in new}), missing_exercises=list(missing.values()), created_exercises=[],
+        exercises=len({d.ident for d in new}), sessions=len({d.session_key for d in new}),
+        missing_exercises=list(missing.values()), created_exercises=[],
         errors=[ImportIssue(row=i.row, column=i.column, message=i.message) for i in errors[:MAX_REPORTED_ERRORS]],
         more_errors=max(0, len(errors) - MAX_REPORTED_ERRORS))
     if dry_run:
@@ -516,11 +611,21 @@ def import_lifts(body: CsvBody, db: Db, user: Me_, dry_run: bool = False, create
                                 aliases=[], primary_muscles=[], secondary_muscles=[], owner_id=user.id,
                                 import_id=import_id)
     db.add_all(created.values())
-    db.flush()  # ids for the new exercises
     now = _now()
+    sessions: dict[tuple, TrainingSession] = {}
+    for d in new:  # each import makes its own sessions (ADR 0016), in file order
+        day, title, start, end = d.session_key
+        if d.session_key not in sessions:
+            at = now + timedelta(microseconds=len(sessions))
+            sessions[d.session_key] = TrainingSession(
+                user_id=user.id, performed_on=day, title=title, notes="", started_at=start, ended_at=end,
+                import_id=import_id, created_at=at, updated_at=at)
+    db.add_all(sessions.values())
+    db.flush()  # ids for the new exercises and sessions
     for i, d in enumerate(new):
         at = now + timedelta(microseconds=i)  # keeps the file's order within a day (lists sort by created_at)
         entry = LiftEntry(user_id=user.id, performed_on=d.performed_on, notes=d.notes, import_id=import_id,
+                          session_id=sessions[d.session_key].id,
                           exercise_id=d.ident if isinstance(d.ident, int) else created[d.key].id,
                           created_at=at, updated_at=at)
         entry.sets = [LiftSet(position=i, weight_kg=r.weight_kg, reps=r.reps, rpe=r.rpe, side=r.side,
@@ -534,12 +639,17 @@ def import_lifts(body: CsvBody, db: Db, user: Me_, dry_run: bool = False, create
 
 @router.delete("/imports/{import_id}", status_code=204)
 def undo_import(import_id: uuid.UUID, db: Db, user: Me_):
-    """Delete every lift an import added, edited since or not, and the custom exercises it
-    created unless other lifts use them now."""
-    n = db.execute(delete(LiftEntry).where(LiftEntry.user_id == user.id, LiftEntry.import_id == import_id)
-                   .execution_options(synchronize_session=False)).rowcount
-    if not n:
+    """Delete every lift an import added, edited since or not, the custom exercises it created
+    unless other lifts use them now, and the sessions it made or emptied (ADR 0016)."""
+    held = db.execute(delete(LiftEntry).where(LiftEntry.user_id == user.id, LiftEntry.import_id == import_id)
+                      .returning(LiftEntry.session_id).execution_options(synchronize_session=False)).scalars().all()
+    if not held:
         raise _404("Import")
+    db.execute(delete(TrainingSession).where(
+        TrainingSession.user_id == user.id,
+        or_(TrainingSession.import_id == import_id, TrainingSession.id.in_({h for h in held if h})),
+        ~exists().where(LiftEntry.session_id == TrainingSession.id),
+        ~exists().where(WodResult.session_id == TrainingSession.id)).execution_options(synchronize_session=False))
     db.execute(delete(Exercise).where(Exercise.owner_id == user.id, Exercise.import_id == import_id,
                                       ~exists().where(LiftEntry.exercise_id == Exercise.id))
                .execution_options(synchronize_session=False))
