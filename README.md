@@ -298,7 +298,7 @@ request; unsigned calls get 403 from API Gateway.
 
 ## What has been verified
 
-- 53 tests pass against PostgreSQL 16 (Python 3.15). They cover the API, user isolation, token
+- 58 tests pass against PostgreSQL 16 (Python 3.15). They cover the API, user isolation, token
   checks (with remote and static keys), the least-privilege app role, the Lambda handler (API,
   static files, migrations, the password payload), connections with an IAM token, that
   unauthenticated calls never open a database connection, and the CSV import (parsing, errors,
