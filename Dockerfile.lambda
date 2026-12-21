@@ -2,9 +2,10 @@
 # AWS Lambda image (arm64). The same image backs two functions:
 #   klift-api      CMD app.lambda_handler.http
 #   klift-migrate  CMD app.lambda_handler.migrate   (set in Terraform: image_config.command)
-FROM public.ecr.aws/lambda/python:3.13
-COPY requirements.txt requirements-lambda.txt ./
-RUN pip install --no-cache-dir -r requirements-lambda.txt
+# Base image pinned by digest, packages by hash (ADR 0018); Dependabot proposes updates.
+FROM public.ecr.aws/lambda/python:3.13@sha256:52dd585ea7dcaf2f13d7fc3c8413472c9afac1747dd56177e37bdaa94852c23a
+COPY requirements-lambda.txt ./
+RUN pip install --no-cache-dir --require-hashes -r requirements-lambda.txt
 COPY app ${LAMBDA_TASK_ROOT}/app
 COPY migrations ${LAMBDA_TASK_ROOT}/migrations
 COPY web ${LAMBDA_TASK_ROOT}/web

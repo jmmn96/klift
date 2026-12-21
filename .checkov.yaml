@@ -1,0 +1,39 @@
+# Checkov scans infra/ in CI (ADR 0018). Each skipped check has a reason. "Planned" means we
+# intend to fix it: remove the line in the change that does.
+directory: [infra]
+framework: [terraform]
+quiet: true
+compact: true
+skip-download: true
+skip-check:
+  # Cost: each would add a monthly charge or a paid service for little gain at this size.
+  - CKV2_AWS_11 # VPC flow logs: the VPC has no internet route; GuardDuty is not available to read them
+  - CKV_AWS_118 # RDS enhanced monitoring
+  - CKV_AWS_353 # RDS Performance Insights
+  - CKV_AWS_50 # Lambda X-Ray tracing
+  - CKV_AWS_18 # access logs for the state bucket: CloudTrail covers who used it
+  - CKV2_AWS_62 # event notifications on the state bucket
+  - CKV_AWS_338 # 1-year log retention: 14 days on purpose (cost, and logs hold personal data)
+  # Customer-managed KMS keys ($1/month each). AWS-managed encryption is on everywhere; a CMK would
+  # matter for cross-account sharing or key-level access control, which Klift does not use.
+  - CKV_AWS_327 # Aurora
+  - CKV_AWS_136 # ECR
+  - CKV_AWS_145 # S3 state bucket (SSE-S3)
+  - CKV_AWS_158 # CloudWatch log groups
+  - CKV_AWS_173 # Lambda environment: holds no secrets (ADR 0007)
+  - CKV_AWS_26 # SNS alerts topic: messages hold no data
+  # Not applicable here.
+  - CKV_AWS_115 # reserved concurrency: the account limit is 10, and Lambda keeps 100 unreserved
+  - CKV_AWS_116 # dead-letter queue: both functions are invoked synchronously (API Gateway, pipeline)
+  - CKV_AWS_272 # code signing: Lambda does not support it for container images
+  - CKV_AWS_144 # cross-region replication: AWS allows only eu-north-1 in this account (ADR 0011)
+  - CKV_AWS_309 # $default route without an authorizer: it serves the public web app; the API checks tokens in code (ADR 0002)
+  - CKV_AWS_111 # the app boundary is a ceiling that mirrors AWSLambdaVPCAccessExecutionRole (ADR 0010)
+  - CKV_AWS_356 # same: network-interface actions cannot be scoped to a resource
+  - CKV_AWS_394 # availability zones: eu-north-1 has three; Aurora needs two
+  # Planned.
+  - CKV2_AWS_12 # restrict the VPC's default security group
+  - CKV_AWS_76 # API Gateway access logs
+  - CKV2_AWS_27 # Postgres query and connection logging
+  - CKV_AWS_324 # export Aurora logs to CloudWatch
+  - CKV2_AWS_8 # AWS Backup plan with a locked vault

@@ -14,7 +14,9 @@ on:
   workflow_dispatch:
 
 concurrency: {group: deploy-production, cancel-in-progress: false}
-permissions: {contents: read, id-token: write}
+# Only the jobs that talk to AWS get an OIDC token, and the deploy role trusts only this file
+# on main (ADR 0018). Actions are pinned to full commit SHAs.
+permissions: {contents: read}
 
 env:
   AWS_REGION: eu-north-1
@@ -22,26 +24,29 @@ env:
 
 jobs:
   test:
-    uses: ./.github/workflows/ci.yml
+    # Same commit as this file either way; ./ is the documented form for reusable workflows.
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
 
   build:
     needs: test
     runs-on: ubuntu-24.04-arm # native arm64: no QEMU emulation, fewer Actions minutes
+    permissions: {contents: read, id-token: write}
     steps:
-      - uses: actions/checkout@v7
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with: {role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}"}
       - id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
       - id: exists # tags are immutable, so a re-run must not rebuild
         run: |
           if aws ecr describe-images --repository-name "$NAME" --image-ids imageTag="$GITHUB_SHA" >/dev/null 2>&1; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.exists.outputs.skip != 'true'
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - if: steps.exists.outputs.skip != 'true'
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile.lambda
@@ -50,12 +55,14 @@ jobs:
           provenance: false # Lambda rejects image indexes; push a plain single-arch manifest
           sbom: false
           tags: ${{ steps.ecr.outputs.registry }}/${{ env.NAME }}:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # No build cache: a cache any workflow on main can write could hand a poisoned layer to
+          # the production image (ADR 0018). The build runs only when the tag is new.
+          no-cache: true
 
   infra:
     needs: build
     runs-on: ubuntu-latest
+    permissions: {contents: read, id-token: write}
     outputs:
       app_url: ${{ steps.out.outputs.app_url }}
       db_secret_arn: ${{ steps.out.outputs.db_secret_arn }}
@@ -63,19 +70,21 @@ jobs:
       run: {working-directory: infra/app}
     env:
       TF_IN_AUTOMATION: "1"
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       TF_VAR_image_tag: ${{ github.sha }}
       TF_VAR_admin_email: ${{ secrets.ADMIN_EMAIL }} # a secret: masked in public logs
       TF_VAR_domain_name: ${{ vars.DOMAIN_NAME }}
       TF_VAR_route53_zone_id: ${{ vars.ROUTE53_ZONE_ID }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with: {role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}"}
-      - uses: hashicorp/setup-terraform@v4
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with: {terraform_version: "~1.17", terraform_wrapper: false}
       - run: >-
           terraform init -input=false
-          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="bucket=${TF_STATE_BUCKET}"
           -backend-config="key=app/terraform.tfstate"
           -backend-config="region=${AWS_REGION}"
           -backend-config="encrypt=true"
@@ -90,8 +99,9 @@ jobs:
   release:
     needs: infra
     runs-on: ubuntu-latest
+    permissions: {contents: read, id-token: write}
     steps:
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with: {role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ env.AWS_REGION }}"}
       - name: Image URI
         run: |

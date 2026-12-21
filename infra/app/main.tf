@@ -41,6 +41,7 @@ resource "aws_security_group" "db" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "lambda_to_db" {
+  description                  = "Postgres to Aurora, the only traffic out"
   security_group_id            = aws_security_group.lambda.id
   referenced_security_group_id = aws_security_group.db.id
   ip_protocol                  = "tcp"
@@ -49,6 +50,7 @@ resource "aws_vpc_security_group_egress_rule" "lambda_to_db" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "db_from_lambda" {
+  description                  = "Postgres from the Klift Lambda functions only"
   security_group_id            = aws_security_group.db.id
   referenced_security_group_id = aws_security_group.lambda.id
   ip_protocol                  = "tcp"

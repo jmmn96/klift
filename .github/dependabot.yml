@@ -1,0 +1,28 @@
+# Weekly update PRs, one per ecosystem (ADR 0018). A version must be 7 days old before Dependabot
+# proposes it: most malicious releases are found and pulled within days. Security updates (when
+# Dependabot security updates are on) skip the cooldown.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly, day: monday}
+    cooldown: {default-days: 7}
+    groups: {actions: {patterns: ["*"]}}
+
+  - package-ecosystem: pip # pip-compile: Dependabot edits the .in pins and regenerates the hashed .txt locks
+    directory: /
+    schedule: {interval: weekly, day: monday}
+    cooldown: {default-days: 7}
+    groups: {python: {patterns: ["*"]}}
+
+  - package-ecosystem: docker # base images pinned by digest in Dockerfile and Dockerfile.lambda
+    directory: /
+    schedule: {interval: weekly, day: monday}
+    cooldown: {default-days: 7}
+    groups: {images: {patterns: ["*"]}}
+
+  - package-ecosystem: terraform # provider versions in the .terraform.lock.hcl files
+    directories: [/infra/app, /infra/bootstrap]
+    schedule: {interval: weekly, day: monday}
+    cooldown: {default-days: 7}
+    groups: {terraform: {patterns: ["*"]}}

@@ -3,6 +3,8 @@ data "aws_caller_identity" "me" {}
 locals {
   account_id  = data.aws_caller_identity.me.account_id
   github_host = "token.actions.githubusercontent.com"
+  # owner/repo, read from the subject prefix (repo:<owner>@<id>/<repo>@<id>). Workflow refs use names.
+  github_repo = replace(trimprefix(var.github_subject_prefix, "repo:"), "/@[0-9]+/", "")
 }
 
 # --- Terraform state bucket ------------------------------------------------------------
@@ -37,6 +39,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "state" {
     status = "Enabled"
     filter {}
     noncurrent_version_expiration { noncurrent_days = 90 }
+    abort_incomplete_multipart_upload { days_after_initiation = 7 }
   }
 }
 
@@ -94,6 +97,12 @@ data "aws_iam_policy_document" "deploy_trust" {
       test     = "StringEquals"
       variable = "${local.github_host}:sub"
       values   = ["${var.github_subject_prefix}:ref:refs/heads/${var.deploy_branch}"]
+    }
+    # And only deploy.yml: no other workflow file that lands on main can deploy (ADR 0018).
+    condition {
+      test     = "StringEquals"
+      variable = "${local.github_host}:job_workflow_ref"
+      values   = ["${local.github_repo}/.github/workflows/deploy.yml@refs/heads/${var.deploy_branch}"]
     }
   }
 }
@@ -185,11 +194,12 @@ data "aws_iam_policy_document" "deploy" {
   }
   statement {
     # No iam:PutRolePermissionsBoundary or iam:DeleteRolePermissionsBoundary: the pipeline
-    # cannot lift the ceiling.
+    # cannot lift the ceiling. No iam:UpdateAssumeRolePolicy: it cannot let anyone else assume the
+    # app roles (ADR 0018).
     sid = "AppRoles"
     actions = [
       "iam:DeleteRole", "iam:GetRole", "iam:UpdateRole", "iam:TagRole", "iam:UntagRole",
-      "iam:UpdateAssumeRolePolicy", "iam:ListInstanceProfilesForRole", "iam:ListAttachedRolePolicies",
+      "iam:ListInstanceProfilesForRole", "iam:ListAttachedRolePolicies",
       "iam:GetRolePolicy", "iam:ListRolePolicies",
     ]
     resources = local.app_role_arns
@@ -277,6 +287,38 @@ data "aws_iam_policy_document" "deploy" {
     actions   = ["budgets:*"]
     resources = ["arn:aws:budgets::${local.account_id}:budget/${var.name}-*"]
   }
+  # What a deploy never does (ADR 0018). The allows above are broad (rds:*, cognito-idp:*, ec2:*),
+  # so a stolen deploy token could otherwise delete the database and its backups, sign in as the
+  # user, or open the private network to the internet. These need the bootstrap admin instead.
+  statement {
+    sid    = "NeverInADeploy"
+    effect = "Deny"
+    actions = [
+      "rds:DeleteDBCluster", "rds:DeleteDBInstance", "rds:DeleteDBClusterSnapshot", "rds:DeleteDBSnapshot",
+      "rds:DeleteDBClusterAutomatedBackup", "rds:DeleteDBInstanceAutomatedBackup",
+      "rds:ModifyDBClusterSnapshotAttribute", "rds:ModifyDBSnapshotAttribute", # sharing snapshots
+      "cognito-idp:DeleteUserPool", "cognito-idp:AdminDeleteUser", "cognito-idp:AdminSetUserPassword",
+      "cognito-idp:AdminResetUserPassword", "cognito-idp:AdminInitiateAuth",
+      "cognito-idp:AdminRespondToAuthChallenge", "cognito-idp:AdminUpdateUserAttributes",
+      "cognito-idp:AdminSetUserMFAPreference",
+      "lambda:CreateFunctionUrlConfig", "lambda:UpdateFunctionUrlConfig",
+      "ec2:CreateInternetGateway", "ec2:AttachInternetGateway", "ec2:CreateEgressOnlyInternetGateway",
+      "ec2:CreateNatGateway",
+    ]
+    resources = ["*"]
+  }
+  statement {
+    # Only API Gateway may be allowed to invoke the functions.
+    sid       = "InvokeOnlyFromApiGateway"
+    effect    = "Deny"
+    actions   = ["lambda:AddPermission"]
+    resources = ["*"]
+    condition {
+      test     = "StringNotEquals"
+      variable = "lambda:Principal"
+      values   = ["apigateway.amazonaws.com"]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "deploy" {
@@ -286,8 +328,8 @@ resource "aws_iam_role_policy" "deploy" {
 }
 
 # --- Read-only role for `terraform plan` on pull requests (ADR 0009) ---------------------
-# Trusts pull_request runs of this repo. Fork PRs get no OIDC token, and ci.yml runs the plan
-# job only for branches of this repo. The role can read, never write: no apply, no lock file.
+# Trusts pull_request runs of plan.yml in this repo. Fork PRs get no OIDC token, and plan.yml
+# runs only for branches of this repo. The role can read, never write: no apply, no lock file.
 data "aws_iam_policy_document" "plan_trust" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -304,6 +346,13 @@ data "aws_iam_policy_document" "plan_trust" {
       test     = "StringEquals"
       variable = "${local.github_host}:sub"
       values   = ["${var.github_subject_prefix}:pull_request"]
+    }
+    # Only the plan workflow (ADR 0018). Weaker than on deploy (a pull request can edit plan.yml),
+    # but other pull_request workflows cannot use the role.
+    condition {
+      test     = "StringLike"
+      variable = "${local.github_host}:job_workflow_ref"
+      values   = ["${local.github_repo}/.github/workflows/plan.yml@refs/pull/*/merge"]
     }
   }
 }

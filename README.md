@@ -103,7 +103,7 @@ open a connection. A CloudWatch alarm emails you if the database has not paused 
 | `CLAUDE.md`, `.claude/` | Context and an ADR reminder hook for Claude Code |
 | `infra/bootstrap/` | One-time Terraform: state bucket, ECR repo, GitHub deploy role |
 | `infra/app/` | Terraform for the app: VPC, Aurora, Lambda, API Gateway, Cognito, budget |
-| `.github/workflows/` | `ci.yml` (tests, terraform fmt/validate), `deploy.yml` (ship to AWS) |
+| `.github/workflows/` | `ci.yml` (tests, terraform fmt/validate, scanners), `plan.yml` (read-only plan on PRs), `deploy.yml` (ship to AWS) |
 | `Dockerfile` / `docker-compose.yml` | Local run with uvicorn and Postgres |
 | `Dockerfile.lambda` | The Lambda image (arm64) |
 
@@ -156,9 +156,9 @@ terraform output                                # state_bucket, ecr_repository_u
 
 If your account already has the GitHub OIDC provider, set `create_github_oidc_provider = false`.
 Expect 14 resources to add, or 13 without the provider.
-The deploy role trusts only workflow runs on `deploy_branch` (default `main`) of the repo in
-`github_subject_prefix`, which holds GitHub's permanent owner and repo IDs (ADR 0010).
-The plan role trusts pull-request runs of the same repo and can only read (ADR 0009).
+The deploy role trusts only runs of `deploy.yml` on `deploy_branch` (default `main`) of the repo in
+`github_subject_prefix`, which holds GitHub's permanent owner and repo IDs (ADR 0010, 0018).
+The plan role trusts pull-request runs of `plan.yml` in the same repo and can only read (ADR 0009).
 The bootstrap state stays in `infra/bootstrap/terraform.tfstate`. Keep it safe, or move it into
 the new bucket: add a `backend "s3" {}` block and run `terraform init -migrate-state`.
 
@@ -220,10 +220,15 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
   It is not in Terraform state or any Lambda environment. The pipeline reads it on each deploy
   and hands it to `klift-migrate` in the invoke payload (ADR 0007).
 - Cognito self sign-up is off: only the user Terraform creates can sign in. TOTP MFA is available. Turn it on for your account.
-- The GitHub deploy role works only for workflow runs on `main` of your repo. Its
+- The GitHub deploy role works only for `deploy.yml` runs on `main` of your repo. Its
   permissions are limited to eu-north-1, to Lambda functions named `klift-*`, and to RDS-managed secrets.
   In IAM it manages only the `klift-api` and `klift-migrate` roles, and only while they carry the
   `klift-app-boundary` permissions boundary, so it cannot make itself an admin (ADR 0010).
+  It is denied what a deploy never does: deleting the database or its backups, acting as the
+  user in Cognito, function URLs, and internet or NAT gateways. Those need the bootstrap admin (ADR 0018).
+- What the pipeline runs is pinned: actions to commit SHAs, Python packages to hashes, base images
+  to digests. Dependabot proposes updates weekly once a version is 7 days old. CI runs zizmor,
+  pip-audit and Checkov (skips and reasons in `.checkov.yaml`) on every PR and before each deploy.
 - `/readyz` checks the database, so in AWS it accepts only SigV4-signed calls (the deploy role).
 - The API accepts only access tokens; a Cognito ID token gets 401. Sign-out revokes the refresh
   token at Cognito before it calls `/logout`, which alone leaves tokens valid (ADR 0017).
@@ -341,6 +346,21 @@ date,exercise,set,weight_kg,reps,rpe,side,warmup,notes
 - Undo removes every lift the import added (even ones edited since) and the exercises it created,
   unless you have logged other lifts with them since. Sessions it made, or left empty, go too.
 - Limits: 2 MB and 20,000 sets per file. Split bigger files.
+
+## Dependencies
+
+The `requirements*.txt` files are generated locks with hashes: edit the `.in` file, then
+regenerate on Linux (some packages differ by platform) and commit both:
+
+```bash
+docker run --rm -v "$PWD":/src -w /src python:3.13-slim sh -c 'pip install -q pip-tools==7.7.0 && \
+  for f in requirements requirements-lambda requirements-dev requirements-ci; do \
+    pip-compile -q --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url \
+      --output-file "$f.txt" "$f.in"; done'
+```
+
+Order matters: `requirements.txt` first, because the other files are constrained by it. Prefer
+versions at least 7 days old (ADR 0018). Dependabot does this for you each week.
 
 ## Conventions
 

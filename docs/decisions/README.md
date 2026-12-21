@@ -22,6 +22,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0015](0015-csv-import-of-lifts.md) | Import old lifts from CSV in the export's format, all or nothing, with undo | Accepted | 2026-12-21 |
 | [0016](0016-sessions-as-the-unit-of-training.md) | Sessions are the unit of the log (lifts and WODs, start/finish); Details shows last sets and real 1RM/3RM | Accepted | 2026-12-21 |
 | [0017](0017-access-tokens-only-revoke-on-sign-out.md) | The API accepts only access tokens; sign-out revokes the refresh token; API docs only in dev | Accepted | 2026-12-21 |
+| [0018](0018-pipeline-supply-chain-and-deploy-role-limits.md) | Pin what the pipeline runs (SHAs, hashes, digests; 7-day cooldown); scan in CI; only deploy.yml may deploy, and never delete | Accepted | 2026-12-21 |
 
 ## When to write one
 
