@@ -36,11 +36,11 @@ that a native iOS app can use it later with no changes.
 ## Where Postgres lives
 
 **Amazon Aurora Serverless v2 (PostgreSQL 16)** runs in two private subnets in
-eu-north-1 (Stockholm): the AWS account is on the Free plan, which allows only that region (ADR 0011).
+eu-north-1 (Stockholm): AWS manages the account's region policy and allows only that region (ADR 0011).
 Nothing on the internet can reach it. The minimum capacity is **0 ACUs**: after 5 minutes with no
 connections the database pauses, and you pay only for storage. The first request after a pause
 waits up to about 15 seconds while it resumes. The app retries the connection and tells you it is
-"waking the database". Backups are kept for 1 day, the most the AWS Free plan allows (ADR 0012). Locally, docker-compose runs Postgres 16 in a container.
+"waking the database". Backups are kept for 7 days (ADR 0013). Locally, docker-compose runs Postgres 16 in a container.
 
 ## AWS architecture (cheapest setup)
 
