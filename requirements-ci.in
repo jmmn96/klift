@@ -1,4 +1,4 @@
 # Security scanners for CI (ADR 0018): known-vulnerable packages, workflow mistakes, Terraform.
 pip-audit==2.10.1
 zizmor==1.33.1
-checkov==3.4.14
+checkov==3.4.15
