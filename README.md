@@ -182,8 +182,8 @@ your email goes in a **secret** (masked in logs). Everything else is a **variabl
 | `ROUTE53_ZONE_ID` | variable | optional, required with `DOMAIN_NAME` |
 
 GitHub signs in to AWS with OIDC: no AWS keys are stored. A ruleset protects `main` (ADR 0009):
-every change arrives through a pull request whose `test` and `terraform` checks pass, with no
-direct or force pushes. Pull requests from this repo's branches also run a read-only
+every change arrives through a pull request whose `test`, `terraform`, `scan` and `image` checks
+pass, with no direct or force pushes. Pull requests from this repo's branches also run a read-only
 `terraform plan`. Every merge to `main` deploys.
 
 **4. Merge a pull request into `main`**

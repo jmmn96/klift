@@ -15,8 +15,8 @@ README.md has the full detail. This file holds the status, the decisions and the
   `aws sts get-caller-identity --profile klift` before running anything.
 - GitHub: `jmmn96/klift`, **public**, GitHub Free, all-rights-reserved `LICENSE` (ADR 0009).
   History uses the GitHub noreply email. Keep personal notes and emails out of the repo and logs.
-- Ruleset "main: PR + CI": changes reach `main` only through a PR with `test` and `terraform`
-  passing; no direct or force pushes, no bypass. PRs also run a read-only `plan` against AWS.
+- Ruleset "main: PR + CI": changes reach `main` only through a PR with `test`, `terraform`, `scan`
+  and `image` passing; no direct or force pushes, no bypass. PRs also run a read-only `plan` against AWS.
   Every merge to `main` deploys.
 - This Mac: Docker runs on Colima with no compose plugin (`docker compose` fails); system
   `python3` is 3.8, `python3.13` is in Homebrew.
