@@ -16,9 +16,10 @@ from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
 from .db import get_session
-from .models import Bodyweight, Exercise, ExerciseRest, LiftEntry, LiftSet, TrainingSession, UserSettings, Wod, WodResult
+from .models import (Bodyweight, Exercise, ExerciseRest, LiftEntry, LiftSet, Routine, RoutineItem, RoutineSet, TrainingSession,
+                     UserSettings, Wod, WodResult)
 from .schemas import (Bests, BodyweightIn, BodyweightOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, ImportIssue,
-                      ImportReport, Me, MusclesIn, Records, RepMax, RestIn, RestOut, SessionCreate, SessionDetail, SessionIn,
+                      ImportReport, Me, MusclesIn, Records, RepMax, RestIn, RestOut, RoutineIn, RoutineOut, SessionCreate, SessionDetail, SessionIn,
                       SessionOut, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
                       WodResultOut)
 
@@ -104,6 +105,7 @@ def bootstrap(db: Db, user: Me_):
         "results": results,
         "bodyweight": [BodyweightOut.model_validate(r) for r in list_bodyweight(db, user, from_=since)],
         "bests": all_bests(db, user),
+        "routines": list_routines(db, user),
     }
 
 
@@ -207,6 +209,8 @@ def delete_exercise(exercise_id: int, db: Db, user: Me_):
         raise _404("Custom exercise")
     if db.scalar(select(func.count()).select_from(LiftEntry).where(LiftEntry.exercise_id == ex.id)):
         raise HTTPException(status.HTTP_409_CONFLICT, "This exercise has logged sets; delete those first")
+    if db.scalar(select(func.count()).select_from(RoutineItem).where(RoutineItem.exercise_id == ex.id)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This exercise is in a routine; take it out first")
     db.delete(ex)
     db.commit()
     return Response(status_code=204)
@@ -392,6 +396,59 @@ def update_entry(entry_id: uuid.UUID, body: EntryIn, db: Db, user: Me_):
 @router.delete("/entries/{entry_id}", status_code=204)
 def delete_entry(entry_id: uuid.UUID, db: Db, user: Me_):
     db.delete(_get_entry(db, user, entry_id))
+    db.commit()
+    return Response(status_code=204)
+
+
+# --- routines (ADR 0024) ------------------------------------------------------------
+def _get_routine(db: Session, user: User, routine_id: uuid.UUID) -> Routine:
+    r = db.scalar(select(Routine).where(Routine.id == routine_id, Routine.user_id == user.id))
+    if not r:
+        raise _404("Routine")
+    return r
+
+
+def _apply_routine(db: Session, user: User, r: Routine, body: RoutineIn) -> None:
+    """Replace the name and every item. Only exercises and WODs this user can see are accepted."""
+    for model, what, ids in ((Exercise, "Exercise", {i.exercise_id for i in body.items if i.exercise_id is not None}),
+                             (Wod, "WOD", {i.wod_id for i in body.items if i.wod_id is not None})):
+        if ids and len(db.scalars(select(model.id).where(model.id.in_(ids), _visible(model, user))).all()) != len(ids):
+            raise _404(what)
+    r.name = body.name
+    r.items = [RoutineItem(position=n, exercise_id=i.exercise_id, wod_id=i.wod_id,
+                           sets=[RoutineSet(position=k, **x.model_dump()) for k, x in enumerate(i.sets, 1)])
+               for n, i in enumerate(body.items, 1)]
+
+
+@router.get("/routines", response_model=list[RoutineOut])
+def list_routines(db: Db, user: Me_):
+    rows = db.scalars(select(Routine).where(Routine.user_id == user.id).order_by(Routine.created_at, Routine.id))
+    return [RoutineOut.model_validate(r) for r in rows]
+
+
+@router.post("/routines", response_model=RoutineOut, status_code=201)
+def create_routine(body: RoutineIn, db: Db, user: Me_):
+    r = Routine(user_id=user.id)
+    _apply_routine(db, user, r, body)
+    db.add(r)
+    db.commit()
+    db.refresh(r)
+    return r
+
+
+@router.put("/routines/{routine_id}", response_model=RoutineOut)
+def update_routine(routine_id: uuid.UUID, body: RoutineIn, db: Db, user: Me_):
+    r = _get_routine(db, user, routine_id)
+    _apply_routine(db, user, r, body)
+    r.updated_at = _now()
+    db.commit()
+    db.refresh(r)
+    return r
+
+
+@router.delete("/routines/{routine_id}", status_code=204)
+def delete_routine(routine_id: uuid.UUID, db: Db, user: Me_):
+    db.delete(_get_routine(db, user, routine_id))
     db.commit()
     return Response(status_code=204)
 
@@ -682,7 +739,7 @@ def import_lifts(body: CsvBody, db: Db, user: Me_, dry_run: bool = False, create
 @router.delete("/imports/{import_id}", status_code=204)
 def undo_import(import_id: uuid.UUID, db: Db, user: Me_):
     """Delete every lift an import added, edited since or not, the custom exercises it created
-    unless other lifts use them now, and the sessions it made or emptied (ADR 0016)."""
+    unless other lifts or a routine use them now, and the sessions it made or emptied (ADR 0016)."""
     held = db.execute(delete(LiftEntry).where(LiftEntry.user_id == user.id, LiftEntry.import_id == import_id)
                       .returning(LiftEntry.session_id).execution_options(synchronize_session=False)).scalars().all()
     if not held:
@@ -693,7 +750,8 @@ def undo_import(import_id: uuid.UUID, db: Db, user: Me_):
         ~exists().where(LiftEntry.session_id == TrainingSession.id),
         ~exists().where(WodResult.session_id == TrainingSession.id)).execution_options(synchronize_session=False))
     db.execute(delete(Exercise).where(Exercise.owner_id == user.id, Exercise.import_id == import_id,
-                                      ~exists().where(LiftEntry.exercise_id == Exercise.id))
+                                      ~exists().where(LiftEntry.exercise_id == Exercise.id),
+                                      ~exists().where(RoutineItem.exercise_id == Exercise.id))
                .execution_options(synchronize_session=False))
     db.commit()
     return Response(status_code=204)

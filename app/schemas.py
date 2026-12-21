@@ -269,6 +269,59 @@ class SettingsIn(BaseModel):
     rest_s: int = Field(default=120, ge=0, le=900)   # 0 = no automatic rest timer (ADR 0019)
 
 
+# --- Routines (ADR 0024) ---------------------------------------------------------------
+class RoutineSetIn(BaseModel):
+    sets: int = Field(1, ge=1, le=20)
+    reps: int = Field(ge=1, le=1000)
+    weight_kg: float | None = Field(None, ge=0.01, le=1000)  # null: the weight from last time
+    is_warmup: bool = False
+
+
+class RoutineSetOut(_Out, RoutineSetIn):
+    pass
+
+
+class RoutineItemIn(BaseModel):
+    exercise_id: int | None = None
+    wod_id: int | None = None
+    sets: list[RoutineSetIn] = Field(default_factory=list, max_length=20)  # empty: the sets from last time
+
+    @model_validator(mode="after")
+    def _one_of(self):
+        if (self.exercise_id is None) == (self.wod_id is None):
+            raise ValueError("give an exercise_id or a wod_id, not both")
+        if self.wod_id is not None and self.sets:
+            raise ValueError("a WOD has no sets")
+        return self
+
+
+class RoutineItemOut(_Out):
+    exercise_id: int | None
+    wod_id: int | None
+    sets: list[RoutineSetOut]
+
+
+class RoutineIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    items: list[RoutineItemIn] = Field(min_length=1, max_length=40)
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("must not be blank")
+        return v
+
+
+class RoutineOut(_Out):
+    id: uuid.UUID
+    name: str
+    items: list[RoutineItemOut]
+    created_at: datetime
+    updated_at: datetime
+
+
 class SettingsOut(BaseModel):
     body_type: BodyType | None = None
     rest_s: int = 120                                   # default rest after a working set
