@@ -145,13 +145,46 @@ def test_custom_exercise_muscles(client, as_user):
 
 def test_settings_per_user(client, as_user):
     as_user("setter")
-    assert client.get("/api/v1/settings").json() == {"body_type": None}
-    assert client.put("/api/v1/settings", json={"body_type": "female"}).json() == {"body_type": "female"}
-    assert client.put("/api/v1/settings", json={"body_type": "male"}).json() == {"body_type": "male"}
+    fresh = {"body_type": None, "rest_s": 120, "exercise_rest": {}}
+    assert client.get("/api/v1/settings").json() == fresh
+    assert client.put("/api/v1/settings", json={"body_type": "female"}).json()["body_type"] == "female"
+    assert client.put("/api/v1/settings", json={"body_type": "male"}).json()["body_type"] == "male"
     assert client.put("/api/v1/settings", json={"body_type": "other"}).status_code == 422
-    assert client.get("/api/v1/bootstrap").json()["settings"] == {"body_type": "male"}
+    assert client.get("/api/v1/bootstrap").json()["settings"] == {**fresh, "body_type": "male"}
     as_user("other_setter")
-    assert client.get("/api/v1/settings").json() == {"body_type": None}
+    assert client.get("/api/v1/settings").json() == fresh
+
+
+def test_rest_timer_settings(client, as_user):
+    """ADR 0019: a default rest, and your own rest per exercise; PUT /settings changes only what it is sent."""
+    as_user("rester")
+    assert client.put("/api/v1/settings", json={"body_type": "female"}).status_code == 200
+    s = client.put("/api/v1/settings", json={"rest_s": 150}).json()
+    assert s["rest_s"] == 150 and s["body_type"] == "female"          # one field does not reset the other
+    assert client.put("/api/v1/settings", json={"body_type": "male"}).json()["rest_s"] == 150
+    assert client.put("/api/v1/settings", json={"rest_s": 0}).json()["rest_s"] == 0   # 0 = no auto timer
+    for bad in (-1, 901, None):
+        assert client.put("/api/v1/settings", json={"rest_s": bad}).status_code == 422
+
+    sn = ex_id(client, "Snatch")
+    assert client.put(f"/api/v1/exercises/{sn}/rest", json={"rest_s": 180}).json() == {"exercise_id": sn, "rest_s": 180}
+    assert client.put(f"/api/v1/exercises/{sn}/rest", json={"rest_s": 240}).json()["rest_s"] == 240
+    assert client.get("/api/v1/settings").json()["exercise_rest"] == {str(sn): 240}
+    assert client.get("/api/v1/bootstrap").json()["settings"]["exercise_rest"] == {str(sn): 240}
+    assert client.put(f"/api/v1/exercises/{sn}/rest", json={"rest_s": 901}).status_code == 422
+    assert client.put("/api/v1/exercises/999999/rest", json={"rest_s": 60}).status_code == 404
+
+    mine = client.post("/api/v1/exercises", json={"name": "Rest test press", "category": "Custom",
+                                                  "equipment": "barbell"}).json()
+    assert client.put(f"/api/v1/exercises/{mine['id']}/rest", json={"rest_s": 90}).status_code == 200
+    as_user("other_rester")    # someone else's custom exercise is not there; their rest times are theirs
+    assert client.put(f"/api/v1/exercises/{mine['id']}/rest", json={"rest_s": 30}).status_code == 404
+    assert client.get("/api/v1/settings").json()["exercise_rest"] == {}
+    as_user("rester")
+    assert client.delete(f"/api/v1/exercises/{mine['id']}").status_code == 204   # takes its rest time with it
+    assert client.get("/api/v1/settings").json()["exercise_rest"] == {str(sn): 240}
+    assert client.put(f"/api/v1/exercises/{sn}/rest", json={"rest_s": None}).json()["rest_s"] is None
+    assert client.get("/api/v1/settings").json()["exercise_rest"] == {}
 
 
 def test_users_are_isolated(client, as_user):
@@ -305,7 +338,7 @@ def test_bootstrap_returns_everything_in_one_call(client, as_user):
     client.put("/api/v1/bodyweight/2026-12-15", json={"weight_kg": 86.2})
     b = client.get("/api/v1/bootstrap").json()
     assert set(b) == {"me", "settings", "exercises", "wods", "sessions", "entries", "results", "bodyweight"}
-    assert b["settings"] == {"body_type": None}
+    assert b["settings"] == {"body_type": None, "rest_s": 120, "exercise_rest": {}}
     assert b["me"]["id"] == "booter" and len(b["exercises"]) >= 150 and len(b["wods"]) >= 18
     assert b["bodyweight"] == [{"measured_on": "2026-12-15", "weight_kg": 86.2}]
 

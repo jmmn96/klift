@@ -72,6 +72,9 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0018: actions pinned to SHAs, Python to hashes (`requirements*.in` → pip-compile on Linux), base images to
   digests; Dependabot with a 7-day cooldown; CI `scan` job (zizmor, pip-audit, Checkov). Only `deploy.yml` on
   `main` may assume the deploy role, which denies deletes of the DB, backups, user pool and user.
+- 0019: the rest timer runs in the browser from an end time saved in `localStorage` (`web/timer.js`), with a
+  wake lock and beeps, and no push. A set's ✓ starts it: the exercise's `exercise_rest`, else `user_settings.rest_s`
+  (default 120 s); warm-ups always 60 s; 0 = no timer; 0–900 s. `PUT /settings` changes only the fields sent.
 
 Every new feature gets a GitHub issue (label `enhancement`) before work starts, with the goal,
 the user's steps and acceptance criteria as checkboxes, and an ADR in the same change. The PR

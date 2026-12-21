@@ -36,9 +36,12 @@ label.chk input{width:20px;min-height:20px;height:20px;accent-color:var(--red)}
 /* header: the same dark rubber as the platform band, so the iOS status bar stays white on it */
 header{background:var(--plat);color:#e9ecf1;padding-top:env(safe-area-inset-top);border-bottom:1px solid light-dark(transparent,var(--line))}
 header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px}
-header h1{font-size:24px;color:#fff}
+header h1{font-size:24px;color:#fff;flex:none}
 header button{background:transparent;border-color:rgba(255,255,255,.2);color:#e9ecf1;min-height:36px;padding:4px 12px;font-size:14px}
-.who{font-size:14px;color:#9aa3b0}
+.who{font-size:14px;color:#9aa3b0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hright{display:flex;align-items:center;gap:8px;min-width:0}
+header .ibtn{display:grid;place-items:center;width:36px;padding:0;flex:none}
+.ibtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 
 /* bottom bar: a floating pill; the current tab is a dark pill that slides between tabs */
 nav.tabs{position:fixed;inset:auto 0 0 0;z-index:5;padding:20px 12px var(--navb);pointer-events:none;
@@ -104,11 +107,14 @@ nav.tabs a[aria-current=page]{color:var(--bg)}
 .chips button{flex:none;border-radius:999px;font-weight:500;font-size:14px;padding-inline:16px}
 .hint{font-size:14px;color:var(--mute);margin:-4px 0 0}
 .sets{display:grid;gap:8px}
-.set{display:grid;grid-template-columns:32px repeat(3,minmax(0,1fr)) 40px 36px;gap:8px;align-items:center}
-.set.uni{grid-template-columns:32px repeat(3,minmax(0,1fr)) 40px 40px 36px}
+.set{display:grid;grid-template-columns:40px repeat(3,minmax(0,1fr)) 40px 32px;gap:8px;align-items:center}
+.set.uni{grid-template-columns:40px repeat(3,minmax(0,1fr)) 40px 40px 32px}
 .set input{font-variant-numeric:tabular-nums}
 .set.head{font-size:12px;font-weight:500;color:var(--mute);min-height:0}
-.set .n{font-weight:500;text-align:center;color:var(--mute);font-variant-numeric:tabular-nums}
+/* the set number is its done button (ADR 0019): tap it when the set is done to start the rest */
+.set .done{width:40px;height:40px;min-height:40px;border-radius:50%;display:grid;place-items:center;background:none;color:var(--mute);font-variant-numeric:tabular-nums}
+.set .done[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.set .done svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .set button{padding:0;min-width:0}
 .set .tog[aria-pressed=true]{background:var(--yel);border-color:var(--yel);color:#111}
 .set .x{border-color:transparent;background:none;font-size:22px;color:var(--mute)}
@@ -202,3 +208,32 @@ svg.body{width:100%;max-width:300px;height:auto;aspect-ratio:200/440;display:blo
 #w-ctx{margin:-4px 0 4px}
 .armed{color:var(--red);font-weight:600}
 #v-history .search{margin:16px 0 12px}
+
+/* rest and general timer (ADR 0019): a strip of the platform above the tabs */
+html.timing{scroll-padding-bottom:calc(var(--nav) + var(--navb) + 24px + var(--tbar))}
+html.timing body{padding-bottom:calc(var(--nav) + var(--navb) + 24px + var(--tbar))}
+:root{--tbar:72px;--red-on-dark:#f0544c}
+#t-bar{position:fixed;left:12px;right:12px;bottom:calc(var(--nav) + var(--navb) + 8px);z-index:6;max-width:520px;margin:0 auto;
+  background:var(--plat);color:#e9ecf1;border-radius:16px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.tprog{height:4px;background:var(--plat-line)}
+.tprog i{display:block;height:100%;background:var(--red-on-dark);transform-origin:left;transition:transform .25s linear}
+.trow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 16px;min-height:64px}
+.tinfo{display:grid;min-width:0}
+.tlbl{font-size:12px;color:#9aa3b0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ttime{font:600 28px/1.1 var(--mono);font-variant-numeric:tabular-nums}
+#t-bar.paused .ttime{color:#9aa3b0}
+#t-bar.over .ttime{color:var(--red-on-dark);font-size:24px}
+.tbtns{display:flex;gap:4px;flex:none}
+.tbtns button{min-height:44px;padding:0 12px;background:#23262c;border-color:#363a42;color:#e9ecf1;font-size:14px;font-variant-numeric:tabular-nums}
+.tpanel{position:fixed;left:12px;right:12px;bottom:calc(var(--nav) + var(--navb) + 8px);z-index:7;max-width:520px;margin:0 auto;
+  display:grid;gap:12px;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 8px 32px rgba(0,0,0,.18)}
+html.timing .tpanel{bottom:calc(var(--nav) + var(--navb) + 16px + var(--tbar))}
+.thead{display:flex;align-items:center;justify-content:space-between}
+.thead h3{margin:0}
+.tpanel p{margin:-4px 0 0}
+.tpre{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tpre button{font:500 16px var(--mono);font-variant-numeric:tabular-nums}
+.tcustom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end}
+label.restsel{display:flex;align-items:center;justify-content:space-between;gap:12px}
+label.restsel select{width:auto;min-width:160px}
+html.timing #toast{bottom:calc(var(--nav) + var(--navb) + 16px + var(--tbar))}

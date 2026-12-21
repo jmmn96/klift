@@ -122,4 +122,14 @@ class UserSettings(Base):
     __tablename__ = "user_settings"
     user_id: Mapped[str] = mapped_column(Text, primary_key=True)
     body_type: Mapped[str | None] = mapped_column(Text)
+    rest_s: Mapped[int] = mapped_column(SmallInteger, default=120)  # rest after a working set (ADR 0019)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ExerciseRest(Base):
+    """A user's own rest time for one exercise (ADR 0019). 0 = no automatic timer."""
+    __tablename__ = "exercise_rest"
+    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id", ondelete="CASCADE"), primary_key=True)
+    rest_s: Mapped[int] = mapped_column(SmallInteger)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
