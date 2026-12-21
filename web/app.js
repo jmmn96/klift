@@ -1,6 +1,9 @@
 import { createAuth } from './auth.js';
 import { drawBody, MUSCLES, LABEL } from './body.js';
 import { initTimer, start as startTimer, fmt } from './timer.js';
+import { pcls, plates, barHtml, samePlates, stack } from './plates.js';
+import { rmBest, newRecord, addToBests, showRecord, recordImage } from './record.js';
+import { readLog, saveLog, clearLog } from './cache.js';
 
 // ---------- helpers ------------------------------------------------------------
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -16,6 +19,7 @@ const fd = s => {
   const d = toD(s);
   return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
 };
+const fullDay = s => toD(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const fds = s => toD(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const num = v => { if (v == null || v === '') return null; const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
 const int = v => { const n = num(v); return n == null ? null : Math.round(n); };
@@ -47,14 +51,22 @@ const busy = (sel, on) => { const b = $(sel); if (b) b.disabled = on; };
 // ---------- state ---------------------------------------------------------------
 let auth;
 const S = { ex: [], exId: new Map(), use: new Map(), sessions: [], cur: LS.get('klift.cur', null), entries: [], results: [], wods: [],
-  bw: [], settings: { body_type: null }, set: LS.get('klift.settings', { bar: '20', round: '1' }) };
-const blankSet = () => ({ w: '', r: '', rpe: '', side: null, wu: false, done: false });
+  bw: [], bests: {}, me: {}, settings: { body_type: null }, set: LS.get('klift.settings', { bar: '20', round: '1' }) };
+// pre: a suggestion from last time (ADR 0021). It is saved only once it is ticked (done) or typed in (pre goes off).
+const blankSet = () => ({ w: '', r: '', rpe: '', side: null, wu: false, done: false, pre: false });
 let L = { id: null, sid: null, ex: null, sets: [blankSet()], notes: '' }, act = 0;
-let W = { id: null, sid: null, wodId: '', scale: 'rx', score: {} };
+let W = { id: null, sid: null, wodId: '', scale: 'rx', score: {}, back: 'session' };
 let MM = { mode: LS.get('klift.bodymode', 'weight'), days: 7, view: 'front', sel: null, edit: null };
-let recEx = LS.get('klift.recex', null), recMode = 'lifts', baseAuto = true, chartR = [], chartB = { pts: [], avg: [] };
+let recEx = null, recMode = 'lifts', baseAuto = true, chartR = [], chartB = { pts: [], avg: [] };
+
+// While the copy on this device is on screen, everything else waits for the fresh log (ADR 0023), so
+// nothing saved in the meantime can be overwritten by it.
+let ready = Promise.resolve(), uid = null, saving = null;
+const keepCopy = () => { clearTimeout(saving); saving = setTimeout(() => { if (uid) saveLog(uid, snapshot()); }, 800); };
+const snapshot = () => ({ me: S.me, settings: S.settings, exercises: S.ex, wods: S.wods, sessions: S.sessions, entries: S.entries, results: S.results, bodyweight: S.bw, bests: S.bests });
 
 async function api(path, { method = 'GET', body, type } = {}) {
+  if (path !== '/bootstrap') await ready;
   const h = { Accept: 'application/json' };
   const t = await auth.token();
   if (t) h.Authorization = 'Bearer ' + t;
@@ -66,49 +78,62 @@ async function api(path, { method = 'GET', body, type } = {}) {
     try { const j = await r.json(); m = typeof j.detail === 'string' ? j.detail : (j.detail?.[0]?.msg || m); } catch { /* not json */ }
     throw new Error(m);
   }
-  return r.status === 204 ? null : r.json();
+  const out = r.status === 204 ? null : await r.json();
+  if (method !== 'GET') keepCopy();
+  return out;
 }
 
-// ---------- plates ---------------------------------------------------------------
-const PLATES = [25, 20, 15, 10, 5, 2.5, 2, 1.5, 1.25, 1, 0.5];
-const pcls = p => 'p' + String(p).replace('.', '-');
-const PCOL = { 25: '#d7261e', 20: '#2453c9', 15: '#f2c200', 10: '#1e9a4a', 5: '#f4f4f4', 2.5: '#d7261e', 2: '#2453c9', 1.5: '#f2c200', 1.25: '#c8ccd2', 1: '#1e9a4a', 0.5: '#f4f4f4' };
-function plates(total, bar) {
-  let side = (total - bar) / 2;
-  if (side < -1e-9) return null;
-  const out = [];
-  for (const p of PLATES) while (side >= p - 1e-9) { out.push(p); side -= p; }
-  return { out, left: Math.round(side * 200) / 100 };
-}
+// ---------- the loaded bar -----------------------------------------------------------
 const isBarbell = e => e && e.equipment === 'barbell';
+const STEP = { barbell: 2.5, dumbbell: 2, kettlebell: 4 };
+const RACK = [25, 20, 15, 10, 5, 2.5];
+const stk = (ex, w) => (isBarbell(ex) && w > 0 ? stack(w, +S.set.bar) : '');
+let onBar = null;  // plates drawn last, so only new ones slide on
 
 function drawBar() {
   const e = L.ex, s = L.sets[act] || L.sets[L.sets.length - 1], w = num(s?.w), bar = +S.set.bar, box = $('#barbox');
-  $('#bigw').textContent = w != null ? kg(w) + ' kg' : '— kg';
-  let html = '<i class="sl"></i><i class="co"></i><i class="sh"></i><i class="co"></i><i class="sl"></i>', cap = '', empty = true;
-  if (!e) cap = 'Pick a lift and enter a weight';
-  else if (isBarbell(e)) {
-    if (w == null) cap = 'Enter a weight to see the plates';
+  if (!e) return;
+  $('#bigw').innerHTML = (w != null ? kg(w) : '–') + '<small>kg</small>';
+  let html = barHtml(), cap = '', empty = true, out = null;
+  if (isBarbell(e)) {
+    if (w == null) cap = 'Tap a plate, or type a weight';
     else {
       const r = plates(w, bar);
       if (!r) cap = `Lighter than the ${bar} kg bar`;
       else {
-        const pl = p => `<i class="${pcls(p)}"></i>`;
-        html = `<i class="sl"></i>${[...r.out].reverse().map(pl).join('')}<i class="co"></i><i class="sh"></i><i class="co"></i>${r.out.map(pl).join('')}<i class="sl"></i>`;
-        empty = false;
-        cap = r.out.length ? `${bar} kg bar + ${r.out.join(' · ')} each side` : `Empty ${bar} kg bar`;
+        out = r.out; empty = false;
+        html = barHtml(out, onBar ? samePlates(onBar, out) : 0);
+        cap = out.length ? `${bar} kg bar + ${out.join(' · ')} each side` : `Empty ${bar} kg bar`;
         if (r.left) cap += ` (${kg(r.left)} kg won't load)`;
       }
     }
   } else if (e.equipment === 'dumbbell' || e.equipment === 'kettlebell') {
     html = '<i class="hd o"></i><i class="hd"></i><i class="hl"></i><i class="hd"></i><i class="hd o"></i>';
     empty = w == null; cap = e.equipment === 'dumbbell' ? 'Weight per hand' : 'Weight per bell';
-  } else cap = e.equipment === 'bodyweight' ? 'Bodyweight: enter kg only if you add load' : '';
-  box.innerHTML = html;
+  } else cap = e.equipment === 'bodyweight' ? 'Bodyweight: add kg only if you load it' : '';
+  const same = onBar && out && onBar.join() === out.join() && box.querySelector('.pl, .sl');
+  if (!same) box.innerHTML = html;
+  onBar = out;
   box.classList.toggle('empty', empty);
+  box.hidden = !isBarbell(e) && !['dumbbell', 'kettlebell'].includes(e.equipment);
   $('#barcap').textContent = cap;
-  $('#barkg').hidden = !!e && !isBarbell(e);
 }
+function renderRack() {
+  const e = L.ex, st = STEP[e?.equipment] || 2.5;
+  $('#l-rack').innerHTML = `<button class="st" data-step="${-st}" aria-label="${st} kg less">−${st}</button>` +
+    (isBarbell(e) ? RACK.map(p => `<button class="pt ${pcls(p)}" data-add="${p}" aria-label="Add a pair of ${p} kg plates"><span>${p}</span></button>`).join('') : '') +
+    `<button class="st" data-step="${st}" aria-label="${st} kg more">+${st}</button>`;
+  $('#l-bar-l').hidden = !isBarbell(e);
+}
+/** Change the weight of the set in hand. Suggested sets after it that had the same weight follow. */
+function setWeight(v) {
+  const s = L.sets[act], old = s.w, min = isBarbell(L.ex) ? +S.set.bar : 0;
+  s.w = kg(Math.max(min, v)); if (!isBarbell(L.ex) && !num(s.w)) s.w = '';
+  L.sets.forEach((x, i) => { if (i > act && x.pre && !x.done && x.w === old && x.wu === s.wu) x.w = s.w; });
+  $$('#l-sets [data-k=w]').forEach((el, i) => { el.value = L.sets[i].w; });  // in place: keeps the keyboard open
+  drawBar(); saveDraft();
+}
+const nudge = kgs => { const w = num(L.sets[act].w); setWeight(w == null ? (isBarbell(L.ex) ? +S.set.bar : 0) + Math.max(0, kgs) : w + kgs); };
 
 // ---------- summaries & list items ------------------------------------------------
 const setTxt = s => (s.weight_kg > 0 ? `${kg(s.weight_kg)}×${s.reps}` : `${s.reps} reps`) + (s.side ? ` ${s.side}` : '') + (s.rpe != null ? ` @${s.rpe}` : '');
@@ -122,7 +147,8 @@ function summ(sets) {
   return parts.map(p => p.n > 1 ? `${p.t} ×${p.n}` : p.t).join(', ') + (wu && work.length ? ` · +${wu} warm-up` : '');
 }
 const topW = e => Math.max(0, ...e.sets.filter(s => !s.is_warmup).map(s => s.weight_kg));
-const entryItem = e => `<button class="entry" data-entry="${esc(e.id)}"><b>${esc(e.exercise.name)}</b><span class="r">${topW(e) ? kg(topW(e)) + ' kg' : ''}</span><span class="s">${esc(summ(e.sets))}${e.notes ? ' · ' + esc(e.notes) : ''}</span></button>`;
+const wTxt = (ex, w) => (w > 0 ? stk(ex, w) + kg(w) + ' kg' : '');
+const entryItem = e => `<button class="entry" data-det="${esc(e.id)}" aria-expanded="false"><b>${esc(e.exercise.name)}</b><span class="r">${wTxt(e.exercise, topW(e))}</span><span class="s">${esc(summ(e.sets))}${e.notes ? ' · ' + esc(e.notes) : ''}</span></button>`;
 const resultItem = r => `<button class="entry" data-result="${esc(r.id)}"><b>${esc(r.title)}<span class="tag">${SCALE[r.scale]}</span></b><span class="r">${esc(r.score)}</span><span class="s">${esc(short(r.description))}${r.notes ? ' · ' + esc(r.notes) : ''}</span></button>`;
 
 // WOD ranking (mirror of app/scoring.py): smaller key = better
@@ -162,24 +188,69 @@ function sesWhen(s) {
 function sesCard(s) {
   const { es, rs } = sesItems(s.id);
   const what = [es.length && plural(es.length, 'lift'), rs.length && plural(rs.length, 'WOD')].filter(Boolean).join(', ') || 'Nothing logged yet';
-  return `<button class="entry" data-ses="${esc(s.id)}"><b>${esc(sesTitle(s))}</b><span class="r">${esc(sesDur(s))}</span><span class="s">${esc(fd(s.performed_on))} · ${esc(what)}</span></button>`;
+  return `<button class="entry" data-ses="${esc(s.id)}"><b>${esc(sesTitle(s))}</b><span class="s">${esc([fd(s.performed_on), what, sesDur(s)].filter(Boolean).join(' · '))}</span></button>`;
 }
-const liftRow = e => `<div class="sitem">${entryItem(e)}<button class="ghost det-btn" data-det="${esc(e.id)}" aria-expanded="false">Details</button><div class="card det" id="det-${esc(e.id)}" hidden></div></div>`;
+const liftRow = e => `<div class="sitem">${entryItem(e)}<div class="card det" hidden></div></div>`;
 function renderSession() {
   const s = curS();
   $('#s-start').hidden = !!s; $('#s-open').hidden = !s;
-  if (!s) {
-    if (!$('#s-date').value) $('#s-date').value = today();
-    $('#s-recent').innerHTML = [...S.sessions].sort(sesOrder).slice(0, 8).map(sesCard).join('') || '<p class="mute">No sessions yet. Start your first one.</p>';
-    return;
-  }
+  if (!s) { renderStart(); return; }
   $('#s-name').textContent = sesTitle(s);
   $('#s-when').textContent = sesWhen(s);
   $('#s-finish').hidden = !s.started_at || !!s.ended_at;
+  $('#s-again').hidden = !s.ended_at || !S.entries.some(e => e.session_id === s.id);
   const { es, rs } = sesItems(s.id);
   $('#s-items').innerHTML = [...es.map(e => ({ t: e.created_at, h: liftRow(e) })), ...rs.map(r => ({ t: r.created_at, h: resultItem(r) }))]
-    .sort((a, b) => a.t.localeCompare(b.t)).map(x => x.h).join('') || '<p class="mute">Nothing logged yet. Add your first lift.</p>';
-  $('#s-body').hidden = E.open; $('#l-editor').hidden = !E.open;
+    .sort((a, b) => a.t.localeCompare(b.t)).map(x => x.h).join('') || (planned().length ? '' : '<p class="mute">Nothing logged yet. Add your first lift.</p>');
+  renderPlan();
+  $('#s-main').hidden = E.open; $('#l-editor').hidden = !E.open;
+}
+
+// ---- first screen: this week, start, repeat, latest record
+const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+function renderStart() {
+  if (!$('#s-date').value) $('#s-date').value = today();
+  const now = new Date(), mon = daysAgo((now.getDay() + 6) % 7);
+  $('#s-day').textContent = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const days = WD.map((n, i) => { const d = new Date(mon); d.setDate(d.getDate() + i); return { n, d: iso(d), dd: d.getDate() }; });
+  const on = new Set(S.sessions.filter(x => x.performed_on >= days[0].d && x.performed_on <= days[6].d).map(x => x.performed_on));
+  $('#s-week').innerHTML = `<div class="week" aria-hidden="true">${days.map(x => `<span class="${on.has(x.d) ? 'on' : ''}${x.d === today() ? ' now' : ''}">${x.n}<i>${x.dd}</i></span>`).join('')}</div>` +
+    `<p class="mute wsum">${on.size ? `Trained ${plural(on.size, 'day')} this week` : 'No sessions this week yet'}</p>`;
+  const again = repeatable();
+  $('#s-repeat').innerHTML = again.map(x => `<div class="rep"><span><b>${esc(sesTitle(x))}</b><span class="mute">${esc(liftsOf(x.id).map(e => e.exercise.name).join(', '))}</span></span><button data-again="${esc(x.id)}" aria-label="Repeat ${esc(sesTitle(x))}">Repeat</button></div>`).join('');
+  const rec = latestRecord();
+  $('#s-rec').innerHTML = rec ? `<button class="best" data-lift="${rec.e.exercise.id}"><span class="mute">Latest record · ${esc(fd(rec.e.performed_on))}</span><span></span><b>${esc(rec.e.exercise.name)}</b><span class="r">${stk(rec.e.exercise, rec.set.weight_kg)}${kg(rec.set.weight_kg)} kg × ${rec.set.reps}</span></button>` : '';
+  $('#s-recent').innerHTML = [...S.sessions].sort(sesOrder).slice(0, 6).map(sesCard).join('') || '<p class="mute">No sessions yet. Start your first one.</p>';
+}
+const liftsOf = id => { const seen = new Set(); return S.entries.filter(e => e.session_id === id).sort(byCreated).filter(e => !seen.has(e.exercise.id) && seen.add(e.exercise.id)); };
+/** Titled sessions of the last six weeks, the one you did longest ago first: the likely next one. */
+function repeatable() {
+  const from = iso(daysAgo(42)), seen = new Set(), out = [];
+  for (const s of [...S.sessions].sort(sesOrder)) {
+    const k = norm(s.title);
+    if (s.performed_on < from || !k || seen.has(k) || !liftsOf(s.id).length) continue;
+    seen.add(k); out.push(s);
+  }
+  return out.reverse().slice(0, 2);
+}
+/** The newest lift that was a record when it was logged, and still is. */
+function latestRecord() {
+  const by = {}; let last = null;
+  for (const e of [...S.entries].sort((a, b) => a.performed_on.localeCompare(b.performed_on) || byCreated(a, b))) {
+    const r = newRecord(e.sets, by[e.exercise.id]);
+    if (r?.set && rmBest(S.bests[e.exercise.id]?.rep_maxes || [], r.set.reps)?.weight_kg === r.set.weight_kg) last = { e, set: r.set };
+    by[e.exercise.id] = addToBests(by[e.exercise.id], e.sets, e.performed_on);
+  }
+  return last;
+}
+// ---- the plan of a repeated session: a list on this device, never saved as training (ADR 0021)
+const plan = () => { const p = LS.get('klift.plan', null); return p && p.sid === S.cur ? p : null; };
+const planned = () => { const p = plan(); return p ? p.ex.filter(id => S.exId.has(id) && !S.entries.some(e => e.session_id === p.sid && e.exercise.id === id)) : []; };
+function renderPlan() {
+  $('#s-plan').innerHTML = planned().map(id => {
+    const ex = S.exId.get(id), last = lastBefore(id, curS());
+    return `<div class="rep"><span><b>${esc(ex.name)}</b><span class="mute">${last ? 'Last time: ' + esc(summ(last.sets)) : 'Planned'}</span></span><span class="btns"><button data-plan="${id}">Log</button><button class="ghost" data-skip="${id}" aria-label="Skip ${esc(ex.name)}">Skip</button></span></div>`;
+  }).join('');
 }
 async function openSession(id) {
   if (!(await settleLift())) return false;
@@ -189,15 +260,20 @@ async function openSession(id) {
   return true;
 }
 function closeSession() { S.cur = null; LS.set('klift.cur', null); E.open = false; saveDraft(); renderSession(); scrollTo(0, 0); }
-async function startSession() {
-  const d = $('#s-date').value || today();
-  busy('#s-go', true);
+async function startSession({ d = today(), title = '', again = null } = {}) {
+  const btns = ['#s-go', '#s-go-past', '#s-again']; btns.forEach(b => busy(b, true));
   try {  // times come from this device's clock, so start and finish are always in order
-    const s = await api('/sessions', { method: 'POST', body: { performed_on: d, title: $('#s-title').value.trim(),
-      started_at: d === today() ? new Date().toISOString() : null } });
-    S.sessions.push(s); $('#s-title').value = ''; $('#s-date').value = today();
+    const s = await api('/sessions', { method: 'POST', body: { performed_on: d, title, started_at: d === today() ? new Date().toISOString() : null } });
+    S.sessions.push(s); $('#s-title').value = ''; $('#s-date').value = today(); $('#s-form').hidden = true;
+    LS.set('klift.plan', again ? { sid: s.id, ex: liftsOf(again).map(e => e.exercise.id) } : null);
     openSession(s.id);
-  } catch (e) { toast(e.message); } finally { busy('#s-go', false); }
+  } catch (e) { toast(e.message); } finally { btns.forEach(b => busy(b, false)); }
+}
+async function repeatSession(id) {
+  const from = ses(id); if (!from || !(await settleLift())) return;
+  const open = S.sessions.find(x => x.id !== id && x.performed_on === today() && x.started_at && !x.ended_at && x.title === from.title && !S.entries.some(e => e.session_id === x.id));
+  if (open) { LS.set('klift.plan', { sid: open.id, ex: liftsOf(id).map(e => e.exercise.id) }); openSession(open.id); return; }  // started, nothing in it yet
+  startSession({ title: from.title, again: id });
 }
 async function finishSession() {
   const s = curS(); if (!s) return;
@@ -246,7 +322,8 @@ async function deleteSession() {
     await api('/sessions/' + s.id, { method: 'DELETE' });
     S.sessions = S.sessions.filter(x => x.id !== s.id);
     S.entries = S.entries.filter(x => x.session_id !== s.id); S.results = S.results.filter(x => x.session_id !== s.id);
-    recCache.clear(); closeSession(); refresh(); toast('Session deleted');
+    closeSession(); refresh(); toast('Session deleted');
+    for (const id of new Set(es.map(e => e.exercise.id))) refreshBests(id);
   } catch (e) { toast(e.message); } finally { busy('#se-del', false); }
 }
 
@@ -256,18 +333,17 @@ function recordsOf(exId) {
   if (!recCache.has(exId)) recCache.set(exId, api(`/exercises/${exId}/records`).catch(e => { recCache.delete(exId); throw e; }));
   return recCache.get(exId);
 }
-const rmBest = (rms, n) => rms.filter(m => m.reps >= n)
-  .reduce((b, m) => (!b || m.weight_kg > b.weight_kg || (m.weight_kg === b.weight_kg && m.performed_on < b.performed_on) ? m : b), null);
 const lastBefore = (exId, s, notId) => S.entries
   .filter(e => e.exercise.id === exId && e.id !== notId && e.session_id !== s?.id && (!s || e.performed_on <= s.performed_on))
   .sort((a, b) => b.performed_on.localeCompare(a.performed_on) || b.created_at.localeCompare(a.created_at))[0];
 const setLine = x => `<li>${x.weight_kg > 0 ? `${kg(x.weight_kg)} kg × ${x.reps}` : `${x.reps} reps`}${x.side ? ` ${x.side}` : ''}${x.rpe != null ? ` @${x.rpe}` : ''}${x.is_warmup ? ' <span class="tag w">Warm-up</span>' : ''}</li>`;
-async function showDetails(box, exId, s, notId) {
+async function showDetails(box, exId, s, notId, editable) {
   const last = lastBefore(exId, s, notId), ls = last && ses(last.session_id);
   box.innerHTML = '<h4>Last time</h4>' + (last
     ? `<p class="mute">${esc(fd(last.performed_on))}${ls?.title ? ' · ' + esc(ls.title) : ''}</p><ol class="lsets">${last.sets.map(setLine).join('')}</ol>${last.notes ? `<p class="mute">${esc(last.notes)}</p>` : ''}`
     : '<p class="mute">Nothing logged before this</p>') +
     '<div class="kpis rm"><div><span class="mute">1RM</span><b>…</b></div><div><span class="mute">3RM</span><b>…</b></div></div>';
+  if (editable) box.insertAdjacentHTML('afterbegin', `<div class="btns"><button data-entry="${esc(notId)}">Edit lift</button><a class="btn" href="#records/${exId}">Records</a></div>`);
   box.hidden = false;
   try {
     const rec = await recordsOf(exId);
@@ -282,11 +358,11 @@ async function showDetails(box, exId, s, notId) {
 function toggleDetails(btn, box, exId, s, notId) {
   const on = box.hidden;
   btn.setAttribute('aria-expanded', String(on));
-  if (on) showDetails(box, exId, s, notId); else box.hidden = true;
+  if (on) showDetails(box, exId, s, notId, true); else box.hidden = true;
 }
 
 // ---------- lift editor (inside a session) ------------------------------------------
-let E = { open: false };
+let E = { open: false, pick: false };
 function saveDraft() {
   LS.set('klift.draft', { id: L.id, sid: L.sid, exId: L.ex?.id ?? null, sets: L.sets, notes: L.notes, open: E.open });
 }
@@ -294,61 +370,90 @@ function restoreDraft() {
   const d = LS.get('klift.draft', null);
   if (!d || !d.open || !d.sid || d.sid !== S.cur || (d.id && !S.entries.some(e => e.id === d.id))) return;
   L = { id: d.id || null, sid: d.sid, ex: S.exId.get(d.exId) || null, sets: d.sets?.length ? d.sets : [blankSet()], notes: d.notes || '' };
-  E.open = true;
+  E.open = true; E.pick = !L.ex;
+}
+/** Will this set be saved? Suggestions count only when they are ticked. */
+const counts = s => int(s.r) > 0 && (!s.pre || s.done);
+function renderSaveBtn() {
+  const n = L.sets.filter(counts).length;
+  $('#l-save').textContent = L.id ? 'Update lift' : n ? `Save ${plural(n, 'set')}` : 'Save lift';
+}
+function suggest(ex) {
+  const last = lastBefore(ex.id, curS(), L.id);
+  return last ? setsIn(last.sets).map(s => ({ ...s, rpe: '', done: false, pre: true })) : [blankSet()];
+}
+/** Keep the set in hand between the pinned bar and the keyboard (or the tabs). */
+function showRow() {
+  const row = $('#l-sets .act'); if (!row || $('#l-main').hidden) return;
+  const vv = window.visualViewport, b = row.getBoundingClientRect(), top = $('#l-plat').getBoundingClientRect().bottom + 8;
+  const end = Math.min(vv ? vv.offsetTop + vv.height : innerHeight, $('nav.tabs .wrap').getBoundingClientRect().top) - 8;
+  if (b.top < top) scrollBy(0, b.top - top); else if (b.bottom > end) scrollBy(0, Math.min(b.bottom - end, b.top - top));
 }
 function renderSets() {
   const uni = !!L.ex?.unilateral, cls = 'set' + (uni ? ' uni' : '');
   $('#l-sets').innerHTML = `<div class="${cls} head"><span>Done</span><span>kg</span><span>Reps</span><span>RPE</span>${uni ? '<span>Side</span>' : ''}<span>Warm</span><span></span></div>` +
-    L.sets.map((s, i) => `<div class="${cls}"><button class="done" data-done="${i}" aria-pressed="${!!s.done}" aria-label="Set ${i + 1} done">${s.done ? CHECK : i + 1}</button>` +
+    L.sets.map((s, i) => `<div class="${cls}${s.pre && !s.done ? ' pre' : ''}${i === act ? ' act' : ''}" data-row="${i}"><button class="done" data-done="${i}" aria-pressed="${!!s.done}" aria-label="Set ${i + 1} done">${s.done ? CHECK : i + 1}</button>` +
       `<input data-i="${i}" data-k="w" inputmode="decimal" value="${esc(s.w)}" placeholder="kg" aria-label="Set ${i + 1} weight in kg">` +
       `<input data-i="${i}" data-k="r" inputmode="numeric" value="${esc(s.r)}" placeholder="reps" aria-label="Set ${i + 1} reps">` +
       `<input data-i="${i}" data-k="rpe" inputmode="decimal" value="${esc(s.rpe)}" placeholder="RPE" aria-label="Set ${i + 1} RPE">` +
       (uni ? `<button class="tog" data-side="${i}" aria-pressed="${!!s.side}" aria-label="Set ${i + 1} side">${s.side || '–'}</button>` : '') +
       `<button class="tog" data-wu="${i}" aria-pressed="${!!s.wu}" aria-label="Set ${i + 1} is a warm-up">W</button>` +
       `<button class="x" data-del="${i}" aria-label="Remove set ${i + 1}">×</button></div>`).join('');
+  renderSaveBtn();
+}
+function setAct(i) {
+  act = i; $$('#l-sets [data-row]').forEach(x => x.classList.toggle('act', +x.dataset.row === act)); drawBar();
 }
 function renderLast() {
-  const e = L.ex && lastBefore(L.ex.id, curS(), L.id);
-  $('#l-last').textContent = e ? `Last time (${fd(e.performed_on)}): ${summ(e.sets)}` : (L.ex ? `First time logging ${L.ex.name}.` : '');
+  const e = L.ex && lastBefore(L.ex.id, curS(), L.id), sug = L.sets.some(s => s.pre && !s.done);
+  $('#l-last').textContent = e ? (sug ? `Faded sets are from ${fd(e.performed_on)}. Tick the ones you do.` : `Last time (${fd(e.performed_on)}): ${summ(e.sets)}`)
+    : L.ex ? `First time logging ${L.ex.name}` : '';
 }
-function renderDetBtn() {
-  $('#l-det-open').hidden = !L.ex; $('#l-det').hidden = true; $('#l-det-open').setAttribute('aria-expanded', 'false');
+function renderMore(on) {
+  $('#l-more').hidden = !on; $('#l-name').setAttribute('aria-expanded', String(on));
+  if (on) showDetails($('#l-det'), L.ex.id, curS(), L.id);
 }
 function renderRecent() {
-  const seen = new Set(), names = [];
-  for (const e of [...S.entries].sort((a, b) => b.created_at.localeCompare(a.created_at))) {
-    if (!seen.has(e.exercise.id) && S.exId.has(e.exercise.id)) { seen.add(e.exercise.id); names.push(S.exId.get(e.exercise.id)); }
-    if (names.length >= 8) break;
+  const seen = new Set(), rows = [];
+  for (const e of [...S.entries].sort((a, b) => b.performed_on.localeCompare(a.performed_on) || byCreated(b, a))) {
+    if (!seen.has(e.exercise.id) && S.exId.has(e.exercise.id)) { seen.add(e.exercise.id); rows.push({ ex: S.exId.get(e.exercise.id), e }); }
+    if (rows.length >= 12) break;
   }
-  if (!names.length) ['Snatch', 'Clean & jerk', 'Power clean', 'Front squat', 'Back squat'].forEach(n => { const e = S.ex.find(x => x.name === n && !x.custom); if (e) names.push(e); });
-  $('#l-recent').innerHTML = names.map(e => `<button data-pick="${e.id}">${esc(e.name)}</button>`).join('');
+  if (!rows.length) ['Snatch', 'Clean & jerk', 'Power clean', 'Front squat', 'Back squat'].forEach(n => { const ex = S.ex.find(x => x.name === n && !x.custom); if (ex) rows.push({ ex }); });
+  $('#l-recent').innerHTML = `<h3>${rows[0]?.e ? 'Recent lifts' : 'Common lifts'}</h3>` + rows.map(({ ex, e }) => `<button class="entry" data-pick="${ex.id}"><b>${esc(ex.name)}</b><span class="r">${e ? wTxt(ex, topW(e)) : ''}</span>${e ? `<span class="s">${esc(fd(e.performed_on))}</span>` : ''}</button>`).join('');
 }
 function renderLiftForm() {
-  $('#l-edh').textContent = L.id ? 'Edit lift' : 'Add lift';
-  $('#l-q').value = L.ex ? L.ex.name : '';
+  $('#l-pickbox').hidden = !E.pick; $('#l-main').hidden = E.pick || !L.ex;
+  $('#l-edh').textContent = L.ex ? 'Change exercise' : 'Add lift';
+  $('#l-q').value = ''; $('#l-new').hidden = true; hideList();
+  if (!L.ex) return;
+  $('#l-ex').textContent = L.ex.name;
   $('#l-notes').value = L.notes;
   $('#l-del').hidden = !L.id;
-  $('#l-save').textContent = L.id ? 'Update lift' : 'Save lift';
-  $('#l-new').hidden = true;
-  renderMusLine(); renderDetBtn(); renderRest();
+  renderMore(false); renderMusLine(); renderRest(); renderRack();
   act = Math.min(act, L.sets.length - 1);
   renderSets(); renderLast(); drawBar();
 }
-function openEditor(entry) {
+function openEditor(entry, ex) {
   const s = curS(); if (!s) return;
   L = entry
     ? { id: entry.id, sid: s.id, ex: S.exId.get(entry.exercise.id) || entry.exercise, notes: entry.notes || '',
       sets: setsIn(entry.sets) }
     : { id: null, sid: s.id, ex: null, sets: [blankSet()], notes: '' };
-  E.open = true; act = 0; saveDraft(); renderLiftForm(); renderSession(); scrollTo(0, 0);
+  E.open = true; E.pick = !L.ex; act = 0; onBar = null; saveDraft(); renderLiftForm(); renderSession(); scrollTo(0, 0);
+  if (ex) selectEx(ex);
 }
 function closeEditor() {
-  E.open = false; L = { id: null, sid: S.cur, ex: null, sets: [blankSet()], notes: '' }; act = 0;
+  E.open = E.pick = false; L = { id: null, sid: S.cur, ex: null, sets: [blankSet()], notes: '' }; act = 0;
   saveDraft(); renderSession(); scrollTo(0, 0);
 }
 function selectEx(e) {
-  L.ex = e; $('#l-q').value = e.name; hideList(); $('#l-new').hidden = true;
-  renderMusLine(); renderDetBtn(); renderRest(); renderSets(); renderLast(); drawBar(); saveDraft();
+  // the sets of the last time come along, unless something was already typed for this lift
+  const fresh = !L.id && !L.sets.some(s => (s.pre ? s.done : s.w || s.r || s.rpe));
+  L.ex = e; E.pick = false; onBar = null;
+  recordsOf(e.id).catch(() => {});  // ready for Details
+  if (fresh) { L.sets = suggest(e); act = 0; }
+  renderLiftForm(); saveDraft(); scrollTo(0, 0);
 }
 function search(q) {
   const n = norm(q); if (!n) return [];
@@ -379,7 +484,7 @@ const setsIn = sets => sets.map(x => ({ w: x.weight_kg ? String(x.weight_kg) : '
 function liftDirty() {
   if (!E.open) return false;
   const was = L.id && S.entries.find(e => e.id === L.id);
-  if (!was) return !!L.notes.trim() || L.sets.some(s => s.w || s.r || s.rpe);
+  if (!was) return !!L.notes.trim() || L.sets.some(s => (s.pre ? s.done : s.w || s.r || s.rpe));
   const key = (ex, notes, sets) => JSON.stringify([ex, notes.trim(), setsOut(sets)]);
   return key(L.ex?.id, L.notes, L.sets) !== key(was.exercise.id, was.notes || '', setsIn(was.sets));
 }
@@ -392,19 +497,44 @@ async function settleLift() {
 }
 async function saveLift() {
   if (!L.ex) { toast('Pick an exercise from the list'); $('#l-q').focus(); return false; }
-  const sets = setsOut(L.sets).filter(s => s.reps > 0);
-  if (!sets.length) { toast('Add reps to at least one set'); return false; }
+  const sets = setsOut(L.sets.filter(counts));
+  if (!sets.length) { toast(L.sets.some(s => !s.pre && s.w) || !L.sets.some(s => s.pre) ? 'Add reps to at least one set' : 'Tick the sets you did first'); return false; }
   if (sets.some(s => s.rpe != null && (s.rpe < 1 || s.rpe > 10))) { toast('RPE runs from 1 to 10'); return false; }
   const body = { session_id: L.sid, exercise_id: L.ex.id, notes: L.notes.trim(), sets };
   busy('#l-save', true);
   try {
     const was = !!L.id;
     const saved = was ? await api('/entries/' + L.id, { method: 'PUT', body }) : await api('/entries', { method: 'POST', body });
-    upsert(S.entries, saved); recCache.delete(saved.exercise.id);
+    const ex = saved.exercise, rec = newRecord(saved.sets, S.bests[ex.id]);  // against everything logged before this save
+    upsert(S.entries, saved);
+    if (was) refreshBests(ex.id); else { recCache.delete(ex.id); S.bests[ex.id] = addToBests(S.bests[ex.id], saved.sets, saved.performed_on); }
     closeEditor(); refresh();
-    toast(was ? 'Lift updated' : `Saved ${saved.exercise.name}`);
+    if (rec) celebrateLift(ex, rec, saved.performed_on); else toast(was ? 'Lift updated' : `Saved ${ex.name}`);
     return true;
   } catch (e) { toast(e.message); return false; } finally { busy('#l-save', false); }
+}
+/** After an edit or a delete a best can go down, so ask the server. */
+async function refreshBests(id) {
+  recCache.delete(id);
+  try {
+    const { rep_maxes, best_reps_bodyweight } = await recordsOf(id);
+    if (rep_maxes.length || best_reps_bodyweight) S.bests[id] = { rep_maxes, best_reps_bodyweight }; else delete S.bests[id];
+    refresh(); keepCopy();
+  } catch { /* the next start loads them again */ }
+}
+async function shareRecord(c) {
+  busy('#rec-share', true);
+  try {
+    const f = new File([await recordImage(c)], `klift-${norm(c.title).replace(/ /g, '-')}.png`, { type: 'image/png' });
+    if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] }); else saveFile(f, f.name);
+  } catch (e) { if (e.name !== 'AbortError') toast(e.message); } finally { busy('#rec-share', false); }
+}
+function celebrateLift(ex, { set, old, reps, oldReps }, day) {
+  $('#toast').hidden = true;
+  showRecord(set
+    ? { title: ex.name, day: fullDay(day), big: kg(set.weight_kg), unit: `kg × ${set.reps}`, gain: `+${kg(set.weight_kg - old.weight_kg)} kg`, when: fd(day),
+      old: `Old best: ${kg(old.weight_kg)} kg × ${old.reps}, ${fd(old.performed_on)}`, plates: isBarbell(ex) ? plates(set.weight_kg, +S.set.bar)?.out ?? null : null }
+    : { title: ex.name, day: fullDay(day), big: String(reps), unit: 'reps', gain: `+${reps - oldReps}`, when: fd(day), old: `Old best: ${oldReps} reps`, plates: null }, { onShare: shareRecord });
 }
 const entryBody = e => ({ session_id: e.session_id, performed_on: e.performed_on, exercise_id: e.exercise.id, notes: e.notes,
   sets: e.sets.map(({ weight_kg, reps, rpe, side, is_warmup }) => ({ weight_kg, reps, rpe, side, is_warmup })) });
@@ -412,9 +542,9 @@ async function deleteLift() {
   const e = S.entries.find(x => x.id === L.id); if (!e) return;
   try {
     await api('/entries/' + e.id, { method: 'DELETE' });
-    S.entries = S.entries.filter(x => x.id !== e.id); recCache.delete(e.exercise.id);
-    closeEditor(); refresh();
-    toast('Lift deleted', async () => { upsert(S.entries, await api('/entries', { method: 'POST', body: entryBody(e) })); recCache.delete(e.exercise.id); refresh(); toast('Restored'); });
+    S.entries = S.entries.filter(x => x.id !== e.id);
+    closeEditor(); refresh(); refreshBests(e.exercise.id);
+    toast('Lift deleted', async () => { upsert(S.entries, await api('/entries', { method: 'POST', body: entryBody(e) })); refresh(); refreshBests(e.exercise.id); toast('Restored'); });
   } catch (err) { toast(err.message); }
 }
 async function editLift(e) {
@@ -435,7 +565,18 @@ async function editLift(e) {
 function initLift() {
   $('#barkg').value = S.set.bar;
   $('#barkg').onchange = e => { S.set.bar = e.target.value; LS.set('klift.settings', S.set); drawBar(); renderPct(); };
-  $('#s-go').onclick = startSession;
+  $('#s-go').onclick = () => startSession();
+  $('#s-past').onclick = () => { const on = $('#s-form').hidden; $('#s-form').hidden = !on; $('#s-past').setAttribute('aria-expanded', String(on)); };
+  $('#s-go-past').onclick = () => startSession({ d: $('#s-date').value || today(), title: $('#s-title').value.trim() });
+  $('#s-wod').onclick = () => startWodIn(null);
+  $('#s-again').onclick = () => repeatSession(S.cur);
+  $('#s-repeat').onclick = e => { const b = e.target.closest('[data-again]'); if (b) repeatSession(b.dataset.again); };
+  $('#s-rec').onclick = e => { const b = e.target.closest('[data-lift]'); if (b) location.hash = 'records/' + b.dataset.lift; };
+  $('#s-plan').onclick = e => {
+    const a = e.target.closest('[data-plan]'), b = e.target.closest('[data-skip]');
+    if (a) openEditor(null, S.exId.get(+a.dataset.plan));
+    if (b) { const p = plan(); LS.set('klift.plan', { ...p, ex: p.ex.filter(id => id !== +b.dataset.skip) }); renderSession(); }
+  };
   $('#s-finish').onclick = finishSession;
   $('#s-close').onclick = async () => { if (await settleLift()) closeSession(); };
   $('#s-edit-open').onclick = () => openSesEdit($('#s-edit').hidden);
@@ -444,11 +585,15 @@ function initLift() {
   $('#se-del').onclick = deleteSession;
   $('#s-add-lift').onclick = () => openEditor(null);
   $('#s-add-wod').onclick = () => startWodIn(curS());
-  $('#l-det-open').onclick = () => L.ex && toggleDetails($('#l-det-open'), $('#l-det'), L.ex.id, curS(), L.id);
+  $('#l-name').onclick = () => renderMore($('#l-more').hidden);
+  $('#l-change').onclick = () => { E.pick = true; renderLiftForm(); scrollTo(0, 0); };
+  $('#l-pick-x').onclick = () => { if (L.ex) { E.pick = false; renderLiftForm(); } else closeEditor(); };
+  $('#l-rack').onclick = e => { const b = e.target.closest('button'); if (b) nudge(b.dataset.add ? +b.dataset.add * 2 : +b.dataset.step); };
+  $('#barbox').onclick = e => { const b = e.target.closest('[data-p]'); if (b) nudge(-2 * b.dataset.p); };  // take a pair off
   $('#l-notes').oninput = e => { L.notes = e.target.value; saveDraft(); };
   const q = $('#l-q');
-  q.oninput = () => { if (L.ex && q.value !== L.ex.name) { L.ex = null; renderMusLine(); renderDetBtn(); renderRest(); renderSets(); drawBar(); renderLast(); saveDraft(); } showList(); };
-  q.onfocus = () => { if (!L.ex) showList(); };
+  q.oninput = showList;
+  q.onfocus = showList;
   q.onblur = () => setTimeout(hideList, 150);
   q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#l-list [data-ex]')?.click(); } if (e.key === 'Escape') hideList(); };
   $('#l-list').addEventListener('mousedown', e => e.preventDefault());
@@ -471,22 +616,31 @@ function initLift() {
   const sets = $('#l-sets');
   sets.addEventListener('input', e => {
     const t = e.target; if (!t.dataset.k) return;
-    L.sets[+t.dataset.i][t.dataset.k] = t.value; act = +t.dataset.i; saveDraft();
+    const s = L.sets[+t.dataset.i]; s[t.dataset.k] = t.value; act = +t.dataset.i;
+    if (s.pre) { s.pre = false; t.closest('.set').classList.remove('pre'); }  // typed: yours now
+    renderSaveBtn(); saveDraft();
     if (t.dataset.k === 'w') drawBar();
   });
-  sets.addEventListener('focusin', e => { if (e.target.dataset.i) { act = +e.target.dataset.i; drawBar(); } });
+  sets.addEventListener('focusin', e => { if (e.target.dataset.i) { setAct(+e.target.dataset.i); requestAnimationFrame(showRow); } });
   sets.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.del) {
-      L.sets.splice(+b.dataset.del, 1); if (!L.sets.length) L.sets.push(blankSet());
-      act = Math.min(act, L.sets.length - 1); renderSets(); drawBar(); saveDraft();
+      const i = +b.dataset.del, was = L.sets, lift = L, draw = () => { act = Math.min(act, L.sets.length - 1); renderSets(); renderLast(); drawBar(); saveDraft(); };
+      L.sets = was.filter((_, k) => k !== i); if (!L.sets.length) L.sets.push(blankSet());
+      draw();
+      const gone = was[i];
+      if (gone.w || gone.r) toast(`Set ${i + 1} removed`, async () => { if (L !== lift || !E.open) return; L.sets.splice(Math.min(i, L.sets.length), 0, gone); L.sets = L.sets.filter(x => x === gone || x.w || x.r || x.rpe); draw(); });
     } else if (b.dataset.wu) {
-      const s = L.sets[+b.dataset.wu]; s.wu = !s.wu; b.setAttribute('aria-pressed', String(s.wu)); saveDraft();
+      const s = L.sets[+b.dataset.wu]; s.wu = !s.wu; b.setAttribute('aria-pressed', String(s.wu)); setAct(+b.dataset.wu); saveDraft();
     } else if (b.dataset.done) {  // ADR 0019: marking a set done starts its rest
-      const i = +b.dataset.done, s = L.sets[i]; s.done = !s.done; saveDraft(); renderSets();
+      const i = +b.dataset.done, s = L.sets[i]; s.done = !s.done;
+      const next = L.sets.findIndex((x, k) => k > i && !x.done);
+      act = s.done && next > 0 && int(s.r) ? next : i;  // the bar now shows what to load for the next set
+      saveDraft(); renderSets(); renderLast(); drawBar();
       const r = s.done ? restFor(L.ex, s.wu) : 0;
-      if (r) startTimer(r, `${L.ex?.name || 'Rest'} · ${s.wu ? 'warm-up' : 'set ' + (i + 1)}`);
-      $(`#l-sets [data-done="${i}"]`)?.focus();
+      if (r) startTimer(r, `${s.wu ? 'Warm-up' : 'Set ' + (i + 1)} · ${L.ex?.name || 'Rest'}`);
+      if (s.done && !int(s.r)) { $(`#l-sets [data-i="${i}"][data-k="r"]`)?.focus(); toast('Add the reps for this set'); }
+      else $(`#l-sets [data-done="${i}"]`)?.focus();
     } else if (b.dataset.side) {
       const s = L.sets[+b.dataset.side]; s.side = s.side === null ? 'L' : s.side === 'L' ? 'R' : null;
       b.textContent = s.side || '–'; b.setAttribute('aria-pressed', String(!!s.side)); saveDraft();
@@ -494,9 +648,9 @@ function initLift() {
   });
   $('#l-add').onclick = () => {
     const l = L.sets[L.sets.length - 1] || blankSet();
-    L.sets.push({ w: l.w, r: l.r, rpe: '', side: l.side === 'L' ? 'R' : l.side === 'R' ? 'L' : null, wu: false, done: false });
+    L.sets.push({ w: l.w, r: l.r, rpe: '', side: l.side === 'L' ? 'R' : l.side === 'R' ? 'L' : null, wu: false, done: false, pre: false });
     act = L.sets.length - 1; renderSets(); drawBar(); saveDraft();
-    $(`#l-sets [data-i="${act}"][data-k="w"]`)?.focus();
+    if (!int(l.r)) $(`#l-sets [data-i="${act}"][data-k="w"]`)?.focus();  // a copied set needs no keyboard
   };
   $('#l-save').onclick = saveLift;
   $('#l-mus-open').onclick = () => { MM.edit = { p: [...L.ex.primary_muscles], s: [...L.ex.secondary_muscles] }; musPicker($('#l-mus-pick'), MM.edit); $('#l-mus').hidden = false; $('#l-mus-open').hidden = true; };
@@ -530,7 +684,7 @@ function restOptions(sel, value, withDefault) {
   sel.value = value == null ? '' : String(value);
 }
 function renderRest() {
-  const e = L.ex; $('#l-rest-l').hidden = !e;
+  const e = L.ex;
   if (e) restOptions($('#l-rest'), exRest(e), true);
 }
 async function saveExRest(ev) {
@@ -609,7 +763,7 @@ function renderWodForm() {
     $('#w-best').textContent = b.n ? `Your best: ${bestTxt(b)}. ${b.n} result${b.n > 1 ? 's' : ''} logged.` : 'First time logging this one.';
   }
   $$('#w-scale button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === W.scale)));
-  $('#w-cancel').hidden = $('#w-del').hidden = !W.id;
+  $('#w-del').hidden = !W.id; $('#w-h').textContent = W.id ? 'Edit result' : 'Log a WOD';
   $('#w-save').textContent = W.id ? 'Update result' : 'Save result';
   $('#w-keep').closest('label').hidden = !!W.id;
   renderScore();
@@ -621,7 +775,7 @@ function renderWodRecent() {
   $('#w-recent').innerHTML = [...g].map(([d, hs]) => `<div class="day"><h3>${esc(fd(d))}</h3>${hs.join('')}</div>`).join('') || '<p class="mute">No WODs logged yet</p>';
 }
 function resetWod() {
-  W = { id: null, sid: null, wodId: W.wodId, scale: 'rx', score: {} };
+  W = { id: null, sid: null, wodId: W.wodId, scale: 'rx', score: {}, back: 'session' };
   $('#w-date').value = today(); $('#w-rpe').value = ''; $('#w-notes').value = '';
   if (!W.wodId) { $('#w-title').value = ''; $('#w-text').value = ''; $('#w-keep').checked = false; }
   renderWodForm();
@@ -649,15 +803,25 @@ async function saveWod() {
       const nw = await api('/wods', { method: 'POST', body: { name: body.title, score_type: type, description: body.description } });
       S.wods.push(nw); body.wod_id = nw.id; W.wodId = String(nw.id); renderWodPicker();
     }
-    const was = !!W.id;
+    const was = !!W.id, best = body.wod_id && !was ? bests(body.wod_id).b[body.scale] : null, from = W.back;
     const saved = was ? await api('/wod-results/' + W.id, { method: 'PUT', body }) : await api('/wod-results', { method: 'POST', body });
     upsert(S.results, saved);
     if (!S.sessions.some(x => x.id === saved.session_id)) S.sessions.push(await api('/sessions/' + saved.session_id));
-    const prior = saved.wod_id ? bests(saved.wod_id).b[saved.scale] : null, back = !!inSes;
+    const back = !!inSes;
     resetWod(); refresh();
-    if (back) openSession(saved.session_id);
-    toast(was ? 'Result updated' : prior && prior.id === saved.id && bests(saved.wod_id).n > 1 ? `New best: ${saved.score}` : `Saved ${saved.title}: ${saved.score}`);
+    if (back && from === 'session') openSession(saved.session_id); else location.hash = from;
+    if (best && better(saved, best)) {
+      $('#toast').hidden = true;
+      showRecord({ title: `${saved.title} (${SCALE[saved.scale]})`, day: fullDay(saved.performed_on), big: saved.score, unit: '', gain: wodGain(saved, best), when: fd(saved.performed_on),
+        old: `Old best: ${best.score}, ${fd(best.performed_on)}`, plates: null }, { onShare: shareRecord });
+    } else toast(was ? 'Result updated' : `Saved ${saved.title}: ${saved.score}`);
   } catch (e) { toast(e.message); } finally { busy('#w-save', false); }
+}
+/** How much better, where one number says it. */
+function wodGain(n, o) {
+  if (n.score_type === 'time' && !n.capped && !o.capped) return `${fmt(o.time_s - n.time_s)} faster`;
+  const k = { reps: 'reps', load: 'load_kg', calories: 'amount', distance: 'amount' }[n.score_type];
+  return k ? `+${kg(n[k] - o[k])}${n.score_type === 'load' ? ' kg' : ''}` : '';
 }
 const resultBody = r => ({ session_id: ses(r.session_id) ? r.session_id : null, performed_on: r.performed_on, wod_id: r.wod_id, title: r.title, description: r.description, score_type: r.score_type,
   time_s: r.time_s, rounds: r.rounds, reps: r.reps, load_kg: r.load_kg, amount: r.amount, capped: r.capped, scale: r.scale, rpe: r.rpe, notes: r.notes });
@@ -665,19 +829,19 @@ async function deleteWod() {
   const r = S.results.find(x => x.id === W.id); if (!r) return;
   try {
     await api('/wod-results/' + r.id, { method: 'DELETE' });
-    S.results = S.results.filter(x => x.id !== r.id); resetWod(); refresh();
+    const to = W.back;
+    S.results = S.results.filter(x => x.id !== r.id); resetWod(); refresh(); location.hash = to;
     toast('Result deleted', async () => { upsert(S.results, await api('/wod-results', { method: 'POST', body: resultBody(r) })); refresh(); toast('Restored'); });
   } catch (err) { toast(err.message); }
 }
-function startWodIn(s) {
-  if (!s) return;
-  resetWod(); W.sid = s.id; $('#w-date').value = s.performed_on; renderWodForm();
+function startWodIn(s) {  // no session: the API puts it in that day's session (ADR 0016)
+  resetWod(); if (s) { W.sid = s.id; $('#w-date').value = s.performed_on; } renderWodForm();
   if (location.hash !== '#wod') location.hash = 'wod'; else scrollTo(0, 0);
 }
 function editResult(r) {
   W = { id: r.id, sid: r.session_id, wodId: r.wod_id ? String(r.wod_id) : '', scale: r.scale,
     score: { min: r.time_s ? String(Math.floor(r.time_s / 60)) : '', sec: r.time_s ? String(r.time_s % 60) : '', capped: r.capped,
-      reps: r.reps ?? '', rounds: r.rounds ?? '', load: r.load_kg ?? '', amount: r.amount ?? '' } };
+      reps: r.reps ?? '', rounds: r.rounds ?? '', load: r.load_kg ?? '', amount: r.amount ?? '' }, back: current() === 'wod' ? 'session' : current() };
   $('#w-date').value = r.performed_on; $('#w-rpe').value = r.rpe ?? ''; $('#w-notes').value = r.notes || '';
   if (!r.wod_id) { $('#w-title').value = r.title; $('#w-text').value = r.description; $('#w-type').value = r.score_type; }
   renderWodForm();
@@ -692,7 +856,7 @@ function initWod() {
   $('#w-score').addEventListener('change', e => { if (e.target.dataset.s === 'capped') { W.score.capped = e.target.checked; renderScore(); } });
   $('#w-scale').onclick = e => { const b = e.target.closest('button'); if (b) { W.scale = b.dataset.v; renderWodForm(); } };
   $('#w-save').onclick = saveWod;
-  $('#w-cancel').onclick = () => { const back = W.sid; W.id = null; resetWod(); if (back && S.cur === back) location.hash = 'session'; };
+  $('#w-cancel').onclick = () => { const to = W.back; resetWod(); location.hash = to; };
   $('#w-del').onclick = deleteWod;
   renderWodForm();
 }
@@ -721,7 +885,7 @@ function renderHistory() {
   $('#h-list').innerHTML = groups.slice(0, cut).map(x => `<div class="day">${head(x)}${x.items.map(i => i.h()).join('') ||
     '<p class="mute">Nothing logged in this session</p>'}</div>`).join('') +
     (cut < groups.length ? `<p class="mute">Showing the latest ${cut} of ${groups.length} sessions. Filter to find older ones.</p>` : '') ||
-    `<p class="mute">${S.entries.length + S.results.length ? 'Nothing matches that filter' : 'Nothing logged yet. Start a session on the Session tab.'}</p>`;
+    `<p class="mute">${S.entries.length + S.results.length ? 'Nothing matches that filter' : 'Nothing logged yet. Start a session on the Train tab.'}</p>`;
 }
 function saveFile(blob, name) {
   const url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -784,12 +948,10 @@ function renderImport() {
   if (last) $('#imp-last-t').textContent = `Last import: ${plural(last.entries, 'lift')}, ${fd(last.on)}.`;
   disarmUndo();
 }
-async function reloadLifts() {  // after an import or its undo: lifts, exercises and sessions all change
-  const [entries, ex, sessions] = await Promise.all([api('/entries?limit=2000'), api('/exercises'), api('/sessions?limit=5000')]);
-  Object.assign(S, { entries, ex, sessions, exId: new Map(ex.map(e => [e.id, e])) });
-  recCache.clear();
+async function reloadLifts() {  // after an import or its undo: lifts, exercises, sessions and bests all change
+  takeLog(await api('/bootstrap'));
   if (S.cur && !ses(S.cur)) { S.cur = null; E.open = false; LS.set('klift.cur', null); saveDraft(); }
-  refresh();
+  refresh(); keepCopy();
 }
 async function runImport() {
   busy('#imp-go', true);
@@ -837,36 +999,60 @@ function initImport() {
 
 // ---------- RECORDS -----------------------------------------------------------------
 let lastRec = null;
+const heaviest = rms => rms.reduce((b, m) => (!b || m.weight_kg > b.weight_kg || (m.weight_kg === b.weight_kg && m.reps > b.reps) ? m : b), null);
+const exOf = id => S.exId.get(id) || S.entries.find(e => e.exercise.id === id)?.exercise;
 async function renderRecords() {
-  $('#r-lifts').hidden = recMode !== 'lifts'; $('#r-wods').hidden = recMode !== 'wods'; $('#r-empty').hidden = true;
+  const id = +location.hash.split('/')[1] || null;
+  if (id) recMode = 'lifts';
+  $('#r-mode').hidden = !!id; $('#r-board').hidden = recMode !== 'lifts' || !!id; $('#r-wods').hidden = recMode !== 'wods'; $('#r-lifts').hidden = !id;
+  $('#r-empty').hidden = true;
   $$('#r-mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === recMode)));
   if (recMode === 'wods') return renderWodBests();
-  const ids = [...new Set(S.entries.map(e => e.exercise.id))].sort((a, b) => (S.use.get(b) || 0) - (S.use.get(a) || 0));
-  $('#r-empty').hidden = !!ids.length; $('#r-lifts').hidden = !ids.length;
-  if (!ids.length) return;
-  if (!ids.includes(recEx)) recEx = ids[0];
-  const name = id => S.exId.get(id)?.name || S.entries.find(e => e.exercise.id === id).exercise.name;
-  $('#r-ex').innerHTML = ids.map(id => `<option value="${id}"${id === recEx ? ' selected' : ''}>${esc(name(id))}</option>`).join('');
+  if (!id) { recEx = null; return renderBoard(); }
+  if (recEx !== id) { recEx = id; baseAuto = true; $('#r-title').textContent = exOf(id)?.name || 'Records'; for (const x of ['#r-kpis', '#r-rm', '#r-chart', '#p-table']) $(x).innerHTML = ''; }
   let rec;
-  try { rec = await api(`/exercises/${recEx}/records`); } catch (e) { toast(e.message); return; }
+  try { rec = await recordsOf(id); } catch (e) { toast(e.message); return; }
   if (rec.exercise.id !== recEx) return; // a newer selection is loading
   lastRec = rec;
-  const rm = rec.rep_maxes, one = rm.find(m => m.reps === 1), heaviest = rm.reduce((b, m) => (!b || m.weight_kg > b.weight_kg ? m : b), null);
+  const rm = rec.rep_maxes, one = rm.find(m => m.reps === 1), top = heaviest(rm);
   $('#r-title').textContent = one ? `${rec.exercise.name}: best single ${kg(one.weight_kg)} kg`
-    : heaviest ? `${rec.exercise.name}: best ${kg(heaviest.weight_kg)} kg × ${heaviest.reps}`
+    : top ? `${rec.exercise.name}: best ${kg(top.weight_kg)} kg × ${top.reps}`
     : rec.best_reps_bodyweight ? `${rec.exercise.name}: best set ${rec.best_reps_bodyweight} reps` : rec.exercise.name;
   const last = rec.sessions[rec.sessions.length - 1];
   $('#r-kpis').innerHTML = [['Sessions', rec.sessions.length], ['Last session', last ? fds(last.performed_on) : '—'],
     ['Last top set', last && last.top_weight_kg ? kg(last.top_weight_kg) + ' kg' : '—']]
     .map(([k, v]) => `<div><span class="mute">${k}</span><b>${esc(v)}</b></div>`).join('');
   $('#r-rm').innerHTML = rm.length
-    ? `<thead><tr><th>Reps</th><th>Best kg</th><th>Date</th><th>RPE</th></tr></thead><tbody>${rm.map(m => `<tr><td>${m.reps}</td><td><b>${kg(m.weight_kg)}</b></td><td>${esc(fds(m.performed_on))}</td><td>${m.rpe ?? '—'}</td></tr>`).join('')}</tbody>`
+    ? `<thead><tr><th>Reps</th><th>Best kg</th><th>Date</th><th>RPE</th></tr></thead><tbody>${rm.map(m => `<tr><td>${m.reps}</td><td><b>${stk(rec.exercise, m.weight_kg)}${kg(m.weight_kg)}</b></td><td>${esc(fds(m.performed_on))}</td><td>${m.rpe ?? '—'}</td></tr>`).join('')}</tbody>`
     : '<tbody><tr><td class="mute">No weighted working sets yet</td></tr></tbody>';
   chartR = rec.sessions.filter(s => s.top_weight_kg > 0).map(s => ({ d: s.performed_on, v: s.top_weight_kg }));
-  drawLine($('#r-chart'), chartR, []);
   for (const el of [$('#r-chart-h'), $('#r-chart')]) el.toggleAttribute('hidden', !chartR.length);  // no weighted sets: no empty chart
+  drawLine($('#r-chart'), chartR, []);
   if (baseAuto) $('#p-base').value = one ? kg(one.weight_kg) : '';
   renderPct();
+}
+/** Snatch, clean & jerk and their total (ADR 0022: real lifts only), then every other lift with its trend. */
+function renderBoard() {
+  const ids = Object.keys(S.bests).map(Number).filter(exOf);
+  $('#r-empty').hidden = !!ids.length; $('#r-board').hidden = !ids.length;
+  if (!ids.length) return;
+  const main = ['Snatch', 'Clean & jerk'].map(n => S.ex.find(e => e.name === n && !e.custom));
+  const best = main.map(e => (e && S.bests[e.id] ? rmBest(S.bests[e.id].rep_maxes, 1) : null));
+  const cell = (e, m) => `<a href="#records/${e.id}"><span>${esc(e.name)}</span><b>${kg(m.weight_kg)}</b>${stk(e, m.weight_kg)}</a>`;
+  $('#r-tot').innerHTML = best[0] || best[1] ? `<div class="tot">${main.map((e, i) => (best[i] ? cell(e, best[i]) : `<a href="#session"><span>${esc(e.name)}</span><b>–</b></a>`)).join('')}` +
+    (best[0] && best[1] ? `<a href="#records" aria-label="Total ${kg(best[0].weight_kg + best[1].weight_kg)} kg"><span>Total</span><b>${kg(best[0].weight_kg + best[1].weight_kg)}</b><span>kg</span></a>` : '<a href="#records"><span>Total</span><b>–</b><span>Log both lifts</span></a>') + '</div>' : '';
+  const tops = {};
+  for (const e of S.entries) { const w = topW(e); if (w > 0) { const t = (tops[e.exercise.id] ||= {}); t[e.performed_on] = Math.max(t[e.performed_on] || 0, w); } }
+  const rows = ids.filter(id => !main.some((e, i) => e && best[i] && e.id === id)).sort((a, b) => (S.use.get(b) || 0) - (S.use.get(a) || 0) || exOf(a).name.localeCompare(exOf(b).name));
+  $('#r-list').innerHTML = rows.map(id => {
+    const ex = exOf(id), b = S.bests[id], m = heaviest(b.rep_maxes);
+    return `<a class="lrow" href="#records/${id}"><b>${esc(ex.name)}</b><span class="s">${m ? `${m.reps === 1 ? 'Single' : `${m.reps} reps`}, ${esc(fd(m.performed_on))}` : 'Bodyweight'}</span>${spark(Object.entries(tops[id] || {}).sort().slice(-12).map(x => x[1]))}<span class="r">${m ? stk(ex, m.weight_kg) + kg(m.weight_kg) + ' kg' : b.best_reps_bodyweight + ' reps'}</span></a>`;
+  }).join('');
+}
+function spark(v) {
+  if (v.length < 2) return '<svg aria-hidden="true"></svg>';
+  const lo = Math.min(...v), hi = Math.max(...v), X = i => (2 + i / (v.length - 1) * 58).toFixed(1), Y = x => (hi === lo ? 14 : 25 - (x - lo) / (hi - lo) * 22).toFixed(1);
+  return `<svg viewBox="0 0 64 28" aria-hidden="true"><polyline points="${v.map((x, i) => X(i) + ',' + Y(x)).join(' ')}"/><circle cx="${X(v.length - 1)}" cy="${Y(v[v.length - 1])}" r="3"/></svg>`;
 }
 function renderPct() {
   const b = num($('#p-base').value), rd = +S.set.round, bar = +S.set.bar, t = $('#p-table'), ex = lastRec?.exercise;
@@ -875,10 +1061,9 @@ function renderPct() {
   t.innerHTML = `<thead><tr><th>%</th><th>kg</th>${showPl ? '<th>Plates each side</th>' : ''}</tr></thead><tbody>` +
     [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105].map(p => {
       const w = Math.round(b * p / 100 / rd) * rd, r = showPl ? plates(w, bar) : null;
-      const pl = r ? (r.out.map(x => `<span class="dot" data-c="${x}"></span>${x}`).join(' ') || 'empty bar') + (r.left ? ` +${kg(r.left)}` : '') : 'under the bar';
+      const pl = r ? (r.out.map(x => `<span class="dot ${pcls(x)}"></span>${x}`).join(' ') || 'empty bar') + (r.left ? ` +${kg(r.left)}` : '') : 'under the bar';
       return `<tr><td>${p}%</td><td><b>${kg(w)}</b></td>${showPl ? `<td>${pl}</td>` : ''}</tr>`;
     }).join('') + '</tbody>';
-  $$('#p-table .dot').forEach(d => { d.style.background = PCOL[d.dataset.c]; }); // CSSOM: allowed by the CSP
 }
 function renderWodBests() {
   const ids = [...new Set(S.results.filter(r => r.wod_id).map(r => r.wod_id))];
@@ -889,11 +1074,10 @@ function renderWodBests() {
 }
 function initRecords() {
   $('#r-mode').onclick = e => { const b = e.target.closest('button'); if (b) { recMode = b.dataset.v; renderRecords(); } };
-  $('#r-ex').onchange = e => { recEx = +e.target.value; LS.set('klift.recex', recEx); baseAuto = true; renderRecords(); };
   $('#p-base').oninput = () => { baseAuto = false; renderPct(); };
   $('#p-round').value = S.set.round;
   $('#p-round').onchange = e => { S.set.round = e.target.value; LS.set('klift.settings', S.set); renderPct(); };
-  $('#r-wlist').onclick = e => { const b = e.target.closest('[data-wod]'); if (b) { W.wodId = b.dataset.wod; W.id = null; resetWod(); location.hash = 'wod'; } };
+  $('#r-wlist').onclick = e => { const b = e.target.closest('[data-wod]'); if (b) { W.wodId = b.dataset.wod; resetWod(); W.back = 'records'; location.hash = 'wod'; } };
 }
 
 // ---------- BODY ------------------------------------------------------------------------
@@ -979,9 +1163,11 @@ function muscleSets(days) {
   }
   return { tot, by, unmapped: [...unmapped] };
 }
-const heat = t => { // white → #d7261e
-  const c = (a, b) => Math.round(a + (b - a) * Math.min(1, Math.max(0, t)));
-  return `rgb(${c(255, 215)},${c(255, 38)},${c(255, 30)})`;
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const heat = t => { // light: white → #d7261e. Dark: a quiet grey → #d7261e, so what you trained stands out
+  const [r, g, b] = dark.matches ? [51, 57, 66] : [255, 255, 255];
+  const c = (a, z) => Math.round(a + (z - a) * Math.min(1, Math.max(0, t)));
+  return `rgb(${c(r, 215)},${c(g, 38)},${c(b, 30)})`;
 };
 function renderMuscles() {
   const { tot, by, unmapped } = muscleSets(MM.days), target = WEEK_TARGET * MM.days / 7, bt = S.settings.body_type;
@@ -1060,13 +1246,16 @@ function drawLine(svg, pts, avg) {
 const ro = new ResizeObserver(() => { drawLine($('#r-chart'), chartR, []); drawLine($('#b-chart'), chartB.pts, chartB.avg); });
 
 // ---------- routing & boot ------------------------------------------------------------------
-const VIEWS = ['session', 'wod', 'history', 'records', 'body'];
-function current() { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : 'session'; }
+const VIEWS = ['session', 'wod', 'history', 'records', 'body', 'settings'];
+const TAB = { wod: 'session' };  // a WOD belongs to the session: its tab stays lit
+function current() { const h = location.hash.slice(1).split('/')[0]; return VIEWS.includes(h) ? h : 'session'; }
 function route() {
   if (location.hash === '#lift') history.replaceState(null, '', '#session');  // old bookmarks and home-screen links
   const v = current();
   VIEWS.forEach(n => { $('#v-' + n).hidden = n !== v; });
-  $$('nav.tabs a').forEach(a => a.getAttribute('href') === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  $$('nav.tabs a').forEach(a => a.getAttribute('href') === '#' + (TAB[v] || v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  v === 'settings' ? $('#set-open').setAttribute('aria-current', 'page') : $('#set-open').removeAttribute('aria-current');
+  if (v === 'session') renderSession();
   if (v === 'history') renderHistory();
   if (v === 'records') renderRecords();
   if (v === 'body') renderBody();
@@ -1082,6 +1271,8 @@ function refresh() {
   if (v === 'body' && MM.mode === 'muscles') renderMuscles();
 }
 function showGate() {
+  clearTimeout(saving); uid = null; clearLog();  // signed out: no copy of the log stays here (ADR 0023)
+  $('#sync').hidden = $('#t-open').hidden = $('#set-open').hidden = true;
   $('#boot').hidden = true; $('#app').hidden = true; $('#gate').hidden = false;
   $('#signin').onclick = () => auth.login();
 }
@@ -1091,21 +1282,42 @@ async function boot() {
   try { cfg = await (await fetch('/api/v1/config')).json(); } catch { $('#boot').textContent = 'Cannot reach the server. Check your connection and reload.'; return; }
   auth = await createAuth(cfg);
   if (auth.mode === 'oidc' && !(await auth.token())) { showGate(); return; }
-  // The database sleeps when idle and takes up to ~15 s to wake: say so instead of looking frozen.
+  uid = userOf(await auth.token());
+  const copy = await readLog(uid), fresh = api('/bootstrap');
+  if (copy) {  // show the last saved log now; the fresh one replaces it when the database is awake
+    ready = fresh.then(() => {}, () => { throw new Error("Your log isn't up to date, so nothing can be saved. Reload to try again."); });
+    ready.catch(() => {});
+    takeLog(copy); start();
+    const note = setTimeout(() => { $('#sync').textContent = 'Showing your saved log while it updates…'; $('#sync').hidden = false; }, 400);
+    try { takeLog(await fresh); $('#sync').hidden = true; renderWodPicker(); if (E.open && L.ex) L.ex = S.exId.get(L.ex.id) || L.ex; refresh(); if (current() === 'body') renderBody(); keepCopy(); }
+    catch (e) { if (uid) { $('#sync').textContent = `Couldn't update: ${e.message}. This is your last saved log. Reload to try again.`; $('#sync').hidden = false; } }
+    finally { clearTimeout(note); }
+    return;
+  }
+  // No copy yet. The database sleeps when idle and takes up to ~15 s to wake: say so instead of looking frozen.
   const slow = setTimeout(() => { $('#boot').textContent = 'Waking the database. The first load after a break takes up to 20 seconds…'; }, 2500);
-  try {
-    const b = await api('/bootstrap');
-    Object.assign(S, { ex: b.exercises, wods: b.wods, sessions: b.sessions, entries: b.entries, results: b.results, bw: b.bodyweight,
-      settings: b.settings, exId: new Map(b.exercises.map(e => [e.id, e])) });
-    // reopen the session you had open, else today's unfinished one
-    if (!ses(S.cur)) S.cur = S.sessions.filter(s => s.performed_on === today() && s.started_at && !s.ended_at).sort(sesOrder)[0]?.id ?? null;
-    LS.set('klift.cur', S.cur);
-    $('#who').textContent = b.me.email || '';
-    $('#signout').hidden = auth.mode !== 'oidc';
-    $('#signout').onclick = () => auth.logout();
-  } catch (e) { $('#boot').textContent = 'Could not load your log: ' + e.message + '. Reload to try again.'; return; }
+  try { takeLog(await fresh); } catch (e) { $('#boot').textContent = 'Could not load your log: ' + e.message + '. Reload to try again.'; return; }
   finally { clearTimeout(slow); }
-  $('#boot').hidden = true; $('#app').hidden = false;
+  start(); keepCopy();
+}
+/** Whose log this is, from the access token (the API checks the token; this only labels the copy). */
+function userOf(t) {
+  if (!t) return 'dev';
+  try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || null; } catch { return null; }
+}
+function takeLog(b) {
+  Object.assign(S, { ex: b.exercises, wods: b.wods, sessions: b.sessions, entries: b.entries, results: b.results, bw: b.bodyweight,
+    bests: b.bests || {}, me: b.me, settings: b.settings, exId: new Map(b.exercises.map(e => [e.id, e])) });
+  recCache.clear();
+}
+function start() {
+  // reopen the session you had open, else today's unfinished one
+  if (!ses(S.cur)) S.cur = S.sessions.filter(s => s.performed_on === today() && s.started_at && !s.ended_at).sort(sesOrder)[0]?.id ?? null;
+  LS.set('klift.cur', S.cur);
+  $('#who').textContent = S.me.email ? `Signed in as ${S.me.email}` : 'No sign-in in this local copy';
+  $('#signout').hidden = auth.mode !== 'oidc';
+  $('#signout').onclick = async () => { clearTimeout(saving); uid = null; await clearLog(); auth.logout(); };
+  $('#boot').hidden = true; $('#app').hidden = false; $('#set-open').hidden = false;
   restoreDraft();
   initLift(); initWod(); initRecords(); initBody(); initRest();
   $('#h-q').oninput = renderHistory;
@@ -1113,7 +1325,7 @@ async function boot() {
   initImport();
   document.addEventListener('click', e => {
     const a = e.target.closest('[data-entry]'), b = e.target.closest('[data-result]'), c = e.target.closest('[data-ses]'), d = e.target.closest('[data-det]');
-    if (a) { const x = S.entries.find(y => y.id === a.dataset.entry); if (x) editLift(x); }
+    if (a) { const x = S.entries.find(y => y.id === a.dataset.entry); if (x) editLift(x); return; }
     if (b) { const x = S.results.find(y => y.id === b.dataset.result); if (x) editResult(x); }
     if (c) openSession(c.dataset.ses);
     if (d) { const x = S.entries.find(y => y.id === d.dataset.det), box = d.parentElement.querySelector('.det');
@@ -1127,6 +1339,14 @@ async function boot() {
     if (f) { e.preventDefault(); f.focus(); f.select(); }
   });
   addEventListener('hashchange', route); route();
+  dark.addEventListener('change', () => { if (current() === 'body') renderBody(); });
+  // iPhone moves the visible part of the page when the keyboard opens: keep the bar inside it
+  const vv = window.visualViewport, root = document.documentElement;
+  const pin = () => { root.style.setProperty('--vvt', Math.max(0, Math.round(vv.offsetTop)) + 'px'); root.classList.toggle('short', vv.height < 520); };
+  if (vv) {
+    pin(); vv.addEventListener('scroll', pin);
+    vv.addEventListener('resize', () => { pin(); if (document.activeElement?.closest?.('#l-sets')) requestAnimationFrame(showRow); });
+  }
   ro.observe($('#r-chart')); ro.observe($('#b-chart'));
 }
 boot();
