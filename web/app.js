@@ -53,12 +53,12 @@ let W = { id: null, wodId: '', scale: 'rx', score: {} };
 let MM = { mode: LS.get('klift.bodymode', 'weight'), days: 7, view: 'front', sel: null, edit: null };
 let recEx = LS.get('klift.recex', null), recMode = 'lifts', baseAuto = true, chartR = [], chartB = { pts: [], avg: [] };
 
-async function api(path, { method = 'GET', body } = {}) {
+async function api(path, { method = 'GET', body, type } = {}) {
   const h = { Accept: 'application/json' };
   const t = await auth.token();
   if (t) h.Authorization = 'Bearer ' + t;
-  if (body !== undefined) h['Content-Type'] = 'application/json';
-  const r = await fetch('/api/v1' + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (body !== undefined) h['Content-Type'] = type || 'application/json';
+  const r = await fetch('/api/v1' + path, { method, headers: h, body: body === undefined ? undefined : type ? body : JSON.stringify(body) });
   if (r.status === 401 && auth.mode === 'oidc') { showGate(); throw new Error('Please sign in again'); }
   if (!r.ok) {
     let m = `${r.status} ${r.statusText}`;
@@ -454,15 +454,114 @@ function renderHistory() {
     (items.length > shown.length ? `<p class="mute">Showing the latest ${shown.length} of ${items.length}. Filter to find older ones.</p>` : '') ||
     `<p class="mute">${S.entries.length + S.results.length ? 'Nothing matches that filter.' : 'Nothing logged yet. Start on the Lift or WOD tab.'}</p>`;
 }
+function saveFile(blob, name) {
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
 async function exportCsv() {
   busy('#h-csv', true);
   try {
     const t = await auth.token(), r = await fetch('/api/v1/export/lifts.csv', { headers: t ? { Authorization: 'Bearer ' + t } : {} });
     if (!r.ok) throw new Error('Export failed: ' + r.status);
-    const url = URL.createObjectURL(await r.blob()), a = document.createElement('a');
-    a.href = url; a.download = `lifts-${today()}.csv`; document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    saveFile(await r.blob(), `lifts-${today()}.csv`);
   } catch (e) { toast(e.message); } finally { busy('#h-csv', false); }
+}
+
+// ---------- IMPORT (ADR 0015): preview first, then all or nothing, undo by import id ----------
+const EXAMPLE_CSV = 'date,exercise,set,weight_kg,reps,rpe,side,warmup,notes\n' +
+  '2025-03-04,Snatch,1,40,3,,,y,"Felt fast, good turnover"\n2025-03-04,Snatch,2,60,2,7,,,\n2025-03-04,Snatch,3,70,1,8.5,,,\n' +
+  '2025-03-04,Back squat,1,120,5,8,,,\n2025-03-06,DB curl,1,12,10,,L,,\n2025-03-06,DB curl,2,12,10,,R,,\n2025-03-06,Pull-up,1,0,8,,,,\n';
+let IMP = { text: null, rep: null, err: '' };
+const plural = (n, w) => `${n.toLocaleString('en-GB')} ${w}${n === 1 ? '' : 's'}`;
+function openImport(on) {
+  $('#imp').hidden = !on; $('#h-imp').setAttribute('aria-expanded', String(on));
+  if (!on) { IMP = { text: null, rep: null, err: '' }; $('#imp-file').value = ''; $('#imp-create').checked = false; }
+  renderImport();
+}
+async function previewImport() {
+  const f = $('#imp-file').files[0];
+  IMP = { text: null, rep: null, err: '' };
+  if (f && f.size > 2e6) IMP.err = 'The file is larger than 2 MB: split it into smaller files.';
+  else if (f) {
+    $('#imp-out').innerHTML = '<p class="mute">Checking the file…</p>';
+    try {
+      IMP.text = await f.text();
+      IMP.rep = await api('/import/lifts.csv?dry_run=true', { method: 'POST', body: IMP.text, type: 'text/csv' });
+    } catch (e) { IMP.err = e.message; }
+  }
+  renderImport();
+}
+function renderImport() {
+  const r = IMP.rep, miss = r ? r.missing_exercises : [];
+  let h = IMP.err ? `<p class="err">${esc(IMP.err)}</p>` : '';
+  if (r) {
+    h += r.entries
+      ? `<p><b>${plural(r.entries, 'lift')}, ${plural(r.sets, 'set')}</b> from ${esc(fd(r.first_date))} to ${esc(fd(r.last_date))}, ${plural(r.exercises, 'exercise')}.</p>`
+      : '<p><b>Nothing new to import.</b></p>';
+    if (r.duplicates) h += `<p class="mute">${plural(r.duplicates, 'lift')} already in your log will be skipped.</p>`;
+    if (r.errors.length) {
+      h += `<p class="err">Fix ${r.errors.length + r.more_errors === 1 ? 'this row' : 'these rows'} in the file, then choose it again. Nothing is imported until every row is right.</p><ul class="errs">` +
+        r.errors.map(e => `<li>Row ${e.row}${e.column ? ', ' + esc(e.column) : ''}: ${esc(e.message)}</li>`).join('') + '</ul>' +
+        (r.more_errors ? `<p class="mute">…and ${plural(r.more_errors, 'more error')}.</p>` : '');
+    }
+    if (miss.length) h += `<p>Klift doesn't know ${miss.length === 1 ? 'this exercise' : 'these exercises'}: <b>${miss.map(esc).join(', ')}</b>. Rename ${miss.length === 1 ? 'it' : 'them'} in the file to Klift's names (search on the Lift tab), or create ${miss.length === 1 ? 'it as a custom exercise' : 'them as custom exercises'}.</p>`;
+  }
+  $('#imp-out').innerHTML = h;
+  $('#imp-create-l').hidden = !miss.length;
+  $('#imp-go').disabled = !r || !!r.errors.length || !r.entries || (!!miss.length && !$('#imp-create').checked);
+  const last = LS.get('klift.lastImport', null);
+  $('#imp-last').hidden = !last;
+  if (last) $('#imp-last-t').textContent = `Last import: ${plural(last.entries, 'lift')}, ${fd(last.on)}.`;
+  disarmUndo();
+}
+async function reloadLifts() {
+  const [entries, ex] = await Promise.all([api('/entries?limit=2000'), api('/exercises')]);
+  Object.assign(S, { entries, ex, exId: new Map(ex.map(e => [e.id, e])) });
+  refresh();
+}
+async function runImport() {
+  busy('#imp-go', true);
+  try {
+    const q = $('#imp-create').checked ? '?create_missing=true' : '';
+    const r = await api('/import/lifts.csv' + q, { method: 'POST', body: IMP.text, type: 'text/csv' });
+    if (r.import_id) LS.set('klift.lastImport', { id: r.import_id, entries: r.entries, on: today() });
+    await reloadLifts();
+    IMP = { text: null, rep: null, err: '' }; $('#imp-file').value = ''; $('#imp-create').checked = false;
+    renderImport();
+    toast(r.entries ? `Imported ${plural(r.entries, 'lift')}` + (r.created_exercises.length ? ` and ${plural(r.created_exercises.length, 'new exercise')}` : '') : 'Nothing new to import');
+  } catch (e) { IMP.err = e.message; renderImport(); }  // renderImport sets the button again: no finally here
+}
+// Undo deletes many lifts and can't itself be undone: the first tap asks, the second does it (no modal dialogs).
+let undoArmed = null;
+function disarmUndo() { clearTimeout(undoArmed); undoArmed = null; $('#imp-undo').textContent = 'Undo this import'; }
+async function undoImport() {
+  const last = LS.get('klift.lastImport', null);
+  if (!last) return;
+  if (!undoArmed) {
+    $('#imp-undo').textContent = `Tap again to delete ${plural(last.entries, 'lift')}`;
+    undoArmed = setTimeout(disarmUndo, 5000);
+    return;
+  }
+  disarmUndo(); busy('#imp-undo', true);
+  try {
+    await api('/imports/' + last.id, { method: 'DELETE' });
+    toast('Import undone');
+  } catch (e) { if (!/not found/i.test(e.message)) { toast(e.message); return; } toast('That import was already removed'); }
+  finally { busy('#imp-undo', false); }
+  try { localStorage.removeItem('klift.lastImport'); } catch { /* private mode */ }
+  renderImport();
+  await reloadLifts().catch(e => toast(e.message));
+}
+function initImport() {
+  $('#h-imp').onclick = () => openImport($('#imp').hidden);
+  $('#imp-close').onclick = () => openImport(false);
+  $('#imp-example').onclick = () => saveFile(new Blob([EXAMPLE_CSV], { type: 'text/csv' }), 'klift-lifts-example.csv');
+  $('#imp-file').onclick = e => { e.target.value = ''; };  // choosing the same file again re-checks it
+  $('#imp-file').onchange = previewImport;
+  $('#imp-create').onchange = renderImport;
+  $('#imp-go').onclick = runImport;
+  $('#imp-undo').onclick = undoImport;
 }
 
 // ---------- RECORDS -----------------------------------------------------------------
@@ -735,6 +834,7 @@ async function boot() {
   initLift(); initWod(); initRecords(); initBody();
   $('#h-q').oninput = renderHistory;
   $('#h-csv').onclick = exportCsv;
+  initImport();
   document.addEventListener('click', e => {
     const a = e.target.closest('[data-entry]'), b = e.target.closest('[data-result]');
     if (a) { const x = S.entries.find(y => y.id === a.dataset.entry); if (x) editLift(x); }
