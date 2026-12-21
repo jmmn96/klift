@@ -47,7 +47,8 @@ that a native iOS app can use it later with no changes.
 4. On first load the app makes a single call, `/api/v1/bootstrap`, which returns everything. Later calls are one per action.
 5. Tabs are hash routes (`#session`, `#wod`, `#history`, `#records`, `#body`; old `#lift` links
    open `#session`). The open session and an unsaved lift draft are kept in the browser, so a
-   page reload at the gym loses nothing.
+   page reload at the gym loses nothing. Finish, Close and opening another session save the open
+   lift first; only Cancel throws it away.
 
 ## Where Postgres lives
 

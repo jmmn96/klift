@@ -181,10 +181,12 @@ function renderSession() {
     .sort((a, b) => a.t.localeCompare(b.t)).map(x => x.h).join('') || '<p class="mute">Nothing logged yet. Add your first lift.</p>';
   $('#s-body').hidden = E.open; $('#l-editor').hidden = !E.open;
 }
-function openSession(id) {
+async function openSession(id) {
+  if (!(await settleLift())) return false;
   S.cur = id; LS.set('klift.cur', id); E.open = false; $('#s-edit').hidden = true; $('#s-edit-open').setAttribute('aria-expanded', 'false');
   saveDraft(); renderSession();
   if (location.hash !== '#session') location.hash = 'session'; else scrollTo(0, 0);
+  return true;
 }
 function closeSession() { S.cur = null; LS.set('klift.cur', null); E.open = false; saveDraft(); renderSession(); scrollTo(0, 0); }
 async function startSession() {
@@ -201,6 +203,7 @@ async function finishSession() {
   const s = curS(); if (!s) return;
   busy('#s-finish', true);
   try {
+    if (!(await settleLift())) return;
     const saved = await api('/sessions/' + s.id, { method: 'PUT', body: sesBody(s, { ended_at: new Date().toISOString() }) });
     upsert(S.sessions, saved); closeSession(); refresh();
     toast(`${sesTitle(saved)} finished · ${sesDur(saved)}`);
@@ -335,7 +338,7 @@ function openEditor(entry) {
   const s = curS(); if (!s) return;
   L = entry
     ? { id: entry.id, sid: s.id, ex: S.exId.get(entry.exercise.id) || entry.exercise, notes: entry.notes || '',
-      sets: entry.sets.map(x => ({ w: x.weight_kg ? String(x.weight_kg) : '', r: String(x.reps), rpe: x.rpe != null ? String(x.rpe) : '', side: x.side, wu: x.is_warmup })) }
+      sets: setsIn(entry.sets) }
     : { id: null, sid: s.id, ex: null, sets: [blankSet()], notes: '' };
   E.open = true; act = 0; saveDraft(); renderLiftForm(); renderSession(); scrollTo(0, 0);
 }
@@ -370,12 +373,28 @@ function showList() {
 }
 function hideList() { $('#l-list').hidden = true; $('#l-q').setAttribute('aria-expanded', 'false'); }
 
+const setsOut = sets => sets.map(s => ({ weight_kg: num(s.w) ?? 0, reps: int(s.r) ?? 0, rpe: num(s.rpe), side: s.side || null, is_warmup: !!s.wu }));
+const setsIn = sets => sets.map(x => ({ w: x.weight_kg ? String(x.weight_kg) : '', r: String(x.reps), rpe: x.rpe != null ? String(x.rpe) : '', side: x.side, wu: x.is_warmup }));
+/** Is there anything in the open editor that would be lost by leaving it? */
+function liftDirty() {
+  if (!E.open) return false;
+  const was = L.id && S.entries.find(e => e.id === L.id);
+  if (!was) return !!L.notes.trim() || L.sets.some(s => s.w || s.r || s.rpe);
+  const key = (ex, notes, sets) => JSON.stringify([ex, notes.trim(), setsOut(sets)]);
+  return key(L.ex?.id, L.notes, L.sets) !== key(was.exercise.id, was.notes || '', setsIn(was.sets));
+}
+/** Leaving the editor (Finish, Close, opening something else) saves the open lift first: only Cancel
+ *  throws it away. False when it can't be saved: the caller stops and the editor stays on screen. */
+async function settleLift() {
+  if (!liftDirty() || await saveLift()) return true;
+  if (location.hash !== '#session') location.hash = 'session';
+  return false;
+}
 async function saveLift() {
-  if (!L.ex) { toast('Pick an exercise from the list'); $('#l-q').focus(); return; }
-  const sets = L.sets.map(s => ({ weight_kg: num(s.w) ?? 0, reps: int(s.r) ?? 0, rpe: num(s.rpe), side: s.side || null, is_warmup: !!s.wu }))
-    .filter(s => s.reps > 0);
-  if (!sets.length) { toast('Add reps to at least one set'); return; }
-  if (sets.some(s => s.rpe != null && (s.rpe < 1 || s.rpe > 10))) { toast('RPE runs from 1 to 10'); return; }
+  if (!L.ex) { toast('Pick an exercise from the list'); $('#l-q').focus(); return false; }
+  const sets = setsOut(L.sets).filter(s => s.reps > 0);
+  if (!sets.length) { toast('Add reps to at least one set'); return false; }
+  if (sets.some(s => s.rpe != null && (s.rpe < 1 || s.rpe > 10))) { toast('RPE runs from 1 to 10'); return false; }
   const body = { session_id: L.sid, exercise_id: L.ex.id, notes: L.notes.trim(), sets };
   busy('#l-save', true);
   try {
@@ -384,7 +403,8 @@ async function saveLift() {
     upsert(S.entries, saved); recCache.delete(saved.exercise.id);
     closeEditor(); refresh();
     toast(was ? 'Lift updated' : `Saved ${saved.exercise.name}`);
-  } catch (e) { toast(e.message); } finally { busy('#l-save', false); }
+    return true;
+  } catch (e) { toast(e.message); return false; } finally { busy('#l-save', false); }
 }
 const entryBody = e => ({ session_id: e.session_id, performed_on: e.performed_on, exercise_id: e.exercise.id, notes: e.notes,
   sets: e.sets.map(({ weight_kg, reps, rpe, side, is_warmup }) => ({ weight_kg, reps, rpe, side, is_warmup })) });
@@ -398,6 +418,8 @@ async function deleteLift() {
   } catch (err) { toast(err.message); }
 }
 async function editLift(e) {
+  if (E.open && L.id === e.id) { location.hash = 'session'; return; }  // already open: keep what was typed
+  if (!(await settleLift())) return;
   if (!ses(e.session_id)) {  // saved by the previous app version during a deploy: re-saving puts it in that day's session
     try {
       e = await api('/entries/' + e.id, { method: 'PUT', body: { ...entryBody(e), session_id: null } });
@@ -405,7 +427,7 @@ async function editLift(e) {
       if (!ses(e.session_id)) S.sessions.push(await api('/sessions/' + e.session_id));
     } catch (err) { toast(err.message); return; }
   }
-  if (S.cur !== e.session_id) openSession(e.session_id);
+  if (S.cur !== e.session_id && !(await openSession(e.session_id))) return;
   if (location.hash !== '#session') location.hash = 'session';
   openEditor(e);
 }
@@ -415,7 +437,7 @@ function initLift() {
   $('#barkg').onchange = e => { S.set.bar = e.target.value; LS.set('klift.settings', S.set); drawBar(); renderPct(); };
   $('#s-go').onclick = startSession;
   $('#s-finish').onclick = finishSession;
-  $('#s-close').onclick = closeSession;
+  $('#s-close').onclick = async () => { if (await settleLift()) closeSession(); };
   $('#s-edit-open').onclick = () => openSesEdit($('#s-edit').hidden);
   $('#se-cancel').onclick = () => openSesEdit(false);
   $('#se-save').onclick = saveSesEdit;
