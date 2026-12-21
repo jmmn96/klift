@@ -2,10 +2,12 @@
   --bg:light-dark(#fff,#0f1114);--ink:light-dark(#111418,#eef0f3);--mute:light-dark(#5d6470,#9aa3b0);
   --line:light-dark(#e3e6eb,#272b32);--card:light-dark(#f3f5f8,#181b20);
   --blue:light-dark(#1f4fbf,#173a8c);--acc:light-dark(#1f4fbf,#7aa2ff);
-  --red:#d7261e;--yel:#f2c200;--grn:#1e9a4a;--nav:64px}
+  --red:#d7261e;--yel:#f2c200;--grn:#1e9a4a;
+  --pill:light-dark(#fff,#181b20);--field:light-dark(#f1f3f6,#22262d);--field-line:light-dark(#e6e9ee,#2c3038);
+  --nav:60px;--navb:max(12px,calc(env(safe-area-inset-bottom) - 8px))}
 *{box-sizing:border-box;min-width:0}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 16px)}
+html{-webkit-text-size-adjust:100%;scroll-padding-bottom:calc(var(--nav) + var(--navb) + 24px)}  /* keeps focused fields clear of the floating bar */
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:calc(var(--nav) + var(--navb) + 24px)}
 h1,h2,h3{line-height:1.08;margin:0;letter-spacing:-.01em}
 h2{font-size:clamp(26px,6.5vw,36px);font-weight:800}
 h3{font-size:18px;font-weight:700;margin:22px 0 8px}
@@ -37,11 +39,36 @@ header button{background:transparent;border-color:rgba(255,255,255,.35);color:#f
 .who{font-size:13px;opacity:.85}
 
 /* bottom tab bar */
-nav.tabs{position:fixed;inset:auto 0 0 0;z-index:5;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav.tabs .wrap{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:var(--nav)}
-nav.tabs a{display:grid;place-items:center;align-content:center;gap:2px;color:var(--mute);text-decoration:none;font-size:12px;font-weight:650}
-nav.tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-nav.tabs a[aria-current=page]{color:var(--red)}
+/* bottom bar: a floating pill; the current tab is a dark pill that slides between tabs */
+nav.tabs{position:fixed;inset:auto 0 0 0;z-index:5;padding:20px 12px var(--navb);pointer-events:none;
+  background:linear-gradient(to bottom,transparent,var(--bg) 65%)}
+nav.tabs .wrap{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));max-width:520px;height:var(--nav);
+  padding:5px;background:var(--pill);border:1px solid var(--line);border-radius:999px;pointer-events:auto;
+  box-shadow:0 10px 30px rgba(17,20,24,.10),0 1px 2px rgba(17,20,24,.06)}
+nav.tabs .wrap::before{content:"";position:absolute;top:5px;bottom:5px;left:5px;width:calc((100% - 10px) / 5);border-radius:999px;
+  background:var(--ink);box-shadow:0 6px 16px rgba(17,20,24,.28);transition:transform .3s cubic-bezier(.3,.7,.2,1),opacity .2s}
+nav.tabs .wrap:has(a:nth-child(2)[aria-current=page])::before{transform:translateX(100%)}
+nav.tabs .wrap:has(a:nth-child(3)[aria-current=page])::before{transform:translateX(200%)}
+nav.tabs .wrap:has(a:nth-child(4)[aria-current=page])::before{transform:translateX(300%)}
+nav.tabs .wrap:has(a:nth-child(5)[aria-current=page])::before{transform:translateX(400%)}
+nav.tabs .wrap:not(:has([aria-current=page]))::before{opacity:0}
+nav.tabs a{position:relative;display:grid;place-items:center;border-radius:999px;color:var(--mute);text-decoration:none;
+  font-size:clamp(13px,3.7vw,15px);font-weight:600;letter-spacing:-.005em;transition:color .2s;-webkit-tap-highlight-color:transparent}
+nav.tabs a[aria-current=page]{color:var(--bg)}
+@supports not selector(:has(a)){nav.tabs .wrap::before{display:none}nav.tabs a[aria-current=page]{background:var(--ink)}}
+@media (prefers-reduced-motion:reduce){nav.tabs .wrap::before,nav.tabs a{transition:none}}
+
+/* search fields, with a "/" key hint where there is a keyboard */
+.vh{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.search{position:relative}
+.search input{min-height:52px;padding:0 52px 0 18px;border-radius:16px;background:var(--field);border:1px solid var(--field-line)}
+.search input::placeholder{color:var(--mute);opacity:1}
+.search input:focus-visible{outline:none;border-color:light-dark(#aeb5c0,#5b626d);box-shadow:0 0 0 4px light-dark(rgba(17,20,24,.08),rgba(255,255,255,.10))}
+.key{position:absolute;right:12px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:24px;height:30px;
+  border-radius:6px;font:500 14px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--mute);pointer-events:none;
+  background:light-dark(#fff,#30353d);border:1px solid light-dark(#d7dbe2,#40464f);box-shadow:inset 0 -2px 0 light-dark(#e6e9ee,#262a31)}
+.search:focus-within .key,.search input:not(:placeholder-shown)~.key{display:none}
+@media (hover:none){.key{display:none}.search input{padding-right:18px}}
 
 /* platform band with the loaded bar */
 .plat{background:#15171b;color:#e9ecf1}
@@ -112,7 +139,7 @@ svg.chart{width:100%;display:block;height:200px}
 .chart .dt{fill:var(--acc)}.chart .dt2{fill:var(--mute);opacity:.55}
 
 /* toast and sign-in */
-#toast{position:fixed;left:50%;bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);z-index:9;background:var(--ink);color:var(--bg);padding:6px 6px 6px 16px;border-radius:12px;display:flex;gap:8px;align-items:center;max-width:calc(100% - 32px);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+#toast{position:fixed;left:50%;bottom:calc(var(--nav) + var(--navb) + 12px);transform:translateX(-50%);z-index:9;background:var(--ink);color:var(--bg);padding:6px 6px 6px 16px;border-radius:12px;display:flex;gap:8px;align-items:center;max-width:calc(100% - 32px);box-shadow:0 8px 24px rgba(0,0,0,.25)}
 #toast button{background:none;border-color:transparent;color:var(--yel)}
 .gate{min-height:70vh;display:grid;place-content:center;text-align:center;gap:16px;padding:24px}
 @media (min-width:700px){.big{font-size:48px}.bar{height:170px}}
@@ -171,3 +198,4 @@ svg.body{width:100%;max-width:300px;height:auto;aspect-ratio:200/440;display:blo
 .shd b{font-size:17px;font-weight:750}
 #w-ctx{margin:-4px 0 4px}
 .armed{color:var(--red);font-weight:700}
+#v-history .search{margin:14px 0 10px}

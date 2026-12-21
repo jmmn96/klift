@@ -1032,6 +1032,12 @@ async function boot() {
       if (x && box) toggleDetails(d, box, x.exercise.id, ses(x.session_id), x.id); }
   });
   renderLiftForm(); refresh();
+  // "/" jumps to the search field on screen, as on most sites with a keyboard
+  addEventListener('keydown', e => {
+    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
+    const f = [...$$('.search input')].find(x => x.offsetParent !== null);
+    if (f) { e.preventDefault(); f.focus(); f.select(); }
+  });
   addEventListener('hashchange', route); route();
   ro.observe($('#r-chart')); ro.observe($('#b-chart'));
 }
