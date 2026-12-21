@@ -59,6 +59,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0012: superseded by 0013 (1 day of backups on the Free plan).
 - 0013: the AWS account is on the paid plan: the Free plan refused Aurora unless created with
   "express configuration", which Terraform cannot set. Aurora keeps 7 days of backups.
+- 0014: each exercise has `primary_muscles` / `secondary_muscles` (`text[]`, 18 keys in
+  `app/muscles.py`; add keys, never rename). `user_settings.body_type` picks the muscle map body.
 
 After the user approves a plan in plan mode, write an ADR in the same change if the plan
 makes a lasting decision: infrastructure, managed services, libraries, the data model or data
@@ -70,7 +72,9 @@ that none was needed and why. A hook in `.claude/settings.json` adds this remind
 plan is approved.
 
 Other fixed rules: kg everywhere; dumbbell weight is per hand, kettlebell per bell; records
-ignore warm-up sets; the front end has no build step (plain JS modules); first load is one
+ignore warm-up sets; muscle work counts working sets (primary 1, secondary ½, an L or R set ½,
+no warm-ups, no WODs) and full red is 15 sets a week; every built-in exercise needs its muscles
+in `app/muscles.py`; the front end has no build step (plain JS modules); first load is one
 `/api/v1/bootstrap` call.
 
 ## Layout

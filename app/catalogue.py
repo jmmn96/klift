@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from .muscles import EXERCISE_MUSCLES
+
 B, D, K, BW, M, C, MB = "barbell", "dumbbell", "kettlebell", "bodyweight", "machine", "cable", "medicine_ball"
 
 
@@ -225,8 +227,13 @@ _E: list[tuple[str, str, str, bool, list[str]]] = [
     ("Wall walk", "Gymnastics & core", BW, False, []),
 ]
 
+_missing = [n for n, *_ in _E if n not in EXERCISE_MUSCLES]
+if _missing:  # every built-in exercise needs its muscles (ADR 0014)
+    raise RuntimeError(f"no muscles in app/muscles.py for: {_missing}")
+
 EXERCISES = [
-    {"slug": slugify(n), "name": n, "category": c, "equipment": e, "unilateral": u, "aliases": a}
+    {"slug": slugify(n), "name": n, "category": c, "equipment": e, "unilateral": u, "aliases": a,
+     "primary_muscles": EXERCISE_MUSCLES[n][0], "secondary_muscles": EXERCISE_MUSCLES[n][1]}
     for n, c, e, u, a in _E
 ]
 

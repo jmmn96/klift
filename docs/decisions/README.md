@@ -18,6 +18,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0011](0011-region-eu-north-1-free-plan.md) | Run in eu-north-1, the only region the AWS Free plan allows | Accepted | 2026-12-20 |
 | [0012](0012-aurora-backups-one-day-free-plan.md) | Keep 1 day of Aurora backups while on the Free plan | Superseded by 0013 | 2026-12-20 |
 | [0013](0013-aws-paid-plan-seven-day-backups.md) | Move the AWS account to the paid plan; keep 7 days of Aurora backups | Accepted | 2026-12-21 |
+| [0014](0014-muscle-targets-and-muscle-map.md) | Store target muscles per exercise; show a muscle map counted in working sets | Accepted | 2026-12-21 |
 
 ## When to write one
 

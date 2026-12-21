@@ -116,3 +116,30 @@ svg.chart{width:100%;display:block;height:200px}
 #toast button{background:none;border-color:transparent;color:var(--yel)}
 .gate{min-height:70vh;display:grid;place-content:center;text-align:center;gap:16px;padding:24px}
 @media (min-width:700px){.big{font-size:48px}.bar{height:170px}}
+
+/* muscle map (ADR 0014) */
+.segs{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px;margin-bottom:12px}
+.segs .seg button{padding-inline:4px;white-space:nowrap;font-size:15px}
+#b-mode{margin-bottom:4px}
+.pick{margin:8px 0 12px}.pick p{margin:0 0 6px}
+.mapwrap{display:grid;justify-items:center;gap:8px;margin:6px 0 12px}
+svg.body{width:100%;max-width:300px;height:auto;aspect-ratio:200/440;display:block;touch-action:manipulation}
+.body .skin{fill:light-dark(#eceef2,#262a31);stroke:light-dark(#eceef2,#262a31);stroke-linecap:round}
+.body .mus{stroke:light-dark(#8b9199,#6b7380);stroke-width:.8;stroke-linejoin:round;cursor:pointer}
+.body .mus:focus-visible{outline:none;stroke:var(--yel);stroke-width:2.5}
+.body .mus.sel{stroke:var(--ink);stroke-width:2.2}
+.body .seam{fill:none;stroke:light-dark(#8b9199,#6b7380);stroke-width:.6;pointer-events:none}
+.legend{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+.legend i{width:140px;height:10px;border-radius:5px;border:1px solid var(--line);background:linear-gradient(90deg,#fff,#d7261e)}
+#m-detail{margin-bottom:12px}#m-detail h3{margin:0 0 6px}
+.mrow{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.5em;align-items:center;gap:10px;width:100%;padding:7px 2px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;font-weight:500;text-align:left;min-height:40px}
+.mrow .bar2{height:10px;border-radius:5px;background:var(--card);overflow:hidden}
+.mrow .bar2 i{display:block;height:100%;border-radius:5px}
+.mrow b{text-align:right;font-variant-numeric:tabular-nums}
+.mrow.zero{color:var(--mute)}
+.mus-pick{display:grid;gap:8px}.mus-pick.full{grid-column:1/-1}
+.mus-pick .chips{flex-wrap:wrap;overflow:visible}
+.mus-pick .chips button{min-height:36px;padding:4px 12px;font-size:14px}
+.mus-pick .chips button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.mus-pick .chips.sec button[aria-pressed=true]{background:light-dark(#f3b9b6,#6e2420);border-color:light-dark(#f3b9b6,#6e2420);color:var(--ink)}
+.musline{justify-self:start;padding-inline:2px;font-size:14px;font-weight:550;min-height:36px;text-align:left}

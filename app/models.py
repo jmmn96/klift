@@ -23,6 +23,8 @@ class Exercise(Base):
     equipment: Mapped[str] = mapped_column(Text)
     unilateral: Mapped[bool] = mapped_column(Boolean, default=False)
     aliases: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    primary_muscles: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    secondary_muscles: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     owner_id: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -95,3 +97,10 @@ class Bodyweight(Base):
     measured_on: Mapped[date] = mapped_column(Date, primary_key=True)
     weight_kg: Mapped[Decimal] = mapped_column(Numeric(5, 2))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class UserSettings(Base):
+    __tablename__ = "user_settings"
+    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    body_type: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

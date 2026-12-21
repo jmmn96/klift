@@ -1,4 +1,5 @@
 import { createAuth } from './auth.js';
+import { drawBody, MUSCLES, LABEL } from './body.js';
 
 // ---------- helpers ------------------------------------------------------------
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -44,11 +45,12 @@ const busy = (sel, on) => { const b = $(sel); if (b) b.disabled = on; };
 
 // ---------- state ---------------------------------------------------------------
 let auth;
-const S = { ex: [], exId: new Map(), use: new Map(), entries: [], results: [], wods: [], bw: [],
+const S = { ex: [], exId: new Map(), use: new Map(), entries: [], results: [], wods: [], bw: [], settings: { body_type: null },
   set: LS.get('klift.settings', { bar: '20', round: '1' }) };
 const blankSet = () => ({ w: '', r: '', rpe: '', side: null, wu: false });
 let L = { id: null, date: today(), ex: null, sets: [blankSet()], notes: '' }, act = 0;
 let W = { id: null, wodId: '', scale: 'rx', score: {} };
+let MM = { mode: LS.get('klift.bodymode', 'weight'), days: 7, view: 'front', sel: null, edit: null };
 let recEx = LS.get('klift.recex', null), recMode = 'lifts', baseAuto = true, chartR = [], chartB = { pts: [], avg: [] };
 
 async function api(path, { method = 'GET', body } = {}) {
@@ -190,6 +192,7 @@ function renderLiftForm() {
   $('#l-cancel').hidden = $('#l-del').hidden = !L.id;
   $('#l-save').textContent = L.id ? 'Update lift' : 'Save lift';
   $('#l-new').hidden = true;
+  renderMusLine();
   act = Math.min(act, L.sets.length - 1);
   renderSets(); renderLast(); drawBar(); renderDay();
 }
@@ -199,7 +202,7 @@ function resetLift(date) {
 }
 function selectEx(e) {
   L.ex = e; $('#l-q').value = e.name; hideList(); $('#l-new').hidden = true;
-  renderSets(); renderLast(); drawBar(); saveDraft();
+  renderMusLine(); renderSets(); renderLast(); drawBar(); saveDraft();
 }
 function search(q) {
   const n = norm(q); if (!n) return [];
@@ -265,7 +268,7 @@ function initLift() {
   $('#l-date').onchange = e => { L.date = e.target.value || today(); saveDraft(); renderDay(); };
   $('#l-notes').oninput = e => { L.notes = e.target.value; saveDraft(); };
   const q = $('#l-q');
-  q.oninput = () => { if (L.ex && q.value !== L.ex.name) { L.ex = null; renderSets(); drawBar(); renderLast(); saveDraft(); } showList(); };
+  q.oninput = () => { if (L.ex && q.value !== L.ex.name) { L.ex = null; renderMusLine(); renderSets(); drawBar(); renderLast(); saveDraft(); } showList(); };
   q.onfocus = () => { if (!L.ex) showList(); };
   q.onblur = () => setTimeout(hideList, 150);
   q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#l-list [data-ex]')?.click(); } if (e.key === 'Escape') hideList(); };
@@ -273,14 +276,16 @@ function initLift() {
   $('#l-list').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.ex) selectEx(S.exId.get(+b.dataset.ex));
-    else if (b.dataset.new) { hideList(); $('#l-new').hidden = false; }
+    else if (b.dataset.new) { hideList(); newMus = { p: [], s: [] }; musPicker($('#l-new-mus'), newMus); $('#l-new').hidden = false; }
   };
   $('#l-recent').onclick = e => { const b = e.target.closest('[data-pick]'); if (b) selectEx(S.exId.get(+b.dataset.pick)); };
   $('#l-new-go').onclick = async () => {
     const name = $('#l-q').value.trim(); if (!name) return;
     busy('#l-new-go', true);
     try {
-      const ex = await api('/exercises', { method: 'POST', body: { name, category: 'Custom', equipment: $('#l-new-eq').value, unilateral: $('#l-new-uni').checked } });
+      const ex = await api('/exercises', { method: 'POST', body: { name, category: 'Custom', equipment: $('#l-new-eq').value, unilateral: $('#l-new-uni').checked,
+        primary_muscles: newMus.p, secondary_muscles: newMus.s } });
+      newMus = { p: [], s: [] };
       S.ex.push(ex); S.exId.set(ex.id, ex); selectEx(ex); toast(`Created ${ex.name}`);
     } catch (err) { toast(err.message); } finally { busy('#l-new-go', false); }
   };
@@ -310,6 +315,15 @@ function initLift() {
     $(`#l-sets [data-i="${act}"][data-k="w"]`)?.focus();
   };
   $('#l-save').onclick = saveLift;
+  $('#l-mus-open').onclick = () => { MM.edit = { p: [...L.ex.primary_muscles], s: [...L.ex.secondary_muscles] }; musPicker($('#l-mus-pick'), MM.edit); $('#l-mus').hidden = false; $('#l-mus-open').hidden = true; };
+  $('#l-mus-close').onclick = () => { $('#l-mus').hidden = true; renderMusLine(); };
+  $('#l-mus-save').onclick = async () => {
+    busy('#l-mus-save', true);
+    try {
+      const ex = await api(`/exercises/${L.ex.id}/muscles`, { method: 'PUT', body: { primary_muscles: MM.edit.p, secondary_muscles: MM.edit.s } });
+      upsert(S.ex, ex); S.exId.set(ex.id, ex); L.ex = ex; $('#l-mus').hidden = true; renderMusLine(); toast('Muscles saved');
+    } catch (err) { toast(err.message); } finally { busy('#l-mus-save', false); }
+  };
   $('#l-cancel').onclick = () => resetLift(L.date);
   $('#l-del').onclick = deleteLift;
 }
@@ -513,6 +527,11 @@ function initRecords() {
 
 // ---------- BODY ------------------------------------------------------------------------
 function renderBody() {
+  $$('#b-mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === MM.mode)));
+  $('#b-weight').hidden = MM.mode !== 'weight'; $('#b-muscles').hidden = MM.mode !== 'muscles';
+  if (MM.mode === 'muscles') renderMuscles(); else renderWeight();
+}
+function renderWeight() {
   const A = [...S.bw].sort((a, b) => a.measured_on.localeCompare(b.measured_on));
   const avg = A.map(o => {
     const t = toD(o.measured_on).getTime(), win = A.filter(x => { const u = toD(x.measured_on).getTime(); return u <= t && u > t - 7 * 864e5; });
@@ -536,12 +555,24 @@ function renderBody() {
     `<div class="entry"><b>${esc(fd(o.measured_on))}</b><span class="r">${r1(o.weight_kg)} kg <button class="ghost" data-bdel="${o.measured_on}" aria-label="Delete weigh-in for ${esc(fd(o.measured_on))}">×</button></span></div>`).join('');
 }
 function initBody() {
+  $('#b-mode').onclick = e => { const b = e.target.closest('button'); if (b) { MM.mode = b.dataset.v; LS.set('klift.bodymode', MM.mode); renderBody(); } };
+  $('#m-days').onclick = e => { const b = e.target.closest('button'); if (b) { MM.days = +b.dataset.v; renderMuscles(); } };
+  $('#m-view').onclick = e => { const b = e.target.closest('button'); if (b) { MM.view = b.dataset.v; renderMuscles(); } };
+  const setBody = async v => {
+    try { S.settings = await api('/settings', { method: 'PUT', body: { body_type: v } }); renderMuscles(); }
+    catch (err) { toast(err.message); }
+  };
+  $('#m-pick').onclick = e => { const b = e.target.closest('[data-bt]'); if (b) setBody(b.dataset.bt); };
+  $('#m-bt').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.v !== S.settings.body_type) setBody(b.dataset.v); };
+  const pick = e => { const t = e.target.closest('[data-m]'); if (t) { MM.sel = MM.sel === t.dataset.m ? null : t.dataset.m; renderMuscles(); } };
+  $('#m-svg').onclick = pick; $('#m-list').onclick = pick;
+  $('#m-svg').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.m) { e.preventDefault(); pick(e); $(`#m-svg [data-m="${MM.sel || e.target.dataset.m}"][tabindex]`)?.focus(); } };
   $('#b-date').value = today();
   $('#b-form').onsubmit = async e => {
     e.preventDefault();
     const v = num($('#b-kg').value), d = $('#b-date').value || today();
     if (!v || v < 20 || v > 400) { toast('Enter your weight in kg'); return; }
-    try { upsertBw(await api('/bodyweight/' + d, { method: 'PUT', body: { weight_kg: v } })); $('#b-kg').value = ''; renderBody(); toast('Weigh-in saved'); }
+    try { upsertBw(await api('/bodyweight/' + d, { method: 'PUT', body: { weight_kg: v } })); $('#b-kg').value = ''; renderWeight(); toast('Weigh-in saved'); }
     catch (err) { toast(err.message); }
   };
   $('#b-list').onclick = async e => {
@@ -549,11 +580,92 @@ function initBody() {
     const o = S.bw.find(x => x.measured_on === b.dataset.bdel);
     try {
       await api('/bodyweight/' + o.measured_on, { method: 'DELETE' });
-      S.bw = S.bw.filter(x => x !== o); renderBody();
-      toast('Weigh-in deleted', async () => { upsertBw(await api('/bodyweight/' + o.measured_on, { method: 'PUT', body: { weight_kg: o.weight_kg } })); renderBody(); });
+      S.bw = S.bw.filter(x => x !== o); renderWeight();
+      toast('Weigh-in deleted', async () => { upsertBw(await api('/bodyweight/' + o.measured_on, { method: 'PUT', body: { weight_kg: o.weight_kg } })); renderWeight(); });
     } catch (err) { toast(err.message); }
   };
 }
+// ---------- MUSCLES (ADR 0014) ----------------------------------------------------------------
+const WEEK_TARGET = 15; // working sets per muscle per week that count as full red
+const n1 = v => String(Math.round(v * 10) / 10);
+/** Working sets per muscle over the last `days` days: warm-ups skipped, L/R sets count half,
+ *  primary muscles +1 per set, secondary +0.5. Also returns the exercises behind each muscle. */
+function muscleSets(days) {
+  const from = iso(daysAgo(days - 1)), tot = {}, by = {}, unmapped = new Set();
+  for (const e of S.entries) {
+    if (e.performed_on < from || e.performed_on > today()) continue;
+    const ex = S.exId.get(e.exercise.id) || e.exercise;
+    const n = e.sets.reduce((a, s) => a + (s.is_warmup ? 0 : s.side ? 0.5 : 1), 0);
+    if (!n) continue;
+    if (!ex.primary_muscles?.length && !ex.secondary_muscles?.length) { unmapped.add(ex.name); continue; }
+    for (const [list, w] of [[ex.primary_muscles, 1], [ex.secondary_muscles, 0.5]]) {
+      for (const m of list) {
+        tot[m] = (tot[m] || 0) + n * w;
+        const k = (by[m] ||= {}), x = (k[ex.name] ||= { sets: 0, role: w === 1 ? 'primary' : 'secondary' });
+        x.sets += n * w;
+      }
+    }
+  }
+  return { tot, by, unmapped: [...unmapped] };
+}
+const heat = t => { // white → #d7261e
+  const c = (a, b) => Math.round(a + (b - a) * Math.min(1, Math.max(0, t)));
+  return `rgb(${c(255, 215)},${c(255, 38)},${c(255, 30)})`;
+};
+function renderMuscles() {
+  const { tot, by, unmapped } = muscleSets(MM.days), target = WEEK_TARGET * MM.days / 7, bt = S.settings.body_type;
+  const sets = m => tot[m] || 0, fill = m => heat(sets(m) / target);
+  $$('#m-days button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === MM.days)));
+  $$('#m-view button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === MM.view)));
+  $$('#m-bt button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === bt)));
+  $('#m-pick').hidden = !!bt; $('#m-wrap').hidden = !bt;
+  $('#m-max').textContent = `${Math.round(target)}+ sets`;
+  const worked = MUSCLES.filter(([m]) => sets(m) > 0).length;
+  $('#m-title').textContent = worked ? `${worked} of ${MUSCLES.length} muscles worked` : 'Muscles worked';
+  if (bt) {
+    drawBody($('#m-svg'), { sex: bt, view: MM.view, fill, label: m => `${LABEL[m]}: ${n1(sets(m))} sets` });
+    if (MM.sel) $$(`#m-svg [data-m="${MM.sel}"]`).forEach(p => p.classList.add('sel'));
+  }
+  const d = $('#m-detail');
+  d.hidden = !MM.sel;
+  if (MM.sel) {
+    const ex = Object.entries(by[MM.sel] || {}).sort((a, b) => b[1].sets - a[1].sets);
+    d.innerHTML = `<h3>${esc(LABEL[MM.sel])}: ${n1(sets(MM.sel))} of ${Math.round(target)} sets</h3>` + (ex.length
+      ? ex.map(([n, x]) => `<div class="entry"><b>${esc(n)}</b><span class="r">${n1(x.sets)}</span><span class="s">${x.role}</span></div>`).join('')
+      : `<p class="mute">No logged lift worked this muscle in the last ${MM.days} days.</p>`);
+  }
+  $('#m-list').innerHTML = [...MUSCLES].sort((a, b) => sets(b[0]) - sets(a[0])).map(([m, l]) => {
+    const v = sets(m), pct = Math.min(100, v / target * 100);
+    return `<button class="mrow${v ? '' : ' zero'}" data-m="${m}" aria-pressed="${MM.sel === m}"><span>${esc(l)}</span>` +
+      `<span class="bar2"><i data-w="${pct.toFixed(1)}" data-c="${fill(m)}"></i></span><b>${n1(v)}</b></button>`;
+  }).join('') + (unmapped.length ? `<p class="mute">Not counted (no muscles set): ${esc(unmapped.join(', '))}. Pick the exercise on the Lift tab to add them.</p>` : '');
+  $$('#m-list .bar2 i').forEach(i => { i.style.width = i.dataset.w + '%'; i.style.background = i.dataset.c; }); // CSSOM: allowed by the CSP
+}
+
+// Muscle picker for custom exercises: tap a chip in Primary or Secondary; a muscle sits in one list at most.
+let newMus = { p: [], s: [] };
+function musPicker(box, st) {
+  const chips = (k, title) => `<label>${title}</label><div class="chips${k === 's' ? ' sec' : ''}" data-k="${k}">` +
+    MUSCLES.map(([m, l]) => `<button type="button" data-mk="${m}" aria-pressed="${st[k].includes(m)}">${esc(l)}</button>`).join('') + '</div>';
+  box.innerHTML = chips('p', 'Primary muscles (optional)') + chips('s', 'Secondary muscles (optional)');
+  box.onclick = e => {
+    const b = e.target.closest('[data-mk]'); if (!b) return;
+    const k = b.parentElement.dataset.k, o = k === 'p' ? 's' : 'p', m = b.dataset.mk;
+    if (st[k].includes(m)) st[k] = st[k].filter(x => x !== m);
+    else { if (st[k].length >= 6) { toast('Up to 6 muscles in each list'); return; } st[k].push(m); st[o] = st[o].filter(x => x !== m); }
+    musPicker(box, st);
+  };
+}
+function renderMusLine() {
+  const b = $('#l-mus-open'), e = L.ex;
+  $('#l-mus').hidden = true;
+  b.hidden = !(e && e.custom);
+  if (b.hidden) return;
+  const names = l => l.map(m => LABEL[m]).join(', ');
+  const parts = [e.primary_muscles.length && `Primary: ${names(e.primary_muscles)}`, e.secondary_muscles.length && `Secondary: ${names(e.secondary_muscles)}`].filter(Boolean);
+  b.textContent = parts.length ? `${parts.join(' · ')} · Edit` : 'No muscles set · Add them';
+}
+
 const upsertBw = o => { const i = S.bw.findIndex(x => x.measured_on === o.measured_on); i < 0 ? S.bw.push(o) : (S.bw[i] = o); };
 
 // ---------- chart -------------------------------------------------------------------------
@@ -595,6 +707,7 @@ function refresh() {
   const v = current();
   if (v === 'history') renderHistory();
   if (v === 'records') renderRecords();
+  if (v === 'body' && MM.mode === 'muscles') renderMuscles();
 }
 function showGate() {
   $('#boot').hidden = true; $('#app').hidden = true; $('#gate').hidden = false;
@@ -610,7 +723,7 @@ async function boot() {
   const slow = setTimeout(() => { $('#boot').textContent = 'Waking the database. The first load after a break takes up to 20 seconds…'; }, 2500);
   try {
     const b = await api('/bootstrap');
-    Object.assign(S, { ex: b.exercises, wods: b.wods, entries: b.entries, results: b.results, bw: b.bodyweight,
+    Object.assign(S, { ex: b.exercises, wods: b.wods, entries: b.entries, results: b.results, bw: b.bodyweight, settings: b.settings,
       exId: new Map(b.exercises.map(e => [e.id, e])) });
     $('#who').textContent = b.me.email || '';
     $('#signout').hidden = auth.mode !== 'oidc';
