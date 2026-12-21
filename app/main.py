@@ -29,8 +29,11 @@ async def lifespan(_: FastAPI):
     engine.dispose()
 
 
-app = FastAPI(title="Klift API", version="1.0.0", lifespan=lifespan,
-              docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+# API docs only in local dev (ADR 0017): Swagger UI loads its scripts from a CDN, and in AWS the
+# page would run them on the origin that holds the sign-in tokens.
+_DEV = settings.auth_mode == "dev"
+app = FastAPI(title="Klift API", version="1.0.0", lifespan=lifespan, redoc_url=None,
+              docs_url="/api/docs" if _DEV else None, openapi_url="/api/openapi.json" if _DEV else None)
 
 if settings.cors_origins:
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
@@ -41,24 +44,38 @@ if settings.cors_origins:
 def _csp() -> str:
     connect = ["'self'"]
     try:
-        token_url = public_config().get("token_url")
-        if token_url:
-            parts = urlsplit(token_url)
-            connect.append(f"{parts.scheme}://{parts.netloc}")
+        cfg = public_config()
+        for url in (cfg.get("token_url"), cfg.get("revoke_url")):
+            if url:
+                parts = urlsplit(url)
+                origin = f"{parts.scheme}://{parts.netloc}"
+                if origin not in connect:
+                    connect.append(origin)
     except Exception:  # noqa: BLE001 - IdP unreachable at first request; page still loads
         log.warning("could not read OIDC config for CSP")
         _csp.cache_clear()
-    return ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    return ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; "
             f"connect-src {' '.join(connect)}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Strict-Transport-Security": "max-age=63072000; includeSubDomains",  # browsers ignore it over http
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+}
 
 
 @app.middleware("http")
 async def headers(request: Request, call_next):
     response = await call_next(request)
     path = request.url.path
-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("Referrer-Policy", "no-referrer")
-    if not path.startswith("/api/"):
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")  # personal data: keep it out of caches
+    else:
         response.headers.setdefault("Content-Security-Policy", _csp())
         response.headers.setdefault("Cache-Control", "no-cache")  # revalidate after each deploy
     return response

@@ -13,6 +13,7 @@ locals {
     OIDC_AUTHORIZE_URL = "${local.cognito_base}/oauth2/authorize"
     OIDC_TOKEN_URL     = "${local.cognito_base}/oauth2/token"
     OIDC_LOGOUT_URL    = "${local.cognito_base}/logout"
+    OIDC_REVOKE_URL    = "${local.cognito_base}/oauth2/revoke"
     OIDC_JWKS_JSON     = data.http.jwks.response_body
     DB_HOST            = aws_rds_cluster.db.endpoint
     DB_NAME            = aws_rds_cluster.db.database_name

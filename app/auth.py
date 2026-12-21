@@ -70,6 +70,11 @@ def verify_token(token: str) -> User:
         log.info("token rejected: %s", exc)
         raise _unauthorized("Invalid or expired token") from exc
 
+    # Access tokens only (ADR 0017). Cognito marks every token with token_use; an ID token says who
+    # signed in to the client, not that the client may call the API.
+    if claims.get("token_use", "access") != "access":
+        raise _unauthorized("Send an access token")
+
     # Cognito access tokens carry client_id; ID tokens and most other IdPs carry aud.
     aud = claims.get("aud")
     auds = aud if isinstance(aud, list) else [aud]
@@ -92,16 +97,18 @@ def public_config() -> dict:
     """What the browser needs to start a PKCE sign-in. No secrets."""
     if settings.auth_mode != "oidc":
         return {"auth_mode": "dev"}
-    authorize, token = settings.oidc_authorize_url, settings.oidc_token_url
+    authorize, token, revoke = settings.oidc_authorize_url, settings.oidc_token_url, settings.oidc_revoke_url
     if not (authorize and token):
         doc = discovery()
         authorize = authorize or doc["authorization_endpoint"]
         token = token or doc["token_endpoint"]
+        revoke = revoke or doc.get("revocation_endpoint", "")
     return {
         "auth_mode": "oidc",
         "client_id": settings.oidc_client_id,
         "authorize_url": authorize,
         "token_url": token,
+        "revoke_url": revoke or None,  # sign-out revokes the refresh token here (ADR 0017)
         "logout_url": settings.oidc_logout_url or None,
         "scope": settings.oidc_scope,
     }
