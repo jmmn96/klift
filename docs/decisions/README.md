@@ -25,6 +25,9 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0018](0018-pipeline-supply-chain-and-deploy-role-limits.md) | Pin what the pipeline runs (SHAs, hashes, digests; 7-day cooldown); scan in CI; only deploy.yml may deploy, and never delete | Accepted | 2026-12-21 |
 | [0019](0019-rest-timer.md) | Run the rest timer in the browser from a saved end time; rest times per user and exercise; warm-ups rest 60 s | Accepted | 2026-12-21 |
 | [0020](0020-one-python-version-image-built-on-prs.md) | Use one Python version everywhere (3.15); build the Lambda image on every pull request | Accepted | 2026-12-21 |
+| [0021](0021-suggested-sets-and-plans.md) | Fill in the sets from last time; save only the ones ticked or typed; a repeated session is a plan on the device | Accepted | 2026-12-21 |
+| [0022](0022-new-records-and-total.md) | A new record beats every earlier set of at least as many reps; the total is best snatch plus best clean & jerk | Accepted | 2026-12-21 |
+| [0023](0023-copy-of-the-log-on-the-device.md) | Keep a copy of the log on the device, deleted at sign-out, so the app opens while the database wakes | Accepted | 2026-12-21 |
 
 ## When to write one
 

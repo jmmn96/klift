@@ -77,6 +77,12 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   (default 120 s); warm-ups always 60 s; 0 = no timer; 0–900 s. `PUT /settings` changes only the fields sent.
 - 0020: one Python version (3.15) in both Dockerfiles, CI and the locks: change them together. `image.yml` builds
   the Lambda image on arm64 on every PR and calls `/healthz` in it; no push, no AWS.
+- 0021: a new lift is filled in from last time. A suggested set (`pre`) is saved only when ticked or typed in; plate and
+  −/+ changes don't count. Repeat keeps a plan in `localStorage` (`klift.plan`); the server never sees it.
+- 0022: a new record beats every earlier working set of at least as many reps (nothing to beat = no record). Total = best
+  real snatch + best real C&J. `/bootstrap` returns `bests` over the whole log; `entries` stops at 2000 lifts.
+- 0023: `web/cache.js` keeps the last `/bootstrap` answer in IndexedDB, for one user, deleted at sign-out and at the gate.
+  Other calls wait for the fresh log. Raise `V` in `cache.js` when the shape of the bootstrap answer changes.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
