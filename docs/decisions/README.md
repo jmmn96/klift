@@ -32,6 +32,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0025](0025-moving-drawings-of-lifts.md) | Show lifts as two-pose drawings adapted from Everkinetic (CC BY-SA 4.0), served by Klift; barbell lifts open on the loaded bar | Accepted | 2026-12-22 |
 | [0026](0026-iphone-app-in-swiftui.md) | Build the iPhone app in SwiftUI in its own repo, `klift-ios`; same Cognito client, back to `klift://auth` | Accepted | 2026-12-22 |
 | [0027](0027-draw-lifts-as-a-jointed-figure.md) | Draw the lifts nobody offers for free ourselves: a jointed figure in code, moved between key positions the owner checked | Accepted | 2026-12-22 |
+| [0028](0028-train-first-screen-and-exercises-tab.md) | The Train tab always opens the first screen, with Continue for an open session; exercises get their own tab | Accepted | 2026-12-22 |
 
 ## When to write one
 

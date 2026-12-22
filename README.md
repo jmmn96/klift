@@ -5,7 +5,7 @@ It is a mobile-first web app that you can add to an iPhone home screen. Its API 
 that a native iOS app can use it later with no changes.
 
 - **Train** (first screen): this week, one Start button, your latest record, and **Repeat** for
-  earlier sessions, which lists their lifts as a plan (ADR 0021).
+  earlier sessions, which lists their lifts as a plan (ADR 0021). While a session is open, **Continue** goes back to it (ADR 0028).
 - **Routines**: write a session beforehand (lifts with their sets, and WODs), then tap Start at the gym. Leave the
   weight empty to use the one from last time. **Save as routine** makes one from a session (ADR 0024).
 - **Session**: add lifts and WODs to it, then Finish. It records start, finish and duration; past
@@ -20,6 +20,8 @@ that a native iOS app can use it later with no changes.
 - **Timer**: a general countdown from the header button, on any tab, with presets or a custom
   time. A bar above the tabs shows the time left, with −15 s, +15 s, pause and skip; it beeps
   and keeps the screen on while it runs (ADR 0019).
+- **Exercises**: look up any exercise without starting a lift: its moving drawing, muscles, last sets, real 1RM and
+  3RM (ADR 0028).
 - **Exercise library**: 203 movements. Every snatch, clean and jerk variant (hang, high-hang,
   block, pause, deficit, power, muscle, split, tall, drop snatch), jerk balance, snatch balance,
   pulls, halting deadlifts, squats, CrossFit gymnastics, KB/DB work, single-arm and machine
@@ -53,7 +55,7 @@ that a native iOS app can use it later with no changes.
 4. On first load the app makes a single call, `/api/v1/bootstrap`, which returns everything. Later calls are one per action.
    A copy of that answer stays on the device, so the next visit opens at once while the database
    wakes; signing out deletes it (ADR 0023).
-5. Tabs are hash routes (`#session`, `#history`, `#records`, `#records/<exercise id>`, `#body`, plus `#wod` and `#settings`; old `#lift` links
+5. Tabs are hash routes (`#train`, `#session` for the open session, `#exercises`, `#exercises/<exercise id>`, `#history`, `#records`, `#records/<exercise id>`, `#body`, plus `#wod` and `#settings`; old `#lift` links
    open `#session`). The open session and an unsaved lift draft are kept in the browser, so a
    page reload at the gym loses nothing. Finish, Close and opening another session save the open
    lift first; only Cancel throws it away.

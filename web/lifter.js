@@ -131,10 +131,10 @@ export const LIFTS = {
 };
 
 const PAUSE = .3, STEP = 30;  // seconds between two rounds; at most one picture per 30 ms
-let now = null;  // the drawing in the box: { box, svg, show, length, on }
-const visible = c => c === now && c.svg.isConnected && c.box.offsetParent;
+const inBox = new WeakMap();  // box -> its drawing: { box, svg, show, length, on }. The lift editor and Exercises each have a box
+const visible = c => c.svg.isConnected && c.box.offsetParent;
 // a drawing starts when it comes into view and stops when it is hidden or replaced
-const watch = new ResizeObserver(() => { if (now && !now.on && visible(now)) go(now); });
+const watch = new ResizeObserver(es => { for (const { target } of es) { const c = inBox.get(target); if (c && !c.on && visible(c)) go(c); } });
 function go(c) {
   let t = 0, last = performance.now(); c.on = true; c.show(0);
   const tick = at => {
@@ -152,9 +152,9 @@ export function play(box, id) {
   const { box: view, poseAt, length, still } = LIFTS[id], [x, , w] = view.split(' '), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', view); svg.setAttribute('class', 'fig');
   const show = t => { svg.innerHTML = `<path d="M${x} 0h${w}" stroke="#7d8695" stroke-width="1.5"/>` + draw(poseAt(t)); };
-  box.replaceChildren(svg); now = null;
+  box.replaceChildren(svg); inBox.delete(box);
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) { show(still); return; }
-  now = { box, svg, show, length, on: false };
-  show(0); watch.observe(box);
-  if (visible(now)) go(now);
+  const c = { box, svg, show, length, on: false };
+  inBox.set(box, c); show(0); watch.observe(box);
+  if (visible(c)) go(c);
 }
