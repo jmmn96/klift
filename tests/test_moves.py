@@ -27,6 +27,9 @@ def test_lifts_klift_draws_itself():
     versions |= {"Clean & push jerk", "Power clean & jerk", "Hang clean & jerk", "Clean + front squat + jerk"}
     versions |= {"Thruster", "Cluster", "Strict press", "Behind-the-neck press", "Behind-the-neck push press"}
     versions |= {f"Behind-the-neck {j} jerk" for j in ("push", "power", "split")}
+    versions |= {f"{v} {lift}" for v in ("Muscle", "Tall") for lift in ("snatch", "clean")}
+    versions |= {"Snatch balance", "Heaving snatch balance", "Pressing snatch balance", "Drop snatch", "Sots press"}
+    versions |= {"Snatch-grip push press", "Snatch-grip behind-the-neck press"}
     whole = {"Snatch", "Clean", "Split jerk", "Push jerk", "Power jerk", "Push press", "Clean & jerk", "Deadlift"}
     assert set(DRAWN) == whole | versions
     assert {kit[n] for n in DRAWN} == {"barbell"}
@@ -38,7 +41,8 @@ def test_lifts_klift_draws_itself():
     named = {"snatch", "clean", "jerk", "pushjerk", "powerjerk", "pushpress", "deadlift", "cleanjerk", "frontsquat",
              "pausefrontsquat", "tempofrontsquat", "cleanpushjerk", "powercleanjerk", "hangcleanjerk", "cleansquatjerk",
              "thruster", "cluster", "strictpress", "neckpress", "neckpushpress", "neckpushjerk", "neckpowerjerk",
-             "necksplitjerk"}
+             "necksplitjerk", "snatchbalance", "heavingbalance", "pressingbalance", "dropsnatch", "sotspress",
+             "snatchpushpress", "snatchneckpress", "musclesnatch", "muscleclean", "tallsnatch", "tallclean"}
     assert set(DRAWN.values()) == named | pulls | {s + kind for s in starts for kind in ("snatch", "clean")}
     assert all(re.search(rf"\b{i}\b", lifts) for i in named)
 

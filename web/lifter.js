@@ -166,6 +166,40 @@ const byHip = ({ shin, thigh, ...k }) => { const { hip } = joints({ shin, thigh,
 const RACK = byHip(CLEAN[7]), MID = byHip(CLEAN[6]), BOTTOM = byHip({ ...CLEAN[5], name: 'Bottom' });
 const DRIVE = [[MID, .4], [JERK[2], .4], [{ ...PRESS[3] }, .28], [{ ...OVER, name: 'Lockout' }, .3, .5]];
 const THRUSTER = steps([[{ ...RACK, name: 'Rack' }, 0, .4], [MID, .45], [BOTTOM, .45, .05], ...DRIVE, [{ ...PRESS[3], name: '' }, .35], [{ ...RACK, name: '' }, .4, .05]]);
+// ---- with a snatch grip from behind the neck, into the overhead squat of the snatch ----
+const wide = k => ({ ...k, arm: 57, elbow: -102, elen: 19 }), WN = o => wide(N({ arm: 57, ...o }));
+const [LOW, HALF, TALL] = [5, 6, 7].map(i => wide(byHip({ arm: 57, ...SNATCH[i] }))), WBACK = WN({ name: 'Rack', hx: 2, hy: 94.3, rack: 1 });
+const RISE = [[HALF, .55], [TALL, .55, .9]];
+// Snatch balance: from the pulling stance, up on the toes, and the feet jump out to the squat stance. Heaving: the feet
+// stand wide from the start and stay flat. apart: the far foot is seen beside the near one when the feet are wide
+const apart = k => ({ ...k, nx: -3.6, fx: 8.4, fup: (k.fup || 0) + 6 });
+const balance = jump => {
+  const feet = jump ? k => k : apart, heel = jump ? 34 : 0;
+  return steps([[feet(WBACK), 0, .6], [feet(WN({ name: 'Dip', hx: 2, hy: 83, rack: 1 })), .5], [feet(WN({ name: 'Drive', hx: jump ? 5 : 2.5, hy: jump ? 101 : 94.6, heel, shrug: 4, torso: 84, bar: [2.5, jump ? 164 : 158], rack: .85 })), .28],
+    [apart(WN({ name: jump ? 'Jump' : '', hx: -2, hy: 76, heel: jump ? 14 : 0, nup: jump ? 13 : 0, fup: jump ? 13 : 0, torso: 78, bar: [4, jump ? 158 : 152], rack: .4 })), .24], [apart(LOW), .24, .6], ...RISE.map(([k, ...t]) => [apart(k), ...t])]);
+};
+const DROP = steps([[WBACK, 0, .8], [WN({ name: '', hx: -3, hy: 68, heel: 4, nup: 2, fup: 2, torso: 76, bar: [4, 146], rack: .35 }), .24], [LOW, .2, .6], ...RISE]);
+const PRESSED = steps([[WBACK, 0, .6], [WN({ name: 'Press', hx: -3, hy: 74, torso: 77, bar: [2.5, 145], rack: .6 }), .8], [{ ...LOW, name: 'Bottom' }, .8, .5], ...RISE]);
+// push press: a deep dip and a fast drive send the bar up. Press: legs straight, and slow
+const WPUSH = steps([[WBACK, 0, .5], [WN({ name: 'Dip', hx: 1, hy: 77, rack: 1 }), .55], [WN({ name: 'Drive', hx: 5.5, hy: 102, heel: 38, shrug: 7, torso: 85, bar: [2.5, 178], rack: .7 }), .26],
+  [WN({ name: 'Press', hx: 1.5, hy: 95, heel: 4, torso: 87, bar: [4, 193], rack: .25, shrug: 2 }), .24], [{ ...TALL, name: 'Lockout' }, .24, .9]]);
+const wpress = name => [WN({ name, hx: 2, hy: 94.5, torso: 84, bar: [1, 168], rack: .85 }), WN({ name: '', hx: 1.5, hy: 94.6, torso: 87, bar: [3.5, 187], rack: .4 })];
+const WPRESS = steps([[WBACK, 0, .5], ...wpress('Press').map(k => [k, .8]), [{ ...TALL, name: 'Lockout' }, .7, .8], ...wpress('').reverse().map(k => [k, .5]), [{ ...WBACK, name: '' }, .5, .05]]);
+// Sots press: sitting at the bottom the whole time
+const SIT = wide(neck({ ...LOW, bar: null, arm: 57, torso: 62, rack: 1, name: 'Bottom' })), HALFWAY = { ...LOW, torso: 64, bar: [4, 112], rack: .6, name: 'Press' };
+const SOTS = steps([[SIT, 0, .5], [HALFWAY, .6], [{ ...LOW, name: 'Lockout' }, .5, .7], [{ ...HALFWAY, name: '' }, .5], [{ ...SIT, name: '' }, .5, .05]]);
+// ---- muscle: the knees stay straight after the extension. tall: no pull with the legs ----
+function muscle(kind) {
+  const [floor, knee, hip, ext, , , , stand] = kind === 'snatch' ? SNATCH : CLEAN, arm = { elbow: 10, elen: 12, rack: 0 };
+  const high = { ...ext, ...arm, name: 'High pull', heel: 10, torso: 93, bar: kind === 'snatch' ? [11, 133] : [11.5, 128], rack: 1, side: 0, shrug: 6 };
+  const over = kind === 'snatch' ? [[{ ...stand, ...arm, name: 'Turnover', bar: [9.5, 170], rack: 1, elbow: -2, elen: 14, shrug: 2 }, .3], [stand, .4, .9]] : [[{ ...stand, name: 'Rack', elen: 28 }, .34, .9]];
+  return steps([[floor, 0, .55], [knee, .8], [hip, .4], [ext, .2], [high, .22], ...over]).map(k => ({ ...arm, ...k }));
+}
+function tallLift(kind) {
+  const [, , , ext, way, bottom, rise, stand] = kind === 'snatch' ? SNATCH : CLEAN;
+  const shrug = { ...ext, name: 'Shrug', heel: 16, shin: 87, thigh: 93, torso: 92, bar: [ext.bar[0] + 2, ext.bar[1] - 2] };
+  return steps([[HANG[kind].tall, 0, .6], [shrug, .32], [way, .26], [bottom, .3, .7], [rise, .55], [stand, .55, .9]]);
+}
 /** A lift from its key positions: poseAt(t) stands still at the holds and moves through the others without stopping. */
 function lift(keys, still, box) {
   const names = [...new Set(keys.flatMap(k => Object.keys(k)))].filter(n => !['name', 'at', 'hold', 'bar'].includes(n)), base = { arm: LEN.arm };
@@ -202,6 +236,11 @@ export const LIFTS = {
   ...Object.fromEntries(['snatch', 'clean'].flatMap(kind => ['', 'high', 'deadlift'].map(how =>
     [kind + (how === 'deadlift' ? how : how + 'pull'), lift(pulling(kind, how), { '': 'Extension', high: 'High pull', deadlift: 'Stand' }[how], '-52 -192 104 196')]))),
   pushpress: lift(PRESS, 'Lockout', '-52 -236 104 240'), pushjerk: lift(landing(0, 84), 'Catch', '-52 -236 104 240'), powerjerk: lift(landing(4, 81), 'Catch', '-52 -236 104 240'),
+  snatchbalance: lift(balance(true), 'Catch', '-52 -228 104 232'), heavingbalance: lift(balance(false), 'Catch', '-52 -228 104 232'),
+  pressingbalance: lift(PRESSED, 'Bottom', '-52 -228 104 232'), dropsnatch: lift(DROP, 'Catch', '-52 -228 104 232'),
+  snatchpushpress: lift(WPUSH, 'Lockout', '-52 -228 104 232'), snatchneckpress: lift(WPRESS, 'Lockout', '-52 -228 104 232'), sotspress: lift(SOTS, 'Lockout', '-52 -192 104 196'),
+  musclesnatch: lift(muscle('snatch'), 'Turnover', '-52 -228 104 232'), muscleclean: lift(muscle('clean'), 'High pull', '-52 -192 104 196'),
+  tallsnatch: lift(tallLift('snatch'), 'Catch', '-52 -228 104 232'), tallclean: lift(tallLift('clean'), 'Catch', '-52 -192 104 196'),
   thruster: lift(THRUSTER, 'Bottom', '-52 -236 104 240'),
   cluster: join(lift([...CLEAN.slice(0, 5), { ...CLEAN[5], hold: .1 }], 'Catch', clean.box), lift(steps([[{ ...BOTTOM, name: '' }, 0, .05], ...DRIVE.slice(0, 3), [{ ...OVER, name: 'Lockout' }, .3, .9]]), 'Lockout', '-52 -236 104 240')),
   strictpress: lift(STRICT, 'Lockout', '-52 -236 104 240'), neckpress: lift(NPRESS, 'Lockout', '-52 -236 104 240'),
