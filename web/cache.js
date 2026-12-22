@@ -26,8 +26,9 @@ export async function readLog(user) {
   } catch { /* private mode, or no IndexedDB */ }
   return null;
 }
+/** True when the copy was written. */
 export async function saveLog(user, data) {
-  try { await store('readwrite', s => s.put({ user, v: V, data }, KEY)); } catch { /* full, or private mode */ }
+  try { await store('readwrite', s => s.put({ user, v: V, data }, KEY)); return true; } catch { return false; /* full, or private mode */ }
 }
 export async function clearLog() {
   try { await store('readwrite', s => s.delete(KEY)); } catch { /* nothing to delete */ }

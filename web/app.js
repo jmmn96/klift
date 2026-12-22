@@ -30,6 +30,7 @@ const norm = s => String(s).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* private mode */ } },
 };
 const upsert = (arr, o) => { const i = arr.findIndex(x => x.id === o.id); i < 0 ? arr.push(o) : (arr[i] = o); };
 const SCALE = { rx: 'Rx', scaled: 'Scaled', rx_plus: 'Rx+' };
@@ -64,7 +65,15 @@ let recEx = null, recMode = 'lifts', baseAuto = true, chartR = [], chartB = { pt
 // While the copy on this device is on screen, everything else waits for the fresh log (ADR 0023), so
 // nothing saved in the meantime can be overwritten by it.
 let ready = Promise.resolve(), uid = null, saving = null, stale = false;  // stale: showing the saved copy
-const keepCopy = () => { clearTimeout(saving); saving = setTimeout(() => { if (uid) saveLog(uid, snapshot()); }, 800); };
+// The copy is written a moment after a change. Until then klift.behind says that the copy misses something, so a
+// start in between waits for the fresh log instead of showing a log without the lift you just saved.
+let sending = 0;  // changes on their way to the server
+const keepCopy = () => { clearTimeout(saving); saving = setTimeout(writeCopy, 800); };
+async function writeCopy() {
+  const mine = saving; clearTimeout(mine);
+  if (uid && await saveLog(uid, snapshot()) && saving === mine && !sending) { saving = null; LS.del('klift.behind'); }
+}
+const dropCopy = () => { clearTimeout(saving); saving = uid = null; LS.del('klift.behind'); return clearLog(); };  // signed out: nothing stays here (ADR 0023)
 const snapshot = () => ({ me: S.me, settings: S.settings, exercises: S.ex, wods: S.wods, sessions: S.sessions, entries: S.entries, results: S.results, bodyweight: S.bw, bests: S.bests, routines: S.routines });
 
 async function api(path, { method = 'GET', body, type } = {}) {
@@ -73,16 +82,19 @@ async function api(path, { method = 'GET', body, type } = {}) {
   const t = await auth.token();
   if (t) h.Authorization = 'Bearer ' + t;
   if (body !== undefined) h['Content-Type'] = type || 'application/json';
-  const r = await fetch('/api/v1' + path, { method, headers: h, body: body === undefined ? undefined : type ? body : JSON.stringify(body) });
+  const init = { method, headers: h, body: body === undefined ? undefined : type ? body : JSON.stringify(body) };
+  if (method === 'GET') return answer(await fetch('/api/v1' + path, init));
+  sending++; LS.set('klift.behind', true);
+  try { return await answer(await fetch('/api/v1' + path, init)); } finally { sending--; if (uid) keepCopy(); }
+}
+async function answer(r) {
   if (r.status === 401 && auth.mode === 'oidc') { showGate(); throw new Error('Please sign in again'); }
   if (!r.ok) {
     let m = `${r.status} ${r.statusText}`;
     try { const j = await r.json(); m = typeof j.detail === 'string' ? j.detail : (j.detail?.[0]?.msg || m); } catch { /* not json */ }
     throw new Error(m);
   }
-  const out = r.status === 204 ? null : await r.json();
-  if (method !== 'GET') keepCopy();
-  return out;
+  return r.status === 204 ? null : r.json();
 }
 
 // ---------- the loaded bar -----------------------------------------------------------
@@ -1513,7 +1525,7 @@ function refresh() {
   if (v === 'body' && MM.mode === 'muscles') renderMuscles();
 }
 function showGate() {
-  clearTimeout(saving); uid = null; clearLog();  // signed out: no copy of the log stays here (ADR 0023)
+  dropCopy();
   $('#sync').hidden = $('#t-open').hidden = $('#set-open').hidden = true;
   $('#boot').hidden = true; $('#app').hidden = true; $('#gate').hidden = false;
   $('#signin').onclick = () => auth.login();
@@ -1532,7 +1544,7 @@ async function boot() {
   if (auth.mode === 'oidc' && !(await auth.token())) { showGate(); return; }
   uid = userOf(await auth.token());
   const copy = await readLog(uid), fresh = api('/bootstrap');
-  if (copy && knowsOpen(copy)) {  // show the last saved log now; the fresh one replaces it when the database is awake
+  if (copy && !LS.get('klift.behind', false) && knowsOpen(copy)) {  // show the last saved log now; the fresh one replaces it when the database is awake
     ready = fresh.then(() => {}, () => { throw new Error("Your log isn't up to date, so nothing can be saved. Reload to try again."); });
     ready.catch(() => {});
     stale = true; takeLog(copy); start();
@@ -1564,7 +1576,7 @@ function start() {
   LS.set('klift.cur', S.cur);
   $('#who').textContent = S.me.email ? `Signed in as ${S.me.email}` : 'No sign-in in this local copy';
   $('#signout').hidden = auth.mode !== 'oidc';
-  $('#signout').onclick = async () => { clearTimeout(saving); uid = null; await clearLog(); auth.logout(); };
+  $('#signout').onclick = async () => { await dropCopy(); auth.logout(); };
   $('#boot').hidden = true; $('#app').hidden = false; $('#set-open').hidden = false;
   restoreDraft();
   initLift(); initRoutines(); initWod(); initExercises(); initRecords(); initBody(); initRest();
@@ -1589,6 +1601,7 @@ function start() {
   // a tab always opens at its top, also when it is already open
   $('nav.tabs').onclick = e => { const a = e.target.closest('a'); if (a) { X.y = 0; if (a.getAttribute('href') === location.hash) scrollTo(0, 0); } };
   addEventListener('hashchange', route); route();
+  document.addEventListener('visibilitychange', () => { if (document.hidden && saving) writeCopy(); });  // phone locked right after a save
   dark.addEventListener('change', () => { if (current() === 'body') renderBody(); });
   // iPhone moves the visible part of the page when the keyboard opens: keep the bar inside it
   const vv = window.visualViewport, root = document.documentElement;
