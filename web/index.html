@@ -31,6 +31,7 @@
   <div id="s-start" class="wrap pad form">
     <h2 id="s-day">Today</h2>
     <div id="s-week"></div>
+    <div id="s-cont" class="cont" hidden></div>
     <button class="go xl" id="s-go">Start session</button>
     <div id="s-routines"></div>
     <div id="s-repeat"></div>
@@ -149,6 +150,25 @@
   <div class="btns"><button class="go" id="rt-save">Save routine</button><button class="ghost" id="rt-del" hidden>Delete</button></div>
 </div></section>
 
+<!-- EXERCISES (ADR 0028) ---------------------------------------------------->
+<section id="v-exercises" hidden><div class="wrap pad">
+  <div id="x-board">
+    <h2>Exercises</h2>
+    <div class="search"><label class="vh" for="x-q">Search exercises</label><input id="x-q" autocomplete="off" enterkeyhint="search" placeholder="Search: snatch, OHS, row…"><kbd class="key" aria-hidden="true">/</kbd></div>
+    <div class="chips" id="x-cats" role="group" aria-label="Group"></div>
+    <div id="x-list"></div>
+  </div>
+  <div id="x-one" hidden>
+    <p class="back"><a href="#exercises">‹ All exercises</a></p>
+    <h2 id="x-name"></h2>
+    <p class="mute" id="x-sub"></p>
+    <div class="xmove" id="x-pic" hidden><button id="x-move" class="move"></button></div>
+    <dl class="xmus" id="x-mus"></dl>
+    <div class="card det" id="x-det"></div>
+    <div class="btns"><a class="btn" id="x-rec">Records</a></div>
+  </div>
+</div></section>
+
 <!-- HISTORY --------------------------------------------------------------->
 <section id="v-history" hidden><div class="wrap pad">
   <h2>History</h2>
@@ -231,7 +251,7 @@
 </main>
 
 <nav class="tabs" aria-label="Sections"><div class="wrap">
-  <a href="#session">Train</a><a href="#history">History</a><a href="#records">Records</a><a href="#body">Body</a>
+  <a href="#train">Train</a><a href="#exercises">Exercises</a><a href="#history">History</a><a href="#records">Records</a><a href="#body">Body</a>
 </div></nav>
 
 <!-- TIMER (ADR 0019) ---------------------------------------------------->

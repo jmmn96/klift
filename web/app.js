@@ -197,9 +197,9 @@ function sesCard(s) {
 }
 const liftRow = e => `<div class="sitem">${entryItem(e)}<div class="card det" hidden></div></div>`;
 function renderSession() {
-  const s = curS();
-  $('#s-start').hidden = !!s; $('#s-open').hidden = !s;
-  if (!s) { renderStart(); return; }
+  const s = curS(), home = !s || current() === 'train';  // #train is the first screen, also while a session is open (ADR 0028)
+  $('#s-start').hidden = !home; $('#s-open').hidden = home;
+  if (home) { renderStart(); return; }
   $('#s-name').textContent = sesTitle(s);
   $('#s-when').textContent = sesWhen(s);
   $('#s-finish').hidden = !s.started_at || !!s.ended_at;
@@ -221,12 +221,24 @@ function renderStart() {
   const on = new Set(S.sessions.filter(x => x.performed_on >= days[0].d && x.performed_on <= days[6].d).map(x => x.performed_on));
   $('#s-week').innerHTML = `<div class="week" aria-hidden="true">${days.map(x => `<span class="${on.has(x.d) ? 'on' : ''}${x.d === today() ? ' now' : ''}">${x.n}<i>${x.dd}</i></span>`).join('')}</div>` +
     `<p class="mute wsum">${on.size ? `Trained ${plural(on.size, 'day')} this week` : 'No sessions this week yet'}</p>`;
-  renderRoutines();
+  renderContinue(); renderRoutines();
   const again = repeatable();
   $('#s-repeat').innerHTML = again.map(x => `<div class="rep"><span><b>${esc(sesTitle(x))}</b><span class="mute">${esc(liftsOf(x.id).map(e => e.exercise.name).join(', '))}</span></span><button data-again="${esc(x.id)}" aria-label="Repeat ${esc(sesTitle(x))}">Repeat</button></div>`).join('');
   const rec = latestRecord();
   $('#s-rec').innerHTML = rec ? `<button class="best" data-lift="${rec.e.exercise.id}"><span class="mute">Latest record · ${esc(fd(rec.e.performed_on))}</span><span></span><b>${esc(rec.e.exercise.name)}</b><span class="r">${stk(rec.e.exercise, rec.set.weight_kg)}${kg(rec.set.weight_kg)} kg × ${rec.set.reps}</span></button>` : '';
   $('#s-recent').innerHTML = [...S.sessions].sort(sesOrder).slice(0, 6).map(sesCard).join('') || '<p class="mute">No sessions yet. Start your first one.</p>';
+}
+/** The session to go back to: the open one while it runs or has a lift open, else today's unfinished one. */
+const unfinished = () => S.sessions.filter(s => s.performed_on === today() && s.started_at && !s.ended_at).sort(sesOrder)[0] || null;
+const toContinue = () => { const s = curS(); return s && (E.open || (s.started_at && !s.ended_at)) ? s : unfinished(); };
+function renderContinue() {
+  const s = toContinue(), go = $('#s-go'), box = $('#s-cont');
+  box.hidden = !s; go.classList.toggle('go', !s); go.classList.toggle('xl', !s);
+  go.textContent = s ? 'Start another session' : 'Start session';
+  if (!s) return;
+  const lift = E.open && s.id === S.cur && L.ex?.name;
+  box.innerHTML = `<button class="go xl" data-ses="${esc(s.id)}">Continue ${esc(s.title || 'session')}</button>` +
+    `<p class="mute">${esc([s.performed_on !== today() && fd(s.performed_on), s.started_at && `Started ${hm(s.started_at)}`, lift && `${lift} is open`].filter(Boolean).join(' · '))}</p>`;
 }
 const liftsOf = id => { const seen = new Set(); return S.entries.filter(e => e.session_id === id).sort(byCreated).filter(e => !seen.has(e.exercise.id) && seen.add(e.exercise.id)); };
 /** Titled sessions of the last six weeks, the one you did longest ago first: the likely next one. */
@@ -269,6 +281,8 @@ function renderPlan() {
     return `<div class="rep"><span><b>${esc(name)}</b><span class="mute">${esc(sub)}</span></span><span class="btns"><button data-plan="${x.i}" aria-label="Log ${esc(name)}">Log</button><button class="ghost" data-skip="${x.i}" aria-label="Skip ${esc(name)}">Skip</button></span></div>`;
   }).join('');
 }
+/** From the first screen, the session you are in opens as you left it, with the lift you were typing. */
+function resume(id) { if (id === S.cur && current() === 'train') location.hash = 'session'; else openSession(id); }
 async function openSession(id) {
   if (!(await settleLift())) return false;
   S.cur = id; LS.set('klift.cur', id); E.open = false; $('#s-edit').hidden = true; $('#s-edit-open').setAttribute('aria-expanded', 'false');
@@ -279,7 +293,9 @@ async function openSession(id) {
 function closeSession() { S.cur = null; LS.set('klift.cur', null); E.open = false; saveDraft(); renderSession(); scrollTo(0, 0); }
 async function startSession({ d = today(), title = '', items = null } = {}) {
   const btns = ['#s-go', '#s-go-past', '#s-again']; btns.forEach(b => busy(b, true));
-  try {  // times come from this device's clock, so start and finish are always in order
+  try {
+    if (!(await settleLift())) return;  // before the new session exists
+    // times come from this device's clock, so start and finish are always in order
     const s = await api('/sessions', { method: 'POST', body: { performed_on: d, title, started_at: d === today() ? new Date().toISOString() : null } });
     S.sessions.push(s); $('#s-title').value = ''; $('#s-date').value = today(); $('#s-form').hidden = true;
     LS.set('klift.plan', items ? { sid: s.id, items } : null);
@@ -292,6 +308,7 @@ async function repeatSession(id) {
 }
 /** Start a session with a plan. One already started today with this name and nothing in it is used again. */
 async function startPlan(title, items, notId) {
+  if (!(await settleLift())) return;  // before its plan is replaced
   const open = S.sessions.find(x => x.id !== notId && x.performed_on === today() && x.started_at && !x.ended_at && x.title === title &&
     ![...S.entries, ...S.results].some(e => e.session_id === x.id));
   if (open) { LS.set('klift.plan', { sid: open.id, items }); openSession(open.id); return; }
@@ -367,6 +384,7 @@ async function showDetails(box, exId, s, notId, editable) {
     '<div class="kpis rm"><div><span class="mute">1RM</span><b>…</b></div><div><span class="mute">3RM</span><b>…</b></div></div>';
   if (editable) box.insertAdjacentHTML('afterbegin', `<div class="btns"><button data-entry="${esc(notId)}">Edit lift</button><a class="btn" href="#records/${exId}">Records</a></div>`);
   box.hidden = false;
+  const rm = box.querySelector('.rm');  // this lift's own: the box may show another one when the answer comes
   try {
     const rec = await recordsOf(exId);
     const cell = n => {
@@ -374,8 +392,8 @@ async function showDetails(box, exId, s, notId, editable) {
       return `<div><span class="mute">${n}RM</span>` + (m ? `<b>${kg(m.weight_kg)} kg</b><span class="mute">${m.reps > n ? `${m.reps} reps · ` : ''}${esc(fd(m.performed_on))}</span>`
         : `<b>—</b><span class="mute">${rec.best_reps_bodyweight ? `Bodyweight: best ${rec.best_reps_bodyweight} reps` : 'No working set yet'}</span>`) + '</div>';
     };
-    box.querySelector('.rm').innerHTML = cell(1) + cell(3);
-  } catch (e) { box.querySelector('.rm').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+    rm.innerHTML = cell(1) + cell(3);
+  } catch (e) { rm.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 function toggleDetails(btn, box, exId, s, notId) {
   const on = box.hidden;
@@ -481,7 +499,7 @@ function selectEx(e, item) {
   if (fresh) { L.sets = suggest(e, item); act = 0; }
   renderLiftForm(); saveDraft(); scrollTo(0, 0);
 }
-function search(q) {
+function search(q, max = 12) {
   const n = norm(q); if (!n) return [];
   const words = n.split(' '), out = [];
   for (const e of S.ex) {
@@ -493,7 +511,7 @@ function search(q) {
     if (score != null) out.push([score, e]);
   }
   return out.sort((a, b) => a[0] - b[0] || (S.use.get(b[1].id) || 0) - (S.use.get(a[1].id) || 0) || a[1].name.length - b[1].name.length)
-    .slice(0, 12).map(x => x[1]);
+    .slice(0, max).map(x => x[1]);
 }
 function exOptions(q) {
   const m = search(q);
@@ -785,6 +803,7 @@ async function startRoutine(id) {
 // Drafts live in the browser until they are saved or cancelled, one per routine and for one user, so a reload loses nothing.
 const drafts = () => { const d = LS.get('klift.routines', null); return d && d.user === uid ? d.all : {}; };
 const lineIn = l => ({ n: String(l.sets), r: String(l.reps), w: l.weight_kg ? kg(l.weight_kg) : '', wu: !!l.is_warmup });
+const rtBack = () => { location.hash = R.key.startsWith('from-') ? 'session' : 'train'; };  // to where it was opened from
 let R = null;  // { key, id, name, items: [{ ex, lines } | { wod }] }
 function keepDraft(on = true) {
   const d = drafts(); if (on) d[R.key] = R; else delete d[R.key];
@@ -795,7 +814,7 @@ function openRoutine() {
   const draft = drafts()[key];
   if (!draft && !saved && key !== 'new') {
     if (stale) { R = null; $('#v-routine').hidden = true; return; }  // boot() opens it when the fresh log is in
-    toast('That routine no longer exists'); location.hash = 'session'; return;
+    toast('That routine no longer exists'); location.hash = 'train'; return;
   }
   $('#v-routine').hidden = false;
   R = draft || { key, id: saved?.id || null, name: saved?.name || '', items: saved ? routineItems(saved).map(x => (x.wod ? x : { ex: x.ex, lines: x.lines.map(lineIn) })) : [] };
@@ -852,7 +871,7 @@ async function saveRoutine() {
   busy('#rt-save', true);
   try {
     const saved = await api(R.id ? '/routines/' + R.id : '/routines', { method: R.id ? 'PUT' : 'POST', body });
-    upsert(S.routines, saved); keepDraft(false); location.hash = 'session'; toast(`Saved ${saved.name}`);
+    upsert(S.routines, saved); keepDraft(false); rtBack(); toast(`Saved ${saved.name}`);
   } catch (e) { toast(e.message); } finally { busy('#rt-save', false); }
 }
 async function deleteRoutine() {
@@ -860,7 +879,7 @@ async function deleteRoutine() {
   busy('#rt-del', true);
   try {
     await api('/routines/' + r.id, { method: 'DELETE' });
-    S.routines = S.routines.filter(x => x !== r); keepDraft(false); location.hash = 'session';
+    S.routines = S.routines.filter(x => x !== r); keepDraft(false); rtBack();
     toast('Routine deleted', async () => { upsert(S.routines, await api('/routines', { method: 'POST', body: { name: r.name, items: r.items } })); refresh(); toast('Restored'); });
   } catch (e) { toast(e.message); } finally { busy('#rt-del', false); }
 }
@@ -902,7 +921,7 @@ function initRoutines() {
     keepDraft(); renderRtItems();
   };
   $('#rt-save').onclick = saveRoutine; $('#rt-del').onclick = deleteRoutine;
-  $('#rt-cancel').onclick = () => { keepDraft(false); location.hash = 'session'; };
+  $('#rt-cancel').onclick = () => { keepDraft(false); rtBack(); };
 }
 
 // ---------- WOD view ------------------------------------------------------------------
@@ -1014,7 +1033,7 @@ async function deleteWod() {
 }
 function startWodIn(s, wodId) {  // no session: the API puts it in that day's session (ADR 0016)
   if (wodId) W.wodId = String(wodId);
-  resetWod(); if (s) { W.sid = s.id; $('#w-date').value = s.performed_on; } renderWodForm();
+  resetWod(); if (s) { W.sid = s.id; $('#w-date').value = s.performed_on; } else W.back = 'train'; renderWodForm();
   if (location.hash !== '#wod') location.hash = 'wod'; else scrollTo(0, 0);
 }
 function editResult(r) {
@@ -1174,6 +1193,47 @@ function initImport() {
   $('#imp-create').onchange = renderImport;
   $('#imp-go').onclick = runImport;
   $('#imp-undo').onclick = undoImport;
+}
+
+// ---------- EXERCISES (ADR 0028) ------------------------------------------------------
+let X = { cat: '', y: 0 };  // y: how far the list was scrolled, to come back to the same place
+const GROUPS = ['Snatch', 'Clean', 'Jerk', 'Clean & jerk', 'Pull', 'Squat', 'Deadlift & hinge', 'Press', 'Pull-up & back', 'Single leg'];  // first in the list; other groups follow by name
+const groupAt = c => (GROUPS.indexOf(c) + 1) || GROUPS.length + 1;
+const musNames = l => (l || []).map(m => LABEL[m]).join(', ');
+function renderExercises() {
+  const id = +location.hash.split('/')[1] || null, ex = id && S.exId.get(id);
+  if (id && !ex && !stale) { toast('That exercise no longer exists'); history.replaceState(null, '', '#exercises'); }
+  $('#x-board').hidden = !!ex; $('#x-one').hidden = !ex;
+  if (ex) renderExercise(ex); else renderExList();
+}
+function renderExList() {
+  const cats = [...new Set(S.ex.map(e => e.category))].sort((a, b) => groupAt(a) - groupAt(b) || a.localeCompare(b)), q = $('#x-q').value.trim();
+  if (!cats.includes(X.cat)) X.cat = '';
+  $('#x-cats').hidden = !!q;  // a search looks in every group
+  $('#x-cats').innerHTML = ['', ...cats].map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === X.cat}">${esc(c || 'All')}</button>`).join('');
+  const row = e => {
+    const m = heaviest(S.bests[e.id]?.rep_maxes || []);
+    return `<a class="entry" href="#exercises/${e.id}"><b>${esc(e.name)}</b><span class="r">${m ? `${kg(m.weight_kg)} kg × ${m.reps}` : ''}</span><span class="s">${esc(musNames(e.primary_muscles) || 'No muscles set')}</span></a>`;
+  };
+  const found = q && search(q, Infinity);
+  $('#x-list').innerHTML = q ? found.map(row).join('') || '<p class="mute">No exercise matches. You can create one when you add a lift.</p>'
+    : cats.filter(c => !X.cat || c === X.cat).map(c => `<h3>${esc(c)}</h3>` + S.ex.filter(e => e.category === c).sort(byName).map(row).join('')).join('');
+}
+function renderExercise(e) {
+  const id = moveOf(e), kit = e.equipment.replace(/_/g, ' ');
+  $('#x-name').textContent = e.name;
+  $('#x-sub').textContent = [e.category, kit[0].toUpperCase() + kit.slice(1), e.unilateral && 'One side at a time'].filter(Boolean).join(' · ');
+  $('#x-pic').hidden = !id;
+  if (id) drawMove($('#x-move'), id, e.name, () => { $('#x-pic').hidden = true; });
+  $('#x-mus').innerHTML = [['Primary', e.primary_muscles], ['Secondary', e.secondary_muscles]].filter(x => x[1]?.length).map(([k, l]) => `<dt>${k}</dt><dd>${esc(musNames(l))}</dd>`).join('') || '<dt>No muscles set</dt>';
+  showDetails($('#x-det'), e.id, null);
+  $('#x-rec').hidden = !S.bests[e.id]; $('#x-rec').href = '#records/' + e.id;
+}
+function initExercises() {
+  $('#x-q').oninput = renderExList;
+  $('#x-cats').onclick = e => { const b = e.target.closest('button'); if (b) { X.cat = b.dataset.cat; renderExList(); } };
+  $('#x-list').onclick = e => { if (e.target.closest('a')) X.y = scrollY; };
+  $('#x-move').onclick = e => e.currentTarget.classList.toggle('still');
 }
 
 // ---------- RECORDS -----------------------------------------------------------------
@@ -1397,8 +1457,7 @@ function renderMusLine() {
   $('#l-mus').hidden = true;
   b.hidden = !(e && e.custom);
   if (b.hidden) return;
-  const names = l => l.map(m => LABEL[m]).join(', ');
-  const parts = [e.primary_muscles.length && `Primary: ${names(e.primary_muscles)}`, e.secondary_muscles.length && `Secondary: ${names(e.secondary_muscles)}`].filter(Boolean);
+  const parts = [e.primary_muscles.length && `Primary: ${musNames(e.primary_muscles)}`, e.secondary_muscles.length && `Secondary: ${musNames(e.secondary_muscles)}`].filter(Boolean);
   b.textContent = parts.length ? `${parts.join(' · ')} · Edit` : 'No muscles set · Add them';
 }
 
@@ -1425,27 +1484,30 @@ function drawLine(svg, pts, avg) {
 const ro = new ResizeObserver(() => { drawLine($('#r-chart'), chartR, []); drawLine($('#b-chart'), chartB.pts, chartB.avg); });
 
 // ---------- routing & boot ------------------------------------------------------------------
-const VIEWS = ['session', 'wod', 'history', 'records', 'body', 'settings', 'routine'];
-const TAB = { wod: 'session', routine: 'session' };  // a WOD belongs to the session: its tab stays lit
+// train is the first screen; session is the open session (or the first screen when none is open). Both live in #v-session.
+const VIEWS = ['train', 'session', 'wod', 'exercises', 'history', 'records', 'body', 'settings', 'routine'];
+const TAB = { session: 'train', wod: 'train', routine: 'train' };  // a WOD belongs to the session: its tab stays lit
 function current() { const h = location.hash.slice(1).split('/')[0]; return VIEWS.includes(h) ? h : 'session'; }
 function route() {
   if (location.hash === '#lift') history.replaceState(null, '', '#session');  // old bookmarks and home-screen links
   const v = current();
-  VIEWS.forEach(n => { $('#v-' + n).hidden = n !== v; });
+  $$('main > section').forEach(x => { x.hidden = x.id !== 'v-' + (v === 'train' ? 'session' : v); });
   $$('nav.tabs a').forEach(a => a.getAttribute('href') === '#' + (TAB[v] || v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   v === 'settings' ? $('#set-open').setAttribute('aria-current', 'page') : $('#set-open').removeAttribute('aria-current');
-  if (v === 'session') renderSession();
+  if (v === 'session' || v === 'train') renderSession();
+  if (v === 'exercises') renderExercises();
   if (v === 'routine') openRoutine();
   if (v === 'history') renderHistory();
   if (v === 'records') renderRecords();
   if (v === 'body') renderBody();
-  scrollTo(0, 0);
+  scrollTo(0, location.hash === '#exercises' ? X.y : 0);
 }
 function refresh() {
   S.use = new Map(); for (const e of S.entries) S.use.set(e.exercise.id, (S.use.get(e.exercise.id) || 0) + 1);
   renderRecent(); renderSession(); renderLast(); renderWodRecent();
   if (curWod()) renderWodForm();
   const v = current();
+  if (v === 'exercises') renderExercises();
   if (v === 'history') renderHistory();
   if (v === 'records') renderRecords();
   if (v === 'body' && MM.mode === 'muscles') renderMuscles();
@@ -1476,7 +1538,7 @@ async function boot() {
     stale = true; takeLog(copy); start();
     const note = setTimeout(() => { $('#sync').textContent = 'Showing your saved log while it updates…'; $('#sync').hidden = false; }, 400);
     try { takeLog(await fresh); stale = false; $('#sync').hidden = true; renderWodPicker(); if (E.open && L.ex) L.ex = S.exId.get(L.ex.id) || L.ex; refresh(); if (current() === 'body') renderBody(); if (current() === 'routine' && !drafts()[R?.key]) openRoutine(); keepCopy(); }
-    catch (e) { if (uid) { $('#sync').textContent = `Couldn't update: ${e.message}. This is your last saved log. Reload to try again.`; $('#sync').hidden = false; if (current() === 'routine' && !R) location.hash = 'session'; } }
+    catch (e) { if (uid) { $('#sync').textContent = `Couldn't update: ${e.message}. This is your last saved log. Reload to try again.`; $('#sync').hidden = false; if (current() === 'routine' && !R) location.hash = 'train'; } }
     finally { clearTimeout(note); }
     return;
   }
@@ -1498,14 +1560,14 @@ function takeLog(b) {
 }
 function start() {
   // reopen the session you had open, else today's unfinished one
-  if (!ses(S.cur)) S.cur = S.sessions.filter(s => s.performed_on === today() && s.started_at && !s.ended_at).sort(sesOrder)[0]?.id ?? null;
+  if (!ses(S.cur)) S.cur = unfinished()?.id ?? null;
   LS.set('klift.cur', S.cur);
   $('#who').textContent = S.me.email ? `Signed in as ${S.me.email}` : 'No sign-in in this local copy';
   $('#signout').hidden = auth.mode !== 'oidc';
   $('#signout').onclick = async () => { clearTimeout(saving); uid = null; await clearLog(); auth.logout(); };
   $('#boot').hidden = true; $('#app').hidden = false; $('#set-open').hidden = false;
   restoreDraft();
-  initLift(); initRoutines(); initWod(); initRecords(); initBody(); initRest();
+  initLift(); initRoutines(); initWod(); initExercises(); initRecords(); initBody(); initRest();
   $('#h-q').oninput = renderHistory;
   $('#h-csv').onclick = exportCsv;
   initImport();
@@ -1513,7 +1575,7 @@ function start() {
     const a = e.target.closest('[data-entry]'), b = e.target.closest('[data-result]'), c = e.target.closest('[data-ses]'), d = e.target.closest('[data-det]');
     if (a) { const x = S.entries.find(y => y.id === a.dataset.entry); if (x) editLift(x); return; }
     if (b) { const x = S.results.find(y => y.id === b.dataset.result); if (x) editResult(x); }
-    if (c) openSession(c.dataset.ses);
+    if (c) resume(c.dataset.ses);
     if (d) { const x = S.entries.find(y => y.id === d.dataset.det), box = d.parentElement.querySelector('.det');
       if (x && box) toggleDetails(d, box, x.exercise.id, ses(x.session_id), x.id); }
   });
@@ -1524,6 +1586,8 @@ function start() {
     const f = [...$$('.search input')].find(x => x.offsetParent !== null);
     if (f) { e.preventDefault(); f.focus(); f.select(); }
   });
+  // a tab always opens at its top, also when it is already open
+  $('nav.tabs').onclick = e => { const a = e.target.closest('a'); if (a) { X.y = 0; if (a.getAttribute('href') === location.hash) scrollTo(0, 0); } };
   addEventListener('hashchange', route); route();
   dark.addEventListener('change', () => { if (current() === 'body') renderBody(); });
   // iPhone moves the visible part of the page when the keyboard opens: keep the bar inside it
