@@ -21,14 +21,18 @@ def test_lifts_klift_draws_itself():
     versions = {f"{v[0]}{lift}{v[1]}" for lift in ("snatch", "clean") for v in (
         ("Power ", ""), ("Hang ", ""), ("Hang ", " (knee)"), ("Hang ", " (below knee)"), ("High-hang ", ""),
         ("Hang power ", ""), ("Hang power ", " (below knee)"), ("High-hang power ", ""))}
-    assert set(DRAWN) == {"Snatch", "Clean", "Split jerk", "Clean & jerk", "Deadlift"} | versions
+    versions |= {f"{lift} {v}" for lift in ("Snatch", "Clean") for v in ("pull", "high pull", "deadlift")}
+    whole = {"Snatch", "Clean", "Split jerk", "Push jerk", "Power jerk", "Push press", "Clean & jerk", "Deadlift"}
+    assert set(DRAWN) == whole | versions
     assert {kit[n] for n in DRAWN} == {"barbell"}
     assert not set(DRAWN) & set(MOVES)
     lifts = (WEB / "lifter.js").read_text().split("export const LIFTS")[1]
     starts = re.findall(r"\['([a-z]+)', '(?:floor|above|knee|below|high)'", lifts)  # each one for snatch and clean
-    drawn = {"snatch", "clean", "jerk", "deadlift", "cleanjerk"} | {s + kind for s in starts for kind in ("snatch", "clean")}
-    assert set(DRAWN.values()) == drawn
-    assert all(re.search(rf"\b{i}\b", lifts) for i in ("snatch", "clean", "jerk", "deadlift", "cleanjerk"))
+    assert "['', 'high', 'deadlift']" in lifts
+    pulls = {kind + how for kind in ("snatch", "clean") for how in ("pull", "highpull", "deadlift")}
+    named = {"snatch", "clean", "jerk", "pushjerk", "powerjerk", "pushpress", "deadlift", "cleanjerk"}
+    assert set(DRAWN.values()) == named | pulls | {s + kind for s in starts for kind in ("snatch", "clean")}
+    assert all(re.search(rf"\b{i}\b", lifts) for i in named)
 
 
 def test_files_and_list_match():
