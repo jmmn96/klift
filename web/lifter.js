@@ -50,7 +50,8 @@ export function draw(p) {
     + part([limb(hip, f.knee, thighF, thighB)], skin) + ink([line(f.knee, f.ank, .12, -3, .3, -4.4, .52, -2.6), line(hip, f.knee, .66, 2.5, .8, 4.4, .92, 2.6)]);
   const apart = j.far && Math.hypot(j.far.ank[0] - j.near.ank[0], j.far.ank[1] - j.near.ank[1]) > .4;
   const behind = apart ? legOf(j.far, '#c5cad3', '#474f5c') + part([limb(hip, j.far.knee, cut(thighF, .56), cut(thighB, .56))], '#6f7888') : '';
-  return behind + part([limb(sho, neckTop, [[-.2, 5.5], [.5, 5.4], [1.3, 5.2]], [[-.1, 6.6], [.35, 6], [1.3, 5]], -1), loop(place(HEAD, hc, -p.head))], SKIN)
+  const blocks = p.block ? `<rect x="${n1(p.blockx - 27)}" y="${n1(-p.block)}" width="54" height="${n1(p.block)}" rx="2" fill="#2f353f" stroke="#59616e" stroke-width="1.5"/>` : '';
+  return blocks + behind + part([limb(sho, neckTop, [[-.2, 5.5], [.5, 5.4], [1.3, 5.2]], [[-.1, 6.6], [.35, 6], [1.3, 5]], -1), loop(place(HEAD, hc, -p.head))], SKIN)
     + legOf(j.near, SKIN, SHOE)
     + part([limb(hip, chest, torsoF, torsoB, -1), limb(hip, j.near.knee, cut(thighF, .56), cut(thighB, .56))], SUIT)
     + ink([line(hip, sho, .02, 6.5, -.02, 2, .06, -3, -1), line(hip, sho, .5, -3, .62, -5.5, .78, -5, -1)], 1.3)
@@ -122,12 +123,15 @@ function version(kind, from, power) {
   const K = kind === 'snatch' ? SNATCH : CLEAN, H = HANG[kind], [floor, knee, hip, ext, way, bottom, rise, stand] = K, keys = [];
   let at = 0; const put = (k, dt, hold) => keys.push({ ...k, at: at += dt, hold });
   if (from === 'floor') { put(floor, 0, .55); put(knee, .8); put(hip, .4); }
+  else if (from === 'pause') { put(floor, 0, .55); put({ ...knee, name: 'Pause at knee' }, .8, 1.5); put(hip, .4); }
+  else if (from.startsWith('block')) { const [k, dt] = H[from.slice(5)]; put({ ...k, name: 'On the blocks' }, 0, .55); put(hip, dt); }
   else if (from === 'high') { put(H.tall, 0, .5); put({ ...hip, name: 'High hang' }, .45, .3); }
   else { const [k, dt] = H[from]; put(H.tall, 0, .5); put({ ...k, name: { above: 'Above knee', knee: 'Knee', below: 'Below knee' }[from] }, .75, .3); put(hip, dt); }
   put(ext, .2);
   if (power) { put(POWER[kind][0], .24); put(POWER[kind][1], .26, .6); put(stand, .6, .9); }
   else { put(way, way.at - ext.at); put(bottom, bottom.at - way.at, .7); put(rise, rise.at - bottom.at); put(stand, stand.at - rise.at, .9); }
-  return keys;
+  // the plates stand on the blocks: 22.5 cm from the middle of the bar to the edge of a plate
+  return from.startsWith('block') ? keys.map(k => ({ ...k, block: keys[0].bar[1] - 22.5, blockx: keys[0].bar[0] })) : keys;
 }
 // ---- pulls: the first half of the lift, and the bar goes down again ----
 const steps = list => { let at = 0; return list.map(([k, dt, hold]) => ({ ...k, at: at += dt, hold })); };
@@ -146,6 +150,22 @@ const PRESS = steps([[JERK[0], 0, .6], [JERK[1], .55], [JERK[2], .3],
 const landing = (feet, hy) => steps([[JERK[0], 0, .6], [JERK[1], .55], [JERK[2], .3],
   [J({ name: '', hx: 0, hy: hy + 9, heel: 10, nup: feet, fup: feet, bar: [7, 187], rack: .3, elbow: 14, head: -2, side: 1, torso: 88, shrug: 3 }), .16],
   [J({ name: 'Catch', hx: -3, hy, bar: [2.4, hy + 114.4], torso: 86, shrug: 3, head: 3 }), .18, .6], [OVER, .6, .9]]);
+// strict press: only the arms work. The head moves back to let the bar pass
+const UP = [[J({ name: 'Press', hx: 1, hy: 94.6, torso: 91, bar: [10.5, 172], rack: .85, elbow: -28, head: -7, side: 1 }), .55], [J({ name: '', hx: 1, hy: 94.6, bar: [7, 190], rack: .4, elbow: 8, head: -3, side: 1, shrug: 2 }), .3]];
+const STRICT = steps([[JERK[0], 0, .5], ...UP, [{ ...OVER, name: 'Lockout' }, .35, .8], [{ ...UP[1][0], name: '' }, .4], [{ ...UP[0][0], name: '' }, .3], [{ ...JERK[0], name: '' }, .4, .05]]);
+// ---- behind the neck: the bar lies on the back of the shoulders, elbows under it, chest a little forward so the bar stays over the foot ----
+const neck = k => { const n = { ...k, elbow: -102, elen: 23 }, { sho } = joints({ ...n, bar: [0, 0] }); return { ...n, bar: n.bar || [sho[0] - 8.5, sho[1] + 5] }; };
+const N = o => neck(J({ torso: 82, head: 4, ...o })), BACK = N({ name: 'Rack', hx: 2, hy: 94.3, rack: 1 });
+const LAUNCH = [[BACK, 0, .6], [N({ name: 'Dip', hx: 2, hy: 82, rack: 1 }), .55], [N({ name: 'Drive', hx: 5, hy: 101, heel: 32, shrug: 6, torso: 84, bar: [2.5, 172], rack: .8 }), .3]];
+const past = k => neck({ ...k, bar: [Math.min(k.bar[0], 3), k.bar[1]], side: 0, head: 3 });  // the bar goes up behind the head
+const NPRESS = steps([[BACK, 0, .5], [N({ name: 'Press', hx: 2, hy: 94.5, torso: 84, bar: [.5, 172], rack: .85 }), .5], [N({ name: '', hx: 1.5, hy: 94.6, torso: 87, bar: [1.5, 192], rack: .4, shrug: 2 }), .3],
+  [neck({ ...OVER, name: 'Lockout' }), .35, .8], [N({ name: '', hx: 1.5, hy: 94.6, torso: 87, bar: [1.5, 192], rack: .4, shrug: 2 }), .4], [N({ name: '', hx: 2, hy: 94.5, torso: 84, bar: [.5, 172], rack: .85 }), .3], [{ ...BACK, name: '' }, .4, .05]]);
+const behind = (keys, first) => [...steps(LAUNCH), ...keys.slice(3).map((k, i) => i < first ? past(k) : neck(k))];
+// ---- thruster: a front squat that does not stop at the top. The squat is given by its hip here, so it can go over into the drive ----
+const byHip = ({ shin, thigh, ...k }) => { const { hip } = joints({ shin, thigh, ...k }); return J({ ...k, hx: hip[0], hy: hip[1] }); };
+const RACK = byHip(CLEAN[7]), MID = byHip(CLEAN[6]), BOTTOM = byHip({ ...CLEAN[5], name: 'Bottom' });
+const DRIVE = [[MID, .4], [JERK[2], .4], [{ ...PRESS[3] }, .28], [{ ...OVER, name: 'Lockout' }, .3, .5]];
+const THRUSTER = steps([[{ ...RACK, name: 'Rack' }, 0, .4], [MID, .45], [BOTTOM, .45, .05], ...DRIVE, [{ ...PRESS[3], name: '' }, .35], [{ ...RACK, name: '' }, .4, .05]]);
 /** A lift from its key positions: poseAt(t) stands still at the holds and moves through the others without stopping. */
 function lift(keys, still, box) {
   const names = [...new Set(keys.flatMap(k => Object.keys(k)))].filter(n => !['name', 'at', 'hold', 'bar'].includes(n)), base = { arm: LEN.arm };
@@ -162,19 +182,35 @@ function lift(keys, still, box) {
   return { length, poseAt, box, still: times[keys.findIndex(k => k.name === still)] };
 }
 const clean = lift(CLEAN, 'Catch', '-52 -190 104 194'), jerk = lift(JERK, 'Split', '-82 -236 150 240');
-// clean & jerk: the jerk starts exactly where the clean ends, standing with the bar on the shoulders
-const after = lift([{ ...JERK[0], hx: .75, hy: 94.96 }, ...JERK.slice(1)], 'Split', jerk.box);
+// ---- front squat: the rack and the bottom of the clean. down: seconds to the bottom, wait: seconds there ----
+const squat = (down, wait) => lift(steps([[{ ...CLEAN[7], name: 'Rack' }, 0, .5], [CLEAN[6], down / 2], [{ ...CLEAN[5], name: 'Bottom' }, down / 2, wait], [CLEAN[6], .5], [CLEAN[7], .5, .7]]), 'Bottom', clean.box);
+// ---- lifts one after the other. A jerk after a clean starts exactly where the clean ends, with the bar on the shoulders ----
+const from = (keys, still, box) => lift([{ ...keys[0], hx: .75, hy: 94.96 }, ...keys.slice(1)], still, box), after = from(JERK, 'Split', jerk.box);
+const join = (...parts) => {
+  const at = []; let length = 0; for (const p of parts) { at.push(length); length += p.length; }
+  const last = parts.at(-1), poseAt = t => { const i = Math.max(0, at.findLastIndex(a => t >= a)); return parts[i].poseAt(t - at[i]); };
+  return { length, poseAt, box: last.box, still: at.at(-1) + last.still };
+};
 /** still: the moment to show when nothing may move. box: the part of the drawing to show. */
 export const LIFTS = {
   snatch: lift(SNATCH, 'Catch', '-52 -228 104 232'), clean, jerk, deadlift: lift(DEAD, 'Lockout', '-52 -188 104 192'),
   ...Object.fromEntries([['snatch', 'snatch'], ['clean', 'clean']].flatMap(([kind, id]) => [
     ['power', 'floor', true], ['hang', 'above'], ['hangknee', 'knee'], ['hangbelow', 'below'], ['highhang', 'high'],
     ['hangpower', 'above', true], ['hangbelowpower', 'below', true], ['highhangpower', 'high', true],
+    ['block', 'blockabove'], ['blockbelow', 'blockbelow'], ['blockpower', 'blockabove', true], ['pause', 'pause'],
   ].map(([p, from, power]) => [p + id, lift(version(kind, from, power), 'Catch', kind === 'snatch' ? '-52 -228 104 232' : '-52 -190 104 194')]))),
   ...Object.fromEntries(['snatch', 'clean'].flatMap(kind => ['', 'high', 'deadlift'].map(how =>
     [kind + (how === 'deadlift' ? how : how + 'pull'), lift(pulling(kind, how), { '': 'Extension', high: 'High pull', deadlift: 'Stand' }[how], '-52 -192 104 196')]))),
   pushpress: lift(PRESS, 'Lockout', '-52 -236 104 240'), pushjerk: lift(landing(0, 84), 'Catch', '-52 -236 104 240'), powerjerk: lift(landing(4, 81), 'Catch', '-52 -236 104 240'),
-  cleanjerk: { length: clean.length + after.length, poseAt: t => t < clean.length ? clean.poseAt(t) : after.poseAt(t - clean.length), box: after.box, still: clean.length + after.still },
+  thruster: lift(THRUSTER, 'Bottom', '-52 -236 104 240'),
+  cluster: join(lift([...CLEAN.slice(0, 5), { ...CLEAN[5], hold: .1 }], 'Catch', clean.box), lift(steps([[{ ...BOTTOM, name: '' }, 0, .05], ...DRIVE.slice(0, 3), [{ ...OVER, name: 'Lockout' }, .3, .9]]), 'Lockout', '-52 -236 104 240')),
+  strictpress: lift(STRICT, 'Lockout', '-52 -236 104 240'), neckpress: lift(NPRESS, 'Lockout', '-52 -236 104 240'),
+  neckpushpress: lift(behind(PRESS, 1), 'Lockout', '-52 -236 104 240'), necksplitjerk: lift(behind(JERK, 1), 'Split', jerk.box),
+  neckpushjerk: lift(behind(landing(0, 84), 1), 'Catch', '-52 -236 104 240'), neckpowerjerk: lift(behind(landing(4, 81), 1), 'Catch', '-52 -236 104 240'),
+  frontsquat: squat(1, .15), pausefrontsquat: squat(1, 2), tempofrontsquat: squat(3, .15),
+  cleanjerk: join(clean, after), cleansquatjerk: join(clean, squat(1, .15), after),
+  cleanpushjerk: join(clean, from(landing(0, 84), 'Catch', '-52 -236 104 240')),
+  powercleanjerk: join(lift(version('clean', 'floor', true), 'Catch', clean.box), after), hangcleanjerk: join(lift(version('clean', 'above'), 'Catch', clean.box), after),
 };
 
 const PAUSE = .3, STEP = 30;  // seconds between two rounds; at most one picture per 30 ms

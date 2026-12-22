@@ -20,17 +20,25 @@ def test_lifts_klift_draws_itself():
     kit = {e["name"]: e["equipment"] for e in EXERCISES}
     versions = {f"{v[0]}{lift}{v[1]}" for lift in ("snatch", "clean") for v in (
         ("Power ", ""), ("Hang ", ""), ("Hang ", " (knee)"), ("Hang ", " (below knee)"), ("High-hang ", ""),
-        ("Hang power ", ""), ("Hang power ", " (below knee)"), ("High-hang power ", ""))}
+        ("Hang power ", ""), ("Hang power ", " (below knee)"), ("High-hang power ", ""), ("Block ", " (above knee)"),
+        ("Block ", " (below knee)"), ("Block power ", ""), ("Pause ", " (at knee)"))}
     versions |= {f"{lift} {v}" for lift in ("Snatch", "Clean") for v in ("pull", "high pull", "deadlift")}
+    versions |= {"Front squat", "Pause front squat", "Tempo front squat"}
+    versions |= {"Clean & push jerk", "Power clean & jerk", "Hang clean & jerk", "Clean + front squat + jerk"}
+    versions |= {"Thruster", "Cluster", "Strict press", "Behind-the-neck press", "Behind-the-neck push press"}
+    versions |= {f"Behind-the-neck {j} jerk" for j in ("push", "power", "split")}
     whole = {"Snatch", "Clean", "Split jerk", "Push jerk", "Power jerk", "Push press", "Clean & jerk", "Deadlift"}
     assert set(DRAWN) == whole | versions
     assert {kit[n] for n in DRAWN} == {"barbell"}
     assert not set(DRAWN) & set(MOVES)
     lifts = (WEB / "lifter.js").read_text().split("export const LIFTS")[1]
-    starts = re.findall(r"\['([a-z]+)', '(?:floor|above|knee|below|high)'", lifts)  # each one for snatch and clean
+    starts = re.findall(r"\['([a-z]+)', '(?:floor|above|knee|below|high|pause|block[a-z]+)'", lifts)  # each one for snatch and clean
     assert "['', 'high', 'deadlift']" in lifts
     pulls = {kind + how for kind in ("snatch", "clean") for how in ("pull", "highpull", "deadlift")}
-    named = {"snatch", "clean", "jerk", "pushjerk", "powerjerk", "pushpress", "deadlift", "cleanjerk"}
+    named = {"snatch", "clean", "jerk", "pushjerk", "powerjerk", "pushpress", "deadlift", "cleanjerk", "frontsquat",
+             "pausefrontsquat", "tempofrontsquat", "cleanpushjerk", "powercleanjerk", "hangcleanjerk", "cleansquatjerk",
+             "thruster", "cluster", "strictpress", "neckpress", "neckpushpress", "neckpushjerk", "neckpowerjerk",
+             "necksplitjerk"}
     assert set(DRAWN.values()) == named | pulls | {s + kind for s in starts for kind in ("snatch", "clean")}
     assert all(re.search(rf"\b{i}\b", lifts) for i in named)
 
