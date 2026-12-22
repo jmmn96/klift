@@ -46,8 +46,8 @@ resource "aws_cognito_user_pool_client" "web" {
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_scopes                 = ["openid", "email"]
   supported_identity_providers         = ["COGNITO"]
-  callback_urls                        = concat(["${local.app_url}/"], var.extra_callback_urls)
-  logout_urls                          = concat(["${local.app_url}/"], var.extra_callback_urls)
+  callback_urls                        = concat(["${local.app_url}/", local.ios_auth_url], var.extra_callback_urls)
+  logout_urls                          = concat(["${local.app_url}/", local.ios_auth_url], var.extra_callback_urls)
   explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_SRP_AUTH"]
   prevent_user_existence_errors        = "ENABLED"
   enable_token_revocation              = true
@@ -89,5 +89,6 @@ data "http" "jwks" {
 }
 
 locals {
+  ios_auth_url = "klift://auth" # where Cognito returns to in the iPhone app (ADR 0026)
   cognito_base = "https://${aws_cognito_user_pool_domain.this.domain}.auth.${var.region}.amazoncognito.com"
 }
