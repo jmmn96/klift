@@ -83,6 +83,7 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   real snatch + best real C&J. `/bootstrap` returns `bests` over the whole log; `entries` stops at 2000 lifts.
 - 0023: `web/cache.js` keeps the last `/bootstrap` answer in IndexedDB, for one user, deleted at sign-out and at the gate.
   Other calls wait for the fresh log. Raise `V` in `cache.js` when the shape of the bootstrap answer changes.
+  `klift.behind` (localStorage) = the copy misses a saved change: the next start waits for the fresh log.
 - 0024: routines have their own tables (`routines` → `routine_items` → `routine_sets`), never sessions or lifts. Start copies
   one into `klift.plan`; sessions don't point to it. No weight = the weight from last time. An exercise in a routine can't be deleted.
 - 0025: moving drawings of lifts are two poses in `web/moves/NNNN.svg` (from Everkinetic, CC BY-SA 4.0: keep the credit
