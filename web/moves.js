@@ -17,7 +17,15 @@ export const MOVES = {
   'Barbell curl': '0211', 'EZ-bar skull crusher': '0183',
 };
 /** Lifts Klift draws itself, in one smooth movement (ADR 0027): built-in name -> lift in lifter.js. Same rule: checked by eye. */
-export const DRAWN = { 'Snatch': 'snatch', 'Clean': 'clean', 'Split jerk': 'jerk', 'Clean & jerk': 'cleanjerk', 'Deadlift': 'deadlift' };
+export const DRAWN = {
+  'Snatch': 'snatch', 'Clean': 'clean', 'Split jerk': 'jerk', 'Clean & jerk': 'cleanjerk', 'Deadlift': 'deadlift',
+  'Power snatch': 'powersnatch', 'Hang snatch': 'hangsnatch', 'Hang snatch (knee)': 'hangkneesnatch', 'Hang snatch (below knee)': 'hangbelowsnatch',
+  'High-hang snatch': 'highhangsnatch', 'Hang power snatch': 'hangpowersnatch', 'Hang power snatch (below knee)': 'hangbelowpowersnatch',
+  'High-hang power snatch': 'highhangpowersnatch',
+  'Power clean': 'powerclean', 'Hang clean': 'hangclean', 'Hang clean (knee)': 'hangkneeclean', 'Hang clean (below knee)': 'hangbelowclean',
+  'High-hang clean': 'highhangclean', 'Hang power clean': 'hangpowerclean', 'Hang power clean (below knee)': 'hangbelowpowerclean',
+  'High-hang power clean': 'highhangpowerclean',
+};
 const files = new Map(), bad = new Set(), own = new Set(Object.values(DRAWN));
 addEventListener('online', () => bad.clear());
 
