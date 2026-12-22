@@ -1,6 +1,6 @@
 # 0026. Build the iPhone app in SwiftUI, in its own repo; sign in with the same client at `klift://auth`
 
-- **Status:** Accepted
+- **Status:** Accepted; the first-version scope is replaced by [0029](0029-iphone-app-does-what-the-web-app-does.md)
 - **Date:** 2026-12-22
 - **Related:** issue #46, `infra/app/auth.tf`, ADR 0002, ADR 0006, ADR 0017, ADR 0019, ADR 0023
 
