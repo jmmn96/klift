@@ -90,6 +90,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   drawing. Dumbbell lifts show it; barbell lifts open on the bar with a Bar/Movement switch; no drawing = no picture.
 - 0026: the iPhone app is SwiftUI in its own repo, `klift-ios`; the web app stays. Same Cognito client, returning to
   `klift://auth`. Installed apps lag behind deploys, so `/api/v1` changes only add things.
+- 0027: Klift draws snatch, clean, split jerk, clean & jerk and deadlift itself: `web/lifter.js` (a jointed figure and key
+  positions in cm and degrees), loaded only when shown. The owner checked every position: show a change before it merges.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

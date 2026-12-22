@@ -6,6 +6,7 @@ from app.catalogue import EXERCISES
 
 WEB = Path(__file__).parent.parent / "web"
 MOVES = dict(re.findall(r"'([^']+)': '(\d{4})'", (WEB / "moves.js").read_text()))
+DRAWN = dict(re.findall(r"'([^']+)': '([a-z]+)'", (WEB / "moves.js").read_text()))
 FILES = {p.stem: p.read_text() for p in (WEB / "moves").glob("*.svg")}
 
 
@@ -13,6 +14,15 @@ def test_every_drawing_belongs_to_a_built_in_lift():
     kit = {e["name"]: e["equipment"] for e in EXERCISES}
     assert len(MOVES) > 40
     assert {n: kit.get(n) for n in MOVES if kit.get(n) not in ("dumbbell", "barbell")} == {}
+
+
+def test_lifts_klift_draws_itself():
+    kit = {e["name"]: e["equipment"] for e in EXERCISES}
+    assert set(DRAWN) == {"Snatch", "Clean", "Split jerk", "Clean & jerk", "Deadlift"}
+    assert {kit[n] for n in DRAWN} == {"barbell"}
+    assert not set(DRAWN) & set(MOVES)
+    lifts = (WEB / "lifter.js").read_text().split("export const LIFTS")[1]
+    assert all(re.search(rf"\b{i}\b", lifts) for i in DRAWN.values())
 
 
 def test_files_and_list_match():
