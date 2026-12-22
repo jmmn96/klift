@@ -1,0 +1,46 @@
+// Moving drawings of lifts: the start and the end pose, shown in turn (ADR 0025).
+// Built-in exercise name -> file in moves/. A lift is only listed after someone looked at the drawing and it shows
+// that lift; leave out a lift rather than show one that is nearly right. Credit and licence: moves/LICENSE.txt.
+export const MOVES = {
+  'DB Romanian deadlift': '0107', 'Reverse lunge': '0129', 'Walking lunge': '0121', 'Step-up': '0137',
+  'DB bench press': '0055', 'Incline DB press': '0061', 'DB shoulder press': '0012', 'Single-arm DB press': '0038',
+  'Single-arm DB row': '0024', 'DB curl': '0224', 'Hammer curl': '0227', 'Concentration curl': '0220',
+  'Incline DB curl': '0214', 'DB preacher curl': '0237', 'Cross-body hammer curl': '0221',
+  '1-arm overhead triceps extension': '0173', 'DB overhead triceps extension': '0198', 'DB skull crusher': '0184',
+  'DB kickback': '0204', 'DB lateral raise': '0018', 'DB front raise': '0033', 'Rear delt fly': '0023',
+  'DB shrug': '0005',
+  'Back squat': '0122', 'Low-bar back squat': '0122', 'Pause back squat': '0122', 'Tempo back squat': '0122',
+  'Front squat': '0138', 'Pause front squat': '0138', 'Tempo front squat': '0138', 'Overhead squat': '0151',
+  'Pause overhead squat': '0151', 'Box squat': '0133', 'Zercher squat': '0161', 'Romanian deadlift': '0118',
+  'Stiff-leg deadlift': '0099', 'Good morning': '0101', 'Barbell reverse lunge': '0128', 'Bench press': '0042',
+  'Close-grip bench press': '0049', 'Incline bench press': '0043', 'Barbell row': '0028', 'EZ-bar curl': '0226',
+  'Barbell curl': '0211', 'EZ-bar skull crusher': '0183',
+};
+const files = new Map(), bad = new Set();
+addEventListener('online', () => bad.clear());
+
+/** The drawing for an exercise, or null when there is none (or it could not be loaded). */
+export const moveOf = e => { const id = e && !e.custom && MOVES[e.name]; return id && !bad.has(id) ? id : null; };
+
+const load = async id => {
+  const r = await fetch(`moves/${id}.svg`);
+  if (!r.ok) throw new Error('no drawing');
+  const a = new DOMParser().parseFromString(await r.text(), 'image/svg+xml').documentElement, b = a.cloneNode(true);
+  if (a.nodeName !== 'svg' || a.children.length !== 2) throw new Error('not a drawing');
+  a.lastElementChild.remove(); b.firstElementChild.remove();
+  return [a, b];
+};
+/** Show a drawing in the box. The two poses are separate pictures, so the phone only has to fade them. */
+export async function drawMove(box, id, name, onFail) {
+  if (box.dataset.id === id) return;
+  box.dataset.id = id; box.replaceChildren(); box.classList.remove('still');
+  box.setAttribute('aria-label', `${name}: how it is done. Pause or play`);
+  try {
+    if (!files.has(id)) files.set(id, load(id));
+    const poses = await files.get(id);
+    if (box.dataset.id === id) box.replaceChildren(...poses);
+  } catch {
+    files.delete(id); bad.add(id);
+    if (box.dataset.id === id) { delete box.dataset.id; onFail(); }
+  }
+}

@@ -87,7 +87,8 @@
         <div class="plat" id="l-plat"><div class="wrap">
           <div class="pinfo"><button class="lname" id="l-name" aria-expanded="false" aria-controls="l-more"><span id="l-ex"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><span class="big" id="bigw" aria-live="polite"></span></div>
           <div id="barbox" class="bar empty" aria-hidden="true"></div>
-          <p class="cap" id="barcap"></p>
+          <button id="movebox" class="move" hidden></button>
+          <div class="capline"><p class="cap" id="barcap"></p><div class="pic" id="l-pic" role="group" aria-label="Picture" hidden><button data-pic="bar" aria-pressed="true">Bar</button><button data-pic="move" aria-pressed="false">Movement</button></div></div>
           <div class="rack" id="l-rack" role="group" aria-label="Change the weight"></div>
         </div></div>
         <div class="wrap pad form">
@@ -224,6 +225,8 @@
   <p class="mute" id="who"></p>
   <p class="mute">A copy of your log is kept on this device so it opens at once. Signing out deletes the copy.</p>
   <div class="btns"><button id="signout" hidden>Sign out</button></div>
+  <h3>Credits</h3>
+  <p class="mute">The moving drawings of lifts are adapted from <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a> by Greg Priday (one through <a href="https://github.com/SalvadorRomeroB/zekt-exercise-illustrations" target="_blank" rel="noopener">Zekt</a>): background removed, figure filled, two poses combined. They are under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</p>
 </div></section>
 </main>
 

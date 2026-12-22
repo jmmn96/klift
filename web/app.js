@@ -5,6 +5,7 @@ import { pcls, plates, barHtml, samePlates, stack } from './plates.js';
 import { rmBest, newRecord, addToBests, showRecord, recordImage } from './record.js';
 import { readLog, saveLog, clearLog } from './cache.js';
 import { planSets, linesOf, lineTxt } from './routine.js';
+import { moveOf, drawMove } from './moves.js';
 
 // ---------- helpers ------------------------------------------------------------
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -90,6 +91,7 @@ const STEP = { barbell: 2.5, dumbbell: 2, kettlebell: 4 };
 const RACK = [25, 20, 15, 10, 5, 2.5];
 const stk = (ex, w) => (isBarbell(ex) && w > 0 ? stack(w, +S.set.bar) : '');
 let onBar = null;  // plates drawn last, so only new ones slide on
+let asMove = false;  // barbell lifts: the movement instead of the loaded bar. Each lift opens on the bar
 
 function drawBar() {
   const e = L.ex, s = L.sets[act] || L.sets[L.sets.length - 1], w = num(s?.w), bar = +S.set.bar, box = $('#barbox');
@@ -108,15 +110,17 @@ function drawBar() {
         if (r.left) cap += ` (${kg(r.left)} kg won't load)`;
       }
     }
-  } else if (e.equipment === 'dumbbell' || e.equipment === 'kettlebell') {
-    html = '<i class="hd o"></i><i class="hd"></i><i class="hl"></i><i class="hd"></i><i class="hd o"></i>';
-    empty = w == null; cap = e.equipment === 'dumbbell' ? 'Weight per hand' : 'Weight per bell';
-  } else cap = e.equipment === 'bodyweight' ? 'Bodyweight: add kg only if you load it' : '';
+  } else cap = { dumbbell: 'Weight per hand', kettlebell: 'Weight per bell', bodyweight: 'Bodyweight: add kg only if you load it' }[e.equipment] || '';
   const same = onBar && out && onBar.join() === out.join() && box.querySelector('.pl, .sl');
   if (!same) box.innerHTML = html;
   onBar = out;
   box.classList.toggle('empty', empty);
-  box.hidden = !isBarbell(e) && !['dumbbell', 'kettlebell'].includes(e.equipment);
+  const id = moveOf(e), move = id && (!isBarbell(e) || asMove);
+  box.hidden = !isBarbell(e) || !!move;
+  $('#movebox').hidden = !move;
+  if (move) drawMove($('#movebox'), id, e.name, drawBar);
+  $('#l-pic').hidden = !id || !isBarbell(e);
+  $$('#l-pic button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.pic === 'move') === asMove));
   $('#barcap').textContent = cap;
 }
 function renderRack() {
@@ -462,7 +466,7 @@ function openEditor(entry, ex, item) {
     ? { id: entry.id, sid: s.id, ex: S.exId.get(entry.exercise.id) || entry.exercise, notes: entry.notes || '',
       sets: setsIn(entry.sets) }
     : { id: null, sid: s.id, ex: null, sets: [blankSet()], notes: '' };
-  E.open = true; E.pick = !L.ex; act = 0; onBar = null; saveDraft(); renderLiftForm(); renderSession(); scrollTo(0, 0);
+  E.open = true; E.pick = !L.ex; act = 0; onBar = null; asMove = false; saveDraft(); renderLiftForm(); renderSession(); scrollTo(0, 0);
   if (ex) selectEx(ex, item);
 }
 function closeEditor() {
@@ -472,7 +476,7 @@ function closeEditor() {
 function selectEx(e, item) {
   // the planned sets, or those of the last time, come along unless something was already typed for this lift
   const fresh = !L.id && !L.sets.some(s => (s.pre ? s.done : s.w || s.r || s.rpe));
-  L.ex = e; E.pick = false; onBar = null;
+  L.ex = e; E.pick = false; onBar = null; asMove = false;
   recordsOf(e.id).catch(() => {});  // ready for Details
   if (fresh) { L.sets = suggest(e, item); act = 0; }
   renderLiftForm(); saveDraft(); scrollTo(0, 0);
@@ -622,6 +626,8 @@ function initLift() {
   $('#l-change').onclick = () => { E.pick = true; renderLiftForm(); scrollTo(0, 0); };
   $('#l-pick-x').onclick = () => { if (L.ex) { E.pick = false; renderLiftForm(); } else closeEditor(); };
   $('#l-rack').onclick = e => { const b = e.target.closest('button'); if (b) nudge(b.dataset.add ? +b.dataset.add * 2 : +b.dataset.step); };
+  $('#l-pic').onclick = e => { const b = e.target.closest('button'); if (b) { asMove = b.dataset.pic === 'move'; drawBar(); } };
+  $('#movebox').onclick = e => e.currentTarget.classList.toggle('still');
   $('#barbox').onclick = e => { const b = e.target.closest('[data-p]'); if (b) nudge(-2 * b.dataset.p); };  // take a pair off
   $('#l-notes').oninput = e => { L.notes = e.target.value; saveDraft(); };
   const q = $('#l-q');
