@@ -272,8 +272,9 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 ## iPhone
 
 - **Now**: Safari → Share → Add to Home Screen. It opens full screen with its own icon.
-- **Next**: a native SwiftUI app in its own repo, `klift-ios` (ADR 0026). It calls the same `/api/v1` with a
-  Cognito access token from `ASWebAuthenticationSession` (PKCE), and Cognito returns to `klift://auth`.
+- **Native app**: SwiftUI, in its own repo, [`klift-ios`](https://github.com/jmmn96/klift-ios) (ADR 0026). It is getting every
+  feature of the web app (ADR 0029). It calls the same `/api/v1` with a Cognito access token from
+  `ASWebAuthenticationSession` (PKCE), and Cognito returns to `klift://auth`.
 
 ## API (`/api/v1`, Bearer access token)
 
