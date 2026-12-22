@@ -50,13 +50,17 @@ export function draw(p) {
     + part([limb(hip, f.knee, thighF, thighB)], skin) + ink([line(f.knee, f.ank, .12, -3, .3, -4.4, .52, -2.6), line(hip, f.knee, .66, 2.5, .8, 4.4, .92, 2.6)]);
   const apart = j.far && Math.hypot(j.far.ank[0] - j.near.ank[0], j.far.ank[1] - j.near.ank[1]) > .4;
   const behind = apart ? legOf(j.far, '#c5cad3', '#474f5c') + part([limb(hip, j.far.knee, cut(thighF, .56), cut(thighB, .56))], '#6f7888') : '';
-  const blocks = p.block ? `<rect x="${n1(p.blockx - 27)}" y="${n1(-p.block)}" width="54" height="${n1(p.block)}" rx="2" fill="#2f353f" stroke="#59616e" stroke-width="1.5"/>` : '';
-  return blocks + behind + part([limb(sho, neckTop, [[-.2, 5.5], [.5, 5.4], [1.3, 5.2]], [[-.1, 6.6], [.35, 6], [1.3, 5]], -1), loop(place(HEAD, hc, -p.head))], SKIN)
+  const wood = (x, top, w, h, fill = '#2f353f') => `<rect x="${n1(x)}" y="${n1(-top)}" width="${n1(w)}" height="${n1(h)}" rx="2" fill="${fill}" stroke="#59616e" stroke-width="1.5"/>`;
+  // block: under the plates, on legs when it is high. pin: holds the bar up from a post. deck: the lifter stands on it
+  const blocks = !p.block ? '' : p.block < 60 ? wood(p.blockx - 27, p.block, 54, p.block) : wood(p.blockx - 24, p.block - 9, 7, p.block - 9) + wood(p.blockx + 17, p.block - 9, 7, p.block - 9) + wood(p.blockx - 27, p.block, 54, 9);
+  const post = p.pin ? wood(p.pinx + 16, p.pin + 16, 7, p.pin + 16) + wood(p.pinx - 5, p.pin - 2.5, 24, 4) : '';
+  const deck = p.deck ? [wood(-26, p.deck, 66, p.deck, '#566070') + `<g transform="translate(0 ${n1(-p.deck)})">`, '</g>'] : ['', ''];
+  return deck[0] + blocks + post + behind + part([limb(sho, neckTop, [[-.2, 5.5], [.5, 5.4], [1.3, 5.2]], [[-.1, 6.6], [.35, 6], [1.3, 5]], -1), loop(place(HEAD, hc, -p.head))], SKIN)
     + legOf(j.near, SKIN, SHOE)
     + part([limb(hip, chest, torsoF, torsoB, -1), limb(hip, j.near.knee, cut(thighF, .56), cut(thighB, .56))], SUIT)
     + ink([line(hip, sho, .02, 6.5, -.02, 2, .06, -3, -1), line(hip, sho, .5, -3, .62, -5.5, .78, -5, -1)], 1.3)
     + part([limb(elb, bar, fo, fo), limb(sho, elb, up, up)], SKIN) + ink([line(sho, elb, .34, -4, .42, -.5, .36, 3.4), line(sho, elb, .55, 1.4, .72, 2, .9, .6)], 1.3)
-    + plate;
+    + plate + deck[1];
 }
 
 // ---- the snatch -----------------------------------------------------------------------------------------------
@@ -200,6 +204,31 @@ function tallLift(kind) {
   const shrug = { ...ext, name: 'Shrug', heel: 16, shin: 87, thigh: 93, torso: 92, bar: [ext.bar[0] + 2, ext.bar[1] - 2] };
   return steps([[HANG[kind].tall, 0, .6], [shrug, .32], [way, .26], [bottom, .3, .7], [rise, .55], [stand, .55, .9]]);
 }
+// ---- more jerks ----
+const UNDER = wide => byHip({ ...SNATCH[wide], arm: 62, name: wide === 5 ? 'Catch' : '', torso: wide === 5 ? 71 : 66, bar: [6.5, wide === 5 ? 141.4 : 175] });
+const SQUATJERK = steps([[JERK[0], 0, .6], [JERK[1], .55], [JERK[2], .3], [J({ name: '', hx: -4, hy: 66, heel: 6, nup: 5, fup: 5, torso: 80, bar: [7, 164], rack: .3, elbow: 14, side: 1, shrug: 2 }), .24], [UNDER(5), .22, .7], [UNDER(6), .6], [OVER, .6, .9]]);
+const PAUSEJERK = JERK.map((k, i) => i === 1 ? { ...k, name: 'Pause in the dip', hold: 2 } : k);
+// dip squat: down and up with the heels on the floor. Drive: fast, up on the toes, and the bar comes off the shoulders
+const DIP = steps([[JERK[0], 0, .5], [J({ name: 'Dip', hx: .5, hy: 80, rack: 1 }), .8, .25], [{ ...JERK[0], name: 'Stand' }, .7, .5]]);
+const DRIVEN = steps([[JERK[0], 0, .5], [JERK[1], .5], [J({ name: 'Drive', hx: 5, hy: 102, heel: 40, shrug: 7, bar: [13, 170], rack: 1, elbow: -24, head: -5 }), .22, .15], [{ ...JERK[0], name: '' }, .32, .7]]);
+// from blocks: the plates start on the blocks and the lifter stands up to take the bar
+const FROMBLOCKS = (() => { const start = J({ name: 'On the blocks', hx: .8, hy: 89, rack: 1 }), [x, y] = joints(start).bar; return [...steps([[start, 0, .7], [{ ...JERK[0], hold: .5 }, .5, .5]]), ...JERK.slice(1).map(k => ({ ...k, at: k.at + .5 }))].map(k => ({ ...k, block: y - 22.5, blockx: x })); })();
+// balance: starts in a short split, and only the front foot steps
+const short = o => J({ nx: -58, fx: 12, heel: 42, fheel: 0, ...o });
+const BALANCE = steps([[short({ name: 'Short split', hx: -10, hy: 84, rack: 1 }), 0, .7], [short({ name: 'Dip', hx: -10, hy: 74, rack: 1 }), .5], [short({ name: 'Drive', hx: -8, hy: 88, heel: 50, fheel: 12, shrug: 5, bar: [-1, 160], rack: .85, elbow: -26, head: -5, side: 1 }), .28],
+  [short({ name: '', hx: 0, hy: 82, fx: 28, fup: 7, heel: 48, bar: [6, 178], rack: .3, elbow: 16, side: 1, shrug: 3 }), .18], [short({ name: 'Full split', hx: 6, hy: 77, fx: 40, heel: 50, torso: 89, bar: [7.5, 191.8], shrug: 3, head: 3 }), .18, .8],
+  [short({ name: '', hx: -2, hy: 81, fx: 26, fup: 6, heel: 46, torso: 89, bar: [-.6, 195.8], shrug: 3, head: 2 }), .4], [short({ name: 'Back to the short split', hx: -10, hy: 84, torso: 89, bar: [-8.6, 198.8], shrug: 3 }), .4, .9]]);
+// recovery: the bar waits on pins at the height of the split
+const RECOVERY = steps([[{ ...JERK[4], name: 'Under the bar' }, 0, .9], [JERK[5], .5], [JERK[6], .4], [JERK[7], .45], [JERK[8], .4, .9]]).map(k => ({ ...k, pin: JERK[4].bar[1], pinx: JERK[4].bar[0] }));
+// ---- from a deficit: the feet are deck cm higher, so the bar starts that much lower on the shins ----
+const DECK = 10, low = k => k.bar && k.bar[1] === 22.5;
+const LOWER = { snatch: pull('', 0, 65, [11.4, 22.5 - DECK], 18.5, 57), clean: pull('', 0, 65, [11.4, 22.5 - DECK], 18.5, 62), deadlift: pull('', 0, 68, [10.8, 22.5 - DECK], 17, 62.5, { short: .97 }) };
+const deficit = (keys, from) => keys.map(k => { if (!low(k)) return { ...k, deck: DECK }; const { shin, thigh, torso, short, bar } = LOWER[from]; return { ...k, shin, thigh, torso, short, bar, deck: DECK }; });
+// ---- no feet: the feet stand wide from the start and stay flat ----
+const NOFEET = SNATCH.map((k, i) => ({ ...apart(byHip({ arm: 57, ...k, ...(i === 3 ? { heel: 0, shin: 87, thigh: 94, torso: 96, bar: [8.4, 98.4] } : i === 4 ? { heel: 0 } : {}) })), at: k.at, hold: k.hold, name: k.name }));
+// ---- hinge with a snatch grip, and a stop on the way up ----
+const HINGE = pull('Bottom', 0, 89, [8.8, 45], 21, 57, { head: 4 }), RDL = steps([[{ ...HANG.snatch.tall }, 0, .5], [HINGE, 1.3, .2], [{ ...HANG.snatch.tall, name: 'Stand' }, 1, .5]]);
+const halting = kind => { const [floor, knee] = kind === 'snatch' ? SNATCH : CLEAN; return steps([[floor, 0, .55], [knee, .9], [{ ...HANG[kind].above[0], name: 'Halt' }, .4, 2], [{ ...knee, name: '' }, .4], [{ ...floor, name: '' }, .9, .05]]); };
 /** A lift from its key positions: poseAt(t) stands still at the holds and moves through the others without stopping. */
 function lift(keys, still, box) {
   const names = [...new Set(keys.flatMap(k => Object.keys(k)))].filter(n => !['name', 'at', 'hold', 'bar'].includes(n)), base = { arm: LEN.arm };
@@ -241,6 +270,13 @@ export const LIFTS = {
   snatchpushpress: lift(WPUSH, 'Lockout', '-52 -228 104 232'), snatchneckpress: lift(WPRESS, 'Lockout', '-52 -228 104 232'), sotspress: lift(SOTS, 'Lockout', '-52 -192 104 196'),
   musclesnatch: lift(muscle('snatch'), 'Turnover', '-52 -228 104 232'), muscleclean: lift(muscle('clean'), 'High pull', '-52 -192 104 196'),
   tallsnatch: lift(tallLift('snatch'), 'Catch', '-52 -228 104 232'), tallclean: lift(tallLift('clean'), 'Catch', '-52 -192 104 196'),
+  squatjerk: lift(SQUATJERK, 'Catch', '-52 -236 104 240'), blockjerk: lift(FROMBLOCKS, 'Split', jerk.box), pausejerk: lift(PAUSEJERK, 'Pause in the dip', jerk.box),
+  jerkdip: lift(DIP, 'Dip', '-52 -192 104 196'), jerkdrive: lift(DRIVEN, 'Drive', '-52 -198 104 202'),
+  jerkbalance: lift(BALANCE, 'Full split', jerk.box), jerkrecovery: lift(RECOVERY, 'Under the bar', jerk.box),
+  deficitsnatch: lift(deficit(SNATCH, 'snatch'), 'Floor', '-52 -238 104 242'), deficitclean: lift(deficit(CLEAN, 'clean'), 'Floor', '-52 -200 104 204'),
+  deficitsnatchpull: lift(deficit(pulling('snatch', ''), 'snatch'), 'Floor', '-52 -202 104 206'), deficitcleanpull: lift(deficit(pulling('clean', ''), 'clean'), 'Floor', '-52 -202 104 206'),
+  deficitdeadlift: lift(deficit(DEAD, 'deadlift'), 'Floor', '-52 -198 104 202'), nofeetsnatch: lift(NOFEET, 'Extension', '-52 -228 104 232'),
+  snatchrdl: lift(RDL, 'Bottom', '-52 -188 104 192'), haltingsnatch: lift(halting('snatch'), 'Halt', '-52 -160 104 164'), haltingclean: lift(halting('clean'), 'Halt', '-52 -160 104 164'),
   thruster: lift(THRUSTER, 'Bottom', '-52 -236 104 240'),
   cluster: join(lift([...CLEAN.slice(0, 5), { ...CLEAN[5], hold: .1 }], 'Catch', clean.box), lift(steps([[{ ...BOTTOM, name: '' }, 0, .05], ...DRIVE.slice(0, 3), [{ ...OVER, name: 'Lockout' }, .3, .9]]), 'Lockout', '-52 -236 104 240')),
   strictpress: lift(STRICT, 'Lockout', '-52 -236 104 240'), neckpress: lift(NPRESS, 'Lockout', '-52 -236 104 240'),
