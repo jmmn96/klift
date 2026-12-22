@@ -18,7 +18,7 @@ const kneeOf = (hip, ank, th, sh) => { const dx = ank[0] - hip[0], dy = ank[1] -
 const footAt = (x, heel, up) => { const ball = [13 + x, 2 + up]; return { ball, heel, ank: place([[-13, LEN.ankle - 2]], ball, -heel)[0] }; };
 /** Joints from a pose. Legs: shin/thigh angles (both legs together), or hip [x,y] with a foot x, heel and lift for each leg.
  *  torso, shin, thigh: degrees from horizontal. short: thigh seen shorter, knees out. arm: length seen from the side, wide grip = shorter.
- *  shrug: cm the shoulders rise. rack 0..1: elbow in front, at the angle elbow. */
+ *  shrug: cm the shoulders rise. rack 0..1: elbow at the angle elbow and elen cm from the shoulder, instead of on a straight or folded arm. */
 export function joints(p) {
   const arm = p.arm || LEN.arm, near = footAt(p.nx || 0, p.heel, p.nup || 0); let hip, far = null;
   if (p.hx !== undefined) { hip = [p.hx, p.hy]; near.knee = kneeOf(hip, near.ank, LEN.thigh * p.short, LEN.shin); far = footAt(p.fx || 0, p.fheel ?? p.heel, p.fup || 0); far.knee = kneeOf(hip, far.ank, LEN.thigh * p.short, LEN.shin); }
@@ -28,7 +28,7 @@ export function joints(p) {
   const over = Math.max(0, d - arm); if (over) bar = [sho[0] + (bar[0] - sho[0]) * arm / d, sho[1] + (bar[1] - sho[1]) * arm / d];
   const m = [(sho[0] + bar[0]) / 2, (sho[1] + bar[1]) / 2], h = Math.min(d, arm) / 2, off = Math.min(13, Math.sqrt(Math.max(0, (arm / 2) ** 2 - h * h)));
   const u = d ? [(bar[0] - sho[0]) / d, (bar[1] - sho[1]) / d] : [0, -1]; let elb = [m[0] + u[1] * off * (p.side ?? 1), m[1] - u[0] * off * (p.side ?? 1)];
-  if (p.rack) { const r = add(sho, p.elbow ?? -8, 28); elb = [elb[0] + (r[0] - elb[0]) * p.rack, elb[1] + (r[1] - elb[1]) * p.rack]; }
+  if (p.rack) { const r = add(sho, p.elbow ?? -8, p.elen || 28); elb = [elb[0] + (r[0] - elb[0]) * p.rack, elb[1] + (r[1] - elb[1]) * p.rack]; }
   return { ball: near.ball, ank: near.ank, knee: near.knee, near, far, hip, top, sho, elb, bar, over, d };
 }
 const HEAD = [[-8.6, 3], [-7.2, 9], [-1.5, 12.2], [5, 11], [8.2, 6.4], [8.4, 2.4], [10.2, -1], [8.4, -2.6], [8.4, -6], [6.2, -9.6], [1, -9], [-3.4, -7.4], [-7.4, -3]];
@@ -129,6 +129,23 @@ function version(kind, from, power) {
   else { put(way, way.at - ext.at); put(bottom, bottom.at - way.at, .7); put(rise, rise.at - bottom.at); put(stand, stand.at - rise.at, .9); }
   return keys;
 }
+// ---- pulls: the first half of the lift, and the bar goes down again ----
+const steps = list => { let at = 0; return list.map(([k, dt, hold]) => ({ ...k, at: at += dt, hold })); };
+function pulling(kind, how) {
+  const [floor, knee, hip, ext] = kind === 'snatch' ? SNATCH : CLEAN, H = HANG[kind], end = { ...H.tall, name: 'Stand' }, above = { ...H.above[0], name: '' }, by = { ...knee, name: '' }, down = { ...floor, name: '' };
+  if (how === 'deadlift') return steps([[floor, 0, .55], [knee, .9], [above, .3], [end, .6, .8], [above, .7], [by, .3], [down, .9, .05]]);
+  // high pull: the elbows go up and out, so from the side the upper arm looks short
+  const arm = { elbow: 10, elen: 12, rack: 0 }, high = { ...ext, ...arm, name: 'High pull', heel: 26, torso: 95, bar: kind === 'snatch' ? [11, 130] : [11.5, 126], rack: 1, side: 0, shrug: 6 };
+  const top = how === 'high' ? [[ext, .2], [high, .24, .12], [end, .45, .15]] : [[ext, .22, .14], [end, .35, .15]];
+  return steps([[floor, 0, .55], [knee, .8], [hip, .4], ...top, [above, .6], [by, .3], [down, .8, .05]]).map(k => ({ ...arm, ...k }));
+}
+// ---- from the shoulders without a split. feet: cm the feet leave the floor ----
+const OVER = J({ name: 'Stand', hx: 1, hy: 94.6, bar: [2.4, 209.4], torso: 89, shrug: 3 });
+const PRESS = steps([[JERK[0], 0, .6], [JERK[1], .55], [JERK[2], .3],
+  [J({ name: 'Press', hx: 1.5, hy: 95, heel: 4, bar: [8, 188], rack: .4, elbow: 8, head: -3, side: 1, torso: 90, shrug: 3 }), .3], [{ ...OVER, name: 'Lockout' }, .35, .9]]);
+const landing = (feet, hy) => steps([[JERK[0], 0, .6], [JERK[1], .55], [JERK[2], .3],
+  [J({ name: '', hx: 0, hy: hy + 9, heel: 10, nup: feet, fup: feet, bar: [7, 187], rack: .3, elbow: 14, head: -2, side: 1, torso: 88, shrug: 3 }), .16],
+  [J({ name: 'Catch', hx: -3, hy, bar: [2.4, hy + 114.4], torso: 86, shrug: 3, head: 3 }), .18, .6], [OVER, .6, .9]]);
 /** A lift from its key positions: poseAt(t) stands still at the holds and moves through the others without stopping. */
 function lift(keys, still, box) {
   const names = [...new Set(keys.flatMap(k => Object.keys(k)))].filter(n => !['name', 'at', 'hold', 'bar'].includes(n)), base = { arm: LEN.arm };
@@ -154,6 +171,9 @@ export const LIFTS = {
     ['power', 'floor', true], ['hang', 'above'], ['hangknee', 'knee'], ['hangbelow', 'below'], ['highhang', 'high'],
     ['hangpower', 'above', true], ['hangbelowpower', 'below', true], ['highhangpower', 'high', true],
   ].map(([p, from, power]) => [p + id, lift(version(kind, from, power), 'Catch', kind === 'snatch' ? '-52 -228 104 232' : '-52 -190 104 194')]))),
+  ...Object.fromEntries(['snatch', 'clean'].flatMap(kind => ['', 'high', 'deadlift'].map(how =>
+    [kind + (how === 'deadlift' ? how : how + 'pull'), lift(pulling(kind, how), { '': 'Extension', high: 'High pull', deadlift: 'Stand' }[how], '-52 -192 104 196')]))),
+  pushpress: lift(PRESS, 'Lockout', '-52 -236 104 240'), pushjerk: lift(landing(0, 84), 'Catch', '-52 -236 104 240'), powerjerk: lift(landing(4, 81), 'Catch', '-52 -236 104 240'),
   cleanjerk: { length: clean.length + after.length, poseAt: t => t < clean.length ? clean.poseAt(t) : after.poseAt(t - clean.length), box: after.box, still: clean.length + after.still },
 };
 

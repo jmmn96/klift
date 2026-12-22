@@ -25,6 +25,9 @@ export const DRAWN = {
   'Power clean': 'powerclean', 'Hang clean': 'hangclean', 'Hang clean (knee)': 'hangkneeclean', 'Hang clean (below knee)': 'hangbelowclean',
   'High-hang clean': 'highhangclean', 'Hang power clean': 'hangpowerclean', 'Hang power clean (below knee)': 'hangbelowpowerclean',
   'High-hang power clean': 'highhangpowerclean',
+  'Snatch pull': 'snatchpull', 'Snatch high pull': 'snatchhighpull', 'Snatch deadlift': 'snatchdeadlift',
+  'Clean pull': 'cleanpull', 'Clean high pull': 'cleanhighpull', 'Clean deadlift': 'cleandeadlift',
+  'Push press': 'pushpress', 'Push jerk': 'pushjerk', 'Power jerk': 'powerjerk',
 };
 const files = new Map(), bad = new Set(), own = new Set(Object.values(DRAWN));
 addEventListener('online', () => bad.clear());
