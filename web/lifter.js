@@ -106,6 +106,29 @@ const DEAD = [
   pull('', 2.4, 88, [9.6, 54], 14.5, 62.5, { head: -2 }),
   pull('', 3.3, 75, [10.2, 22.5], 12.5, 62.5, { hold: .05, short: .95, head: -4 }),
 ];
+// ---- hang and power versions: the same lifts with another start or another catch ----
+const tall = (bar, arm) => ({ name: 'Start', heel: 0, shin: 89, thigh: 91, short: 1, torso: 90, bar, head: 0, side: 1, arm });
+// from: where the bar starts. Each start is the hang position and the seconds from there to the hip
+const HANG = {
+  snatch: { tall: tall([9.5, 88.8], 57), above: [pull('Above knee', 0, 82, [11.5, 63], 15, 57, { head: 2 }), .34], knee: [SNATCH[1], .4], below: [pull('Below knee', 0, 80, [12.2, 41], 14.5, 57, { head: 1 }), .5] },
+  clean: { tall: tall([11.5, 83.9], 62), above: [pull('Above knee', 0, 82, [12, 63], 15, 62, { head: 2 }), .34], knee: [CLEAN[1], .4], below: [pull('Below knee', 0, 77, [14, 41], 15, 62, { head: 1 }), .5] },
+};
+// power: pulled higher and caught with the thighs well above parallel. [on the way, catch]
+const POWER = {
+  snatch: [{ ...SNATCH[4], shin: 72, thigh: 115, short: 1, torso: 84, bar: [12, 140] }, { ...SNATCH[5], shin: 66, thigh: 140, short: .96, torso: 74, bar: [5.4, 179.3], head: 2 }],
+  clean: [{ ...CLEAN[4], shin: 72, thigh: 118, short: 1, torso: 84, bar: [12.5, 119] }, { ...CLEAN[5], shin: 66, thigh: 140, short: .96, torso: 74, elbow: -8 }],
+};
+function version(kind, from, power) {
+  const K = kind === 'snatch' ? SNATCH : CLEAN, H = HANG[kind], [floor, knee, hip, ext, way, bottom, rise, stand] = K, keys = [];
+  let at = 0; const put = (k, dt, hold) => keys.push({ ...k, at: at += dt, hold });
+  if (from === 'floor') { put(floor, 0, .55); put(knee, .8); put(hip, .4); }
+  else if (from === 'high') { put(H.tall, 0, .5); put({ ...hip, name: 'High hang' }, .45, .3); }
+  else { const [k, dt] = H[from]; put(H.tall, 0, .5); put({ ...k, name: { above: 'Above knee', knee: 'Knee', below: 'Below knee' }[from] }, .75, .3); put(hip, dt); }
+  put(ext, .2);
+  if (power) { put(POWER[kind][0], .24); put(POWER[kind][1], .26, .6); put(stand, .6, .9); }
+  else { put(way, way.at - ext.at); put(bottom, bottom.at - way.at, .7); put(rise, rise.at - bottom.at); put(stand, stand.at - rise.at, .9); }
+  return keys;
+}
 /** A lift from its key positions: poseAt(t) stands still at the holds and moves through the others without stopping. */
 function lift(keys, still, box) {
   const names = [...new Set(keys.flatMap(k => Object.keys(k)))].filter(n => !['name', 'at', 'hold', 'bar'].includes(n)), base = { arm: LEN.arm };
@@ -127,6 +150,10 @@ const after = lift([{ ...JERK[0], hx: .75, hy: 94.96 }, ...JERK.slice(1)], 'Spli
 /** still: the moment to show when nothing may move. box: the part of the drawing to show. */
 export const LIFTS = {
   snatch: lift(SNATCH, 'Catch', '-52 -228 104 232'), clean, jerk, deadlift: lift(DEAD, 'Lockout', '-52 -188 104 192'),
+  ...Object.fromEntries([['snatch', 'snatch'], ['clean', 'clean']].flatMap(([kind, id]) => [
+    ['power', 'floor', true], ['hang', 'above'], ['hangknee', 'knee'], ['hangbelow', 'below'], ['highhang', 'high'],
+    ['hangpower', 'above', true], ['hangbelowpower', 'below', true], ['highhangpower', 'high', true],
+  ].map(([p, from, power]) => [p + id, lift(version(kind, from, power), 'Catch', kind === 'snatch' ? '-52 -228 104 232' : '-52 -190 104 194')]))),
   cleanjerk: { length: clean.length + after.length, poseAt: t => t < clean.length ? clean.poseAt(t) : after.poseAt(t - clean.length), box: after.box, still: clean.length + after.still },
 };
 
