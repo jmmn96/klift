@@ -38,6 +38,10 @@ export const DRAWN = {
   'Strict press': 'strictpress', 'Behind-the-neck press': 'neckpress', 'Behind-the-neck push press': 'neckpushpress',
   'Behind-the-neck push jerk': 'neckpushjerk', 'Behind-the-neck power jerk': 'neckpowerjerk',
   'Behind-the-neck split jerk': 'necksplitjerk',
+  'Snatch balance': 'snatchbalance', 'Heaving snatch balance': 'heavingbalance', 'Pressing snatch balance': 'pressingbalance',
+  'Drop snatch': 'dropsnatch', 'Sots press': 'sotspress', 'Snatch-grip push press': 'snatchpushpress',
+  'Snatch-grip behind-the-neck press': 'snatchneckpress',
+  'Muscle snatch': 'musclesnatch', 'Muscle clean': 'muscleclean', 'Tall snatch': 'tallsnatch', 'Tall clean': 'tallclean',
 };
 const files = new Map(), bad = new Set(), own = new Set(Object.values(DRAWN));
 addEventListener('online', () => bad.clear());
