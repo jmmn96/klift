@@ -98,6 +98,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   plans, rest) changes in `klift-ios` too, with a test there.
 - 0030: the iPhone app alerts with a local notification and logs sets from a Live Activity. The lift being logged can be
   read while the phone is locked; the tokens never can, so saving from the lock screen asks for Face ID.
+- 0031: iPhone only: logging shows one set at a time, and Train starts from the muscles that are due (under 7.5 sets in
+  7 days, trained in the last 6 weeks). It suggests only routines and sessions that exist.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
