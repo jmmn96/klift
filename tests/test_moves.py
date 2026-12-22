@@ -29,7 +29,10 @@ def test_lifts_klift_draws_itself():
     versions |= {f"Behind-the-neck {j} jerk" for j in ("push", "power", "split")}
     versions |= {f"{v} {lift}" for v in ("Muscle", "Tall") for lift in ("snatch", "clean")}
     versions |= {"Snatch balance", "Heaving snatch balance", "Pressing snatch balance", "Drop snatch", "Sots press"}
-    versions |= {"Snatch-grip push press", "Snatch-grip behind-the-neck press"}
+    versions |= {"Snatch-grip push press", "Snatch-grip behind-the-neck press", "Snatch-grip RDL", "No-feet snatch"}
+    versions |= {"Squat jerk", "Jerk from blocks", "Pause jerk (in dip)", "Jerk dip squat", "Jerk drive", "Jerk balance", "Jerk recovery"}
+    versions |= {f"Deficit {v}" for v in ("snatch", "clean", "snatch pull", "clean pull", "deadlift")}
+    versions |= {"Halting snatch deadlift", "Halting clean deadlift"}
     whole = {"Snatch", "Clean", "Split jerk", "Push jerk", "Power jerk", "Push press", "Clean & jerk", "Deadlift"}
     assert set(DRAWN) == whole | versions
     assert {kit[n] for n in DRAWN} == {"barbell"}
@@ -42,7 +45,10 @@ def test_lifts_klift_draws_itself():
              "pausefrontsquat", "tempofrontsquat", "cleanpushjerk", "powercleanjerk", "hangcleanjerk", "cleansquatjerk",
              "thruster", "cluster", "strictpress", "neckpress", "neckpushpress", "neckpushjerk", "neckpowerjerk",
              "necksplitjerk", "snatchbalance", "heavingbalance", "pressingbalance", "dropsnatch", "sotspress",
-             "snatchpushpress", "snatchneckpress", "musclesnatch", "muscleclean", "tallsnatch", "tallclean"}
+             "snatchpushpress", "snatchneckpress", "musclesnatch", "muscleclean", "tallsnatch", "tallclean",
+             "squatjerk", "blockjerk", "pausejerk", "jerkdip", "jerkdrive", "jerkbalance", "jerkrecovery", "deficitsnatch",
+             "deficitclean", "deficitsnatchpull", "deficitcleanpull", "deficitdeadlift", "nofeetsnatch", "snatchrdl",
+             "haltingsnatch", "haltingclean"}
     assert set(DRAWN.values()) == named | pulls | {s + kind for s in starts for kind in ("snatch", "clean")}
     assert all(re.search(rf"\b{i}\b", lifts) for i in named)
 
