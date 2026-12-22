@@ -162,8 +162,15 @@ function lift(keys, still, box) {
   return { length, poseAt, box, still: times[keys.findIndex(k => k.name === still)] };
 }
 const clean = lift(CLEAN, 'Catch', '-52 -190 104 194'), jerk = lift(JERK, 'Split', '-82 -236 150 240');
-// clean & jerk: the jerk starts exactly where the clean ends, standing with the bar on the shoulders
-const after = lift([{ ...JERK[0], hx: .75, hy: 94.96 }, ...JERK.slice(1)], 'Split', jerk.box);
+// ---- front squat: the rack and the bottom of the clean. down: seconds to the bottom, wait: seconds there ----
+const squat = (down, wait) => lift(steps([[{ ...CLEAN[7], name: 'Rack' }, 0, .5], [CLEAN[6], down / 2], [{ ...CLEAN[5], name: 'Bottom' }, down / 2, wait], [CLEAN[6], .5], [CLEAN[7], .5, .7]]), 'Bottom', clean.box);
+// ---- lifts one after the other. A jerk after a clean starts exactly where the clean ends, with the bar on the shoulders ----
+const from = (keys, still, box) => lift([{ ...keys[0], hx: .75, hy: 94.96 }, ...keys.slice(1)], still, box), after = from(JERK, 'Split', jerk.box);
+const join = (...parts) => {
+  const at = []; let length = 0; for (const p of parts) { at.push(length); length += p.length; }
+  const last = parts.at(-1), poseAt = t => { const i = Math.max(0, at.findLastIndex(a => t >= a)); return parts[i].poseAt(t - at[i]); };
+  return { length, poseAt, box: last.box, still: at.at(-1) + last.still };
+};
 /** still: the moment to show when nothing may move. box: the part of the drawing to show. */
 export const LIFTS = {
   snatch: lift(SNATCH, 'Catch', '-52 -228 104 232'), clean, jerk, deadlift: lift(DEAD, 'Lockout', '-52 -188 104 192'),
@@ -174,7 +181,10 @@ export const LIFTS = {
   ...Object.fromEntries(['snatch', 'clean'].flatMap(kind => ['', 'high', 'deadlift'].map(how =>
     [kind + (how === 'deadlift' ? how : how + 'pull'), lift(pulling(kind, how), { '': 'Extension', high: 'High pull', deadlift: 'Stand' }[how], '-52 -192 104 196')]))),
   pushpress: lift(PRESS, 'Lockout', '-52 -236 104 240'), pushjerk: lift(landing(0, 84), 'Catch', '-52 -236 104 240'), powerjerk: lift(landing(4, 81), 'Catch', '-52 -236 104 240'),
-  cleanjerk: { length: clean.length + after.length, poseAt: t => t < clean.length ? clean.poseAt(t) : after.poseAt(t - clean.length), box: after.box, still: clean.length + after.still },
+  frontsquat: squat(1, .15), pausefrontsquat: squat(1, 2), tempofrontsquat: squat(3, .15),
+  cleanjerk: join(clean, after), cleansquatjerk: join(clean, squat(1, .15), after),
+  cleanpushjerk: join(clean, from(landing(0, 84), 'Catch', '-52 -236 104 240')),
+  powercleanjerk: join(lift(version('clean', 'floor', true), 'Catch', clean.box), after), hangcleanjerk: join(lift(version('clean', 'above'), 'Catch', clean.box), after),
 };
 
 const PAUSE = .3, STEP = 30;  // seconds between two rounds; at most one picture per 30 ms
