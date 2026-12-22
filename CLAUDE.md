@@ -92,7 +92,7 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0026: the iPhone app is SwiftUI in its own repo, `klift-ios`; the web app stays. Same Cognito client, returning to
   `klift://auth`. Installed apps lag behind deploys, so `/api/v1` changes only add things.
 - 0027: Klift draws the Olympic lifts and most of their variations, the presses overhead, front squat, thruster and
-  deadlift itself (the list is `DRAWN` in `web/moves.js`): `web/lifter.js` (a jointed figure and key positions in cm and degrees), loaded only when shown. The owner checked every position: show a change before it merges.
+  deadlift itself (the list is `DRAWN` in `web/moves.js`): `web/lifter.js` (a jointed figure and key positions in cm and degrees), loaded only when shown. The owner checked every position except the last 13 lifts (#74): show a change before it merges.
 - 0028: the Train tab opens `#train` (first screen), also while a session is open; `#session` is the open session, reached
   with Continue and when the app opens. Exercises tab = look only: `#exercises`, `#exercises/<id>`. The bar is full at five tabs.
 - 0029: the iPhone app does everything the web app does, by the same rules. A changed rule (records, sets, plates, muscles,
