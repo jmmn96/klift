@@ -10,7 +10,7 @@ export const MOVES = {
   'DB kickback': '0204', 'DB lateral raise': '0018', 'DB front raise': '0033', 'Rear delt fly': '0023',
   'DB shrug': '0005',
   'Back squat': '0122', 'Low-bar back squat': '0122', 'Pause back squat': '0122', 'Tempo back squat': '0122',
-  'Front squat': '0138', 'Pause front squat': '0138', 'Tempo front squat': '0138', 'Overhead squat': '0151',
+  'Overhead squat': '0151',
   'Pause overhead squat': '0151', 'Box squat': '0133', 'Zercher squat': '0161', 'Romanian deadlift': '0118',
   'Stiff-leg deadlift': '0099', 'Good morning': '0101', 'Barbell reverse lunge': '0128', 'Bench press': '0042',
   'Close-grip bench press': '0049', 'Incline bench press': '0043', 'Barbell row': '0028', 'EZ-bar curl': '0226',
@@ -28,6 +28,9 @@ export const DRAWN = {
   'Snatch pull': 'snatchpull', 'Snatch high pull': 'snatchhighpull', 'Snatch deadlift': 'snatchdeadlift',
   'Clean pull': 'cleanpull', 'Clean high pull': 'cleanhighpull', 'Clean deadlift': 'cleandeadlift',
   'Push press': 'pushpress', 'Push jerk': 'pushjerk', 'Power jerk': 'powerjerk',
+  'Front squat': 'frontsquat', 'Pause front squat': 'pausefrontsquat', 'Tempo front squat': 'tempofrontsquat',
+  'Clean & push jerk': 'cleanpushjerk', 'Power clean & jerk': 'powercleanjerk', 'Hang clean & jerk': 'hangcleanjerk',
+  'Clean + front squat + jerk': 'cleansquatjerk',
 };
 const files = new Map(), bad = new Set(), own = new Set(Object.values(DRAWN));
 addEventListener('online', () => bad.clear());
