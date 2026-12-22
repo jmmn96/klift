@@ -1522,9 +1522,9 @@ function start() {
   dark.addEventListener('change', () => { if (current() === 'body') renderBody(); });
   // iPhone moves the visible part of the page when the keyboard opens: keep the bar inside it
   const vv = window.visualViewport, root = document.documentElement;
-  const pin = () => { root.style.setProperty('--vvt', Math.max(0, Math.round(vv.offsetTop)) + 'px'); root.classList.toggle('short', vv.height < 520); };
+  const pin = () => { root.style.setProperty('--vvt', Math.max(0, Math.round(vv.offsetTop)) + 'px'); root.classList.toggle('short', vv.height < 520); root.classList.toggle('cut', vv.pageTop > 0); };
   if (vv) {
-    pin(); vv.addEventListener('scroll', pin);
+    pin(); vv.addEventListener('scroll', pin); addEventListener('scroll', pin, { passive: true });
     vv.addEventListener('resize', () => { pin(); if (document.activeElement?.closest?.('#l-sets')) requestAnimationFrame(showRow); });
   }
   ro.observe($('#r-chart')); ro.observe($('#b-chart'));
