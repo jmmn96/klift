@@ -34,6 +34,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0027](0027-draw-lifts-as-a-jointed-figure.md) | Draw the lifts nobody offers for free ourselves: a jointed figure in code, moved between key positions the owner checked | Accepted | 2026-12-22 |
 | [0028](0028-train-first-screen-and-exercises-tab.md) | The Train tab always opens the first screen, with Continue for an open session; exercises get their own tab | Accepted | 2026-12-22 |
 | [0029](0029-iphone-app-does-what-the-web-app-does.md) | The iPhone app does everything the web app does, by the same rules, in native screens | Accepted | 2026-12-22 |
+| [0030](0030-iphone-rest-timer-and-lock-screen-logging.md) | On the iPhone, alert at the end of a rest with a local notification, and log sets from a Live Activity; saving needs Face ID | Accepted | 2026-12-22 |
 
 ## When to write one
 
