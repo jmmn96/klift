@@ -47,6 +47,10 @@ export const DRAWN = {
   'Deficit snatch': 'deficitsnatch', 'Deficit clean': 'deficitclean', 'Deficit snatch pull': 'deficitsnatchpull',
   'Deficit clean pull': 'deficitcleanpull', 'Deficit deadlift': 'deficitdeadlift', 'No-feet snatch': 'nofeetsnatch',
   'Snatch-grip RDL': 'snatchrdl', 'Halting snatch deadlift': 'haltingsnatch', 'Halting clean deadlift': 'haltingclean',
+  'Split snatch': 'splitsnatch', 'Split clean': 'splitclean', 'Sumo deadlift': 'sumodeadlift',
+  'Sumo deadlift high pull': 'sumohighpull', 'Trap bar deadlift': 'trapdeadlift', 'Pendlay row': 'pendlayrow',
+  'Reverse curl': 'reversecurl', 'Safety bar squat': 'safetysquat', 'Barbell split squat': 'splitsquat',
+  'Front rack lunge': 'frontlunge', 'Overhead walking lunge': 'overheadlunge', 'Hip thrust': 'hipthrust', 'Floor press': 'floorpress',
 };
 const files = new Map(), bad = new Set(), own = new Set(Object.values(DRAWN));
 addEventListener('online', () => bad.clear());

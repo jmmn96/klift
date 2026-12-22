@@ -32,7 +32,9 @@ def test_lifts_klift_draws_itself():
     versions |= {"Snatch-grip push press", "Snatch-grip behind-the-neck press", "Snatch-grip RDL", "No-feet snatch"}
     versions |= {"Squat jerk", "Jerk from blocks", "Pause jerk (in dip)", "Jerk dip squat", "Jerk drive", "Jerk balance", "Jerk recovery"}
     versions |= {f"Deficit {v}" for v in ("snatch", "clean", "snatch pull", "clean pull", "deadlift")}
-    versions |= {"Halting snatch deadlift", "Halting clean deadlift"}
+    versions |= {"Halting snatch deadlift", "Halting clean deadlift", "Split snatch", "Split clean", "Sumo deadlift"}
+    versions |= {"Sumo deadlift high pull", "Trap bar deadlift", "Pendlay row", "Reverse curl", "Safety bar squat"}
+    versions |= {"Barbell split squat", "Front rack lunge", "Overhead walking lunge", "Hip thrust", "Floor press"}
     whole = {"Snatch", "Clean", "Split jerk", "Push jerk", "Power jerk", "Push press", "Clean & jerk", "Deadlift"}
     assert set(DRAWN) == whole | versions
     assert {kit[n] for n in DRAWN} == {"barbell"}
@@ -48,9 +50,15 @@ def test_lifts_klift_draws_itself():
              "snatchpushpress", "snatchneckpress", "musclesnatch", "muscleclean", "tallsnatch", "tallclean",
              "squatjerk", "blockjerk", "pausejerk", "jerkdip", "jerkdrive", "jerkbalance", "jerkrecovery", "deficitsnatch",
              "deficitclean", "deficitsnatchpull", "deficitcleanpull", "deficitdeadlift", "nofeetsnatch", "snatchrdl",
-             "haltingsnatch", "haltingclean"}
+             "haltingsnatch", "haltingclean", "splitsnatch", "splitclean", "sumodeadlift", "sumohighpull", "trapdeadlift",
+             "pendlayrow", "reversecurl", "safetysquat", "splitsquat", "frontlunge", "overheadlunge", "hipthrust",
+             "floorpress"}
     assert set(DRAWN.values()) == named | pulls | {s + kind for s in starts for kind in ("snatch", "clean")}
     assert all(re.search(rf"\b{i}\b", lifts) for i in named)
+
+
+def test_every_barbell_lift_has_a_drawing():
+    assert {e["name"] for e in EXERCISES if e["equipment"] == "barbell"} - set(MOVES) - set(DRAWN) == set()
 
 
 def test_files_and_list_match():

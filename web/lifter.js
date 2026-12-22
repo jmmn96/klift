@@ -21,7 +21,7 @@ const footAt = (x, heel, up) => { const ball = [13 + x, 2 + up]; return { ball, 
  *  shrug: cm the shoulders rise. rack 0..1: elbow at the angle elbow and elen cm from the shoulder, instead of on a straight or folded arm. */
 export function joints(p) {
   const arm = p.arm || LEN.arm, near = footAt(p.nx || 0, p.heel, p.nup || 0); let hip, far = null;
-  if (p.hx !== undefined) { hip = [p.hx, p.hy]; near.knee = kneeOf(hip, near.ank, LEN.thigh * p.short, LEN.shin); far = footAt(p.fx || 0, p.fheel ?? p.heel, p.fup || 0); far.knee = kneeOf(hip, far.ank, LEN.thigh * p.short, LEN.shin); }
+  if (p.hx !== undefined) { hip = [p.hx, p.hy]; near.knee = kneeOf(hip, near.ank, LEN.thigh * p.short, LEN.shin); far = footAt(p.fx || 0, p.fheel ?? p.heel, p.fup || 0); far.knee = kneeOf(hip, far.ank, LEN.thigh * p.short * (p.fs || 1), LEN.shin * (p.fs || 1)); }
   else { near.knee = add(near.ank, p.shin, LEN.shin); hip = add(near.knee, p.thigh, LEN.thigh * p.short); }
   const top = add(hip, p.torso, LEN.torso), sho = add(top, p.torso + 4, p.shrug || 0);
   let bar = p.bar ? p.bar.slice() : [sho[0] + 7.5, sho[1] + 5.6]; const d = Math.hypot(bar[0] - sho[0], bar[1] - sho[1]);
@@ -29,15 +29,16 @@ export function joints(p) {
   const m = [(sho[0] + bar[0]) / 2, (sho[1] + bar[1]) / 2], h = Math.min(d, arm) / 2, off = Math.min(13, Math.sqrt(Math.max(0, (arm / 2) ** 2 - h * h)));
   const u = d ? [(bar[0] - sho[0]) / d, (bar[1] - sho[1]) / d] : [0, -1]; let elb = [m[0] + u[1] * off * (p.side ?? 1), m[1] - u[0] * off * (p.side ?? 1)];
   if (p.rack) { const r = add(sho, p.elbow ?? -8, p.elen || 28); elb = [elb[0] + (r[0] - elb[0]) * p.rack, elb[1] + (r[1] - elb[1]) * p.rack]; }
-  return { ball: near.ball, ank: near.ank, knee: near.knee, near, far, hip, top, sho, elb, bar, over, d };
+  const hand = p.gx === undefined ? bar : [sho[0] + p.gx, sho[1] + p.gy];  // hands on handles instead of on the bar
+  return { ball: near.ball, ank: near.ank, knee: near.knee, near, far, hip, top, sho, elb, hand, bar, over, d };
 }
 const HEAD = [[-8.6, 3], [-7.2, 9], [-1.5, 12.2], [5, 11], [8.2, 6.4], [8.4, 2.4], [10.2, -1], [8.4, -2.6], [8.4, -6], [6.2, -9.6], [1, -9], [-3.4, -7.4], [-7.4, -3]];
 /** The picture of one position, as SVG. */
 export function draw(p) {
-  const j = joints(p), { hip, top, sho, elb, bar } = j, chest = add(top, p.torso, (p.shrug || 0) * .75);
+  const j = joints(p), { hip, top, sho, elb, hand, bar } = j, chest = add(top, p.torso, (p.shrug || 0) * .75);
   const part = (ds, fill) => { return ds.map(d => `<path d="${d}" fill="${fill}" stroke="${INK}" stroke-width="3.4" stroke-linejoin="round"/>`).join('') + ds.map(d => `<path d="${d}" fill="${fill}"/>`).join(''); };
   const ink = (ds, w = 1.5) => `<path d="${ds.join('')}" fill="none" stroke="${INK}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const neckTop = add(top, p.torso * .5 + (90 - p.head) * .5 - 6, 12.5), hc = [neckTop[0] + 2.8, neckTop[1] + 8];
+  const neckTop = add(top, p.torso * .5 + (90 - p.head) * .5 - 6, 12.5), hc = p.lie ? place([[2.8, 8]], neckTop, -p.head)[0] : [neckTop[0] + 2.8, neckTop[1] + 8];
   // the shoe bends at the ball of the foot: the toes stay on the floor
   const shoeOf = f => [[-19.5, -2], [-20, 1.5], [-18.5, 7.5], [-14, 9.5], [-8, 8.5], [-2, 4.8], [4, 3], [8.4, 1], [8.2, -1.8], [-3, -2]].map(q => place([q], f.ball, q[0] < 0 ? -f.heel : 0)[0]);
   const torsoF = [[-.06, 7], [.12, 9.4], [.35, 8.4], [.6, 10.2], [.82, 11], [1, 7.5], [1.06, 2]], torsoB = [[-.06, 7], [.12, 10], [.35, 8], [.6, 9.4], [.82, 10.2], [1, 7], [1.06, 2]];
@@ -45,7 +46,7 @@ export function draw(p) {
   const shinF = [[-.08, 3.6], [.04, 6.2], [.3, 5.2], [.7, 3.8], [1, 3.6]], shinB = [[-.08, 3.8], [.06, 5.2], [.26, 7.6], [.5, 6.6], [.8, 3.9], [1, 3.8]];
   const up = [[-.12, 3.6], [.02, 6.8], [.25, 6.9], [.6, 5.5], [1.02, 4.4]], fo = [[-.08, 3.4], [.1, 5], [.35, 4.9], [.75, 3.6], [1, 3]];
   const cut = (F, t) => { const r = F.filter(q => q[0] < t), i = F.findIndex(q => q[0] >= t), a = F[i - 1], b = F[i]; return [...r, [t, a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0])]]; };
-  const plate = `<g><circle cx="${n1(bar[0])}" cy="${n1(-bar[1])}" r="21.3" fill="#d7261e" fill-opacity=".2" stroke="#d7261e" stroke-width="2.4"/><circle cx="${n1(bar[0])}" cy="${n1(-bar[1])}" r="7" fill="none" stroke="#d7261e" stroke-width="1.6"/><circle cx="${n1(bar[0])}" cy="${n1(-bar[1])}" r="3" fill="#dfe3e8" stroke="${INK}" stroke-width="1.2"/></g>`;
+  const plate = `<g><circle cx="${n1(bar[0])}" cy="${n1(-bar[1])}" r="${p.plate || 21.3}" fill="#d7261e" fill-opacity=".2" stroke="#d7261e" stroke-width="2.4"/><circle cx="${n1(bar[0])}" cy="${n1(-bar[1])}" r="7" fill="none" stroke="#d7261e" stroke-width="1.6"/><circle cx="${n1(bar[0])}" cy="${n1(-bar[1])}" r="3" fill="#dfe3e8" stroke="${INK}" stroke-width="1.2"/></g>`;
   const legOf = (f, skin, shoe) => part([limb(f.knee, f.ank, shinF, shinB)], skin) + part([loop(shoeOf(f))], shoe)
     + part([limb(hip, f.knee, thighF, thighB)], skin) + ink([line(f.knee, f.ank, .12, -3, .3, -4.4, .52, -2.6), line(hip, f.knee, .66, 2.5, .8, 4.4, .92, 2.6)]);
   const apart = j.far && Math.hypot(j.far.ank[0] - j.near.ank[0], j.far.ank[1] - j.near.ank[1]) > .4;
@@ -55,12 +56,17 @@ export function draw(p) {
   const blocks = !p.block ? '' : p.block < 60 ? wood(p.blockx - 27, p.block, 54, p.block) : wood(p.blockx - 24, p.block - 9, 7, p.block - 9) + wood(p.blockx + 17, p.block - 9, 7, p.block - 9) + wood(p.blockx - 27, p.block, 54, 9);
   const post = p.pin ? wood(p.pinx + 16, p.pin + 16, 7, p.pin + 16) + wood(p.pinx - 5, p.pin - 2.5, 24, 4) : '';
   const deck = p.deck ? [wood(-26, p.deck, 66, p.deck, '#566070') + `<g transform="translate(0 ${n1(-p.deck)})">`, '</g>'] : ['', ''];
-  return deck[0] + blocks + post + behind + part([limb(sho, neckTop, [[-.2, 5.5], [.5, 5.4], [1.3, 5.2]], [[-.1, 6.6], [.35, 6], [1.3, 5]], -1), loop(place(HEAD, hc, -p.head))], SKIN)
+  const bench = p.bench ? wood(p.benchx - 40, p.bench - 7, 6, p.bench - 7) + wood(p.benchx - 10, p.bench - 7, 6, p.bench - 7) + wood(p.benchx - 44, p.bench, 44, 7, '#566070') : '';
+  // hex: the frame of a trap bar. handles: from the yoke of a safety bar to the hands. inside: the near leg is in front of the arms
+  const steel = (d, w) => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${w + 2.4}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#b9c0ca" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const hex = p.hex ? steel(`M${n1(bar[0] - 37)} ${n1(-bar[1])}h74`, 2.6) : '', handles = p.gx === undefined ? '' : steel(`M${n1(bar[0])} ${n1(-bar[1])}Q${n1(sho[0] + 5)} ${n1(-sho[1] - 12)} ${n1(hand[0])} ${n1(-hand[1])}`, 2.6);
+  const front = p.inside ? legOf(j.near, SKIN, SHOE) + part([limb(hip, j.near.knee, cut(thighF, .56), cut(thighB, .56))], SUIT) : '';
+  return deck[0] + blocks + post + bench + behind + part([limb(sho, neckTop, [[-.2, 5.5], [.5, 5.4], [1.3, 5.2]], [[-.1, 6.6], [.35, 6], [1.3, 5]], -1), loop(place(HEAD, hc, -p.head))], SKIN)
     + legOf(j.near, SKIN, SHOE)
     + part([limb(hip, chest, torsoF, torsoB, -1), limb(hip, j.near.knee, cut(thighF, .56), cut(thighB, .56))], SUIT)
     + ink([line(hip, sho, .02, 6.5, -.02, 2, .06, -3, -1), line(hip, sho, .5, -3, .62, -5.5, .78, -5, -1)], 1.3)
-    + part([limb(elb, bar, fo, fo), limb(sho, elb, up, up)], SKIN) + ink([line(sho, elb, .34, -4, .42, -.5, .36, 3.4), line(sho, elb, .55, 1.4, .72, 2, .9, .6)], 1.3)
-    + plate + deck[1];
+    + handles + part([limb(elb, hand, fo, fo), limb(sho, elb, up, up)], SKIN) + ink([line(sho, elb, .34, -4, .42, -.5, .36, 3.4), line(sho, elb, .55, 1.4, .72, 2, .9, .6)], 1.3)
+    + front + hex + plate + deck[1];
 }
 
 // ---- the snatch -----------------------------------------------------------------------------------------------
@@ -229,6 +235,51 @@ const NOFEET = SNATCH.map((k, i) => ({ ...apart(byHip({ arm: 57, ...k, ...(i ===
 // ---- hinge with a snatch grip, and a stop on the way up ----
 const HINGE = pull('Bottom', 0, 89, [8.8, 45], 21, 57, { head: 4 }), RDL = steps([[{ ...HANG.snatch.tall }, 0, .5], [HINGE, 1.3, .2], [{ ...HANG.snatch.tall, name: 'Stand' }, 1, .5]]);
 const halting = kind => { const [floor, knee] = kind === 'snatch' ? SNATCH : CLEAN; return steps([[floor, 0, .55], [knee, .9], [{ ...HANG[kind].above[0], name: 'Halt' }, .4, 2], [{ ...knee, name: '' }, .4], [{ ...floor, name: '' }, .9, .05]]); };
+// ==== From here to the hip thrust and floor press: 13 lifts (#74) that the owner had merged without checking them first ====
+// ---- split snatch and split clean: the pull of the full lift, caught in a deep split ----
+function splitLift(kind) {
+  const sn = kind === 'snatch', K = sn ? SNATCH : CLEAN, arm = sn ? 57 : 62, up = sn ? {} : { rack: 1, elbow: -8 }, at = y => sn ? { bar: [y[0], y[1]] } : { bar: null };
+  const P = K.slice(0, 4).map(k => byHip({ arm, ...k })), S = o => J({ arm, side: 0, head: 2, torso: 88, ...up, ...o });
+  return steps([[P[0], 0, .55], [P[1], .8], [P[2], .4], [P[3], .2],
+    [J({ name: '', arm, hx: 0, hy: 80, nx: -32, fx: 18, heel: 40, fheel: 6, nup: 4, fup: 5, torso: 84, shrug: 4, side: -1, head: 2, bar: sn ? [12, 131] : [12.5, 116] }), .22],
+    [S({ name: 'Split', hx: -2, hy: 61, nx: -66, fx: 35, heel: 54, ...at([0, 167.8]) }), .28, .8],
+    [S({ name: '', hx: -6, hy: 74, nx: -66, fx: 20, heel: 50, fheel: 4, fup: 6, ...at([-4, 180.8]) }), .42], [S({ name: '', hx: -9, hy: 83, nx: -66, fx: 3, heel: 52, fheel: 0, ...at([-7, 189.8]) }), .3],
+    [S({ name: '', hx: -1, hy: 90, nx: -30, fx: 3, heel: 34, fheel: 0, nup: 7, ...at([1, 196.8]) }), .35], [S({ name: 'Stand', hx: 4, hy: 94.6, nx: 3, fx: 3, torso: 89, ...at([6, 201.4]) }), .35, .9]]);
+}
+// ---- sumo: both feet are drawn, wide apart, and the arms hang between the legs. fs: the far leg is a little smaller ----
+const SU = o => J({ nx: -6, fx: 13, fup: 8, fs: .92, short: .74, arm: 63, side: 0, inside: 1, elbow: 10, elen: 12, ...o });
+const SUMO = { floor: SU({ name: 'Floor', hx: -26.5, hy: 50, torso: 44.5, bar: [9, 22.5], head: -2 }), knee: SU({ name: 'Knee', hx: -20, hy: 73, torso: 52, short: .8, bar: [9.6, 50], head: 0 }), top: SU({ name: 'Lockout', hx: .5, hy: 91.6, torso: 91, short: .93, bar: [8.8, 79.2] }) };
+const plain = k => ({ ...k, name: '' });
+const SUMODEAD = steps([[SUMO.floor, 0, .6], [SUMO.knee, .8], [SUMO.top, .7, .9], [plain(SUMO.knee), .9], [plain(SUMO.floor), .9, .05]]);
+const SUMOHIGH = steps([[SUMO.floor, 0, .5], [SUMO.knee, .6], [{ ...SUMO.top, name: 'Extension', hx: 3, hy: 97, heel: 22, fheel: 22, torso: 94, short: 1, shrug: 7, bar: [8.5, 92] }, .4],
+  [{ ...SUMO.top, name: 'High pull', hx: 1, hy: 93.2, heel: 5, fheel: 5, short: .95, torso: 92, shrug: 6, bar: [10.5, 131], rack: 1 }, .28, .12], [{ ...SUMO.top, name: 'Stand' }, .45, .1], [plain(SUMO.knee), .6], [plain(SUMO.floor), .6, .05]]);
+// ---- trap bar: the hands beside the body, so the bar goes straight up under the shoulders ----
+const TB = k => ({ ...k, hex: 1 }), TBK = pull('Knee', 0, 74, [5.5, 48], 8.5, 62.5);
+const TRAP = steps([[pull('Floor', 0, 66, [6, 22.5], 9, 62.5, { head: -2 }), 0, .6], [TBK, .8], [{ name: 'Lockout', heel: 0, shin: 89, thigh: 91, short: 1, torso: 90, bar: [3, 82.6], head: 0, side: 1, arm: 62.5 }, .7, .9], [plain(TBK), .9], [pull('', 0, 66, [6, 22.5], 9, 62.5, { head: -2 }), .9, .05]]).map(TB);
+// ---- Pendlay row: from the floor every time, back flat and still ----
+const DOWN = { ...pull('Floor', 0, 92, [9.5, 22.5], 14, 62), side: 0, rack: 0, elbow: 164, elen: 27 };
+const ROW = steps([[DOWN, 0, .6], [{ ...DOWN, name: 'Chest', bar: [3, 66], rack: 1 }, .38, .15], [{ ...DOWN, name: '' }, .5, .35]]);
+// ---- reverse curl: small plates, the elbows stay where they are ----
+const CU = (name, a) => { const k = { name, heel: 0, shin: 88, thigh: 91, short: 1, torso: 89, head: 0, side: 0, arm: 62, rack: 1, elbow: -88, elen: 29, plate: 12 }, e = add(joints({ ...k, bar: [0, 0] }).sho, -88, 29); return { ...k, bar: add(e, a, 29) }; };
+const CURL = steps([[CU('Start', -76), 0, .5], [CU('', -20), .4], [CU('Halfway', 15), .3], [CU('Top', 66), .4, .25], [CU('', 0), .6], [CU('', -76), .6, .1]]);
+// ---- safety bar: the yoke lies on the shoulders and the hands hold two handles in front ----
+const SB = k => { const n = { ...k, arm: 62, side: 0, rack: 1, elbow: -72, elen: 24, gx: 15, gy: -3 }, { sho } = joints({ ...n, bar: [0, 0] }); return { ...n, bar: [sho[0] - 3, sho[1] + 4] }; };
+const SAFETY = [{ name: 'Rack', heel: 0, shin: 87, thigh: 93, short: 1, torso: 84, head: 2 }, { name: '', heel: 0, shin: 69, thigh: 148, short: .95, torso: 60, head: 2 }, { name: 'Bottom', heel: 0, shin: 59, thigh: 196, short: .89, torso: 62, head: 4 }].map(SB);
+const SAFETYSQUAT = steps([[SAFETY[0], 0, .5], [SAFETY[1], .55], [SAFETY[2], .55, .15], [SAFETY[1], .5], [{ ...SAFETY[0], name: 'Stand' }, .5, .7]]);
+// ---- single leg ----
+const SS = o => N({ nx: -54, fx: 32, heel: 48, fheel: 0, rack: 1, torso: 84, ...o }), SPLITSQUAT = steps([[SS({ name: 'Split', hx: -10, hy: 81 }), 0, .5], [SS({ name: 'Bottom', hx: -10, hy: 49, heel: 54 }), 1, .2], [SS({ name: 'Up', hx: -10, hy: 81 }), .8, .5]]);
+const FL = o => J({ rack: 1, elbow: -8, torso: 88, ...o }), APART = [-46, 40];
+const FRONTLUNGE = steps([[FL({ name: 'Stand', hx: -45, hy: 94.6, nx: -46, fx: -46 }), 0, .5], [FL({ name: '', hx: -30, hy: 86, nx: -46, fx: 2, fup: 12, heel: 24 }), .45], [FL({ name: 'Bottom', hx: -3, hy: 49, nx: -46, fx: APART[1], heel: 54 }), .6, .2],
+  [FL({ name: '', hx: -26, hy: 82, nx: -46, fx: 2, fup: 12, heel: 26 }), .6], [FL({ name: 'Back', hx: -45, hy: 94.6, nx: -46, fx: -46 }), .45, .6]]);
+const OH = o => J({ arm: 57, side: 0, torso: 88, head: 2, ...o });
+const WALK = steps([[OH({ name: 'Stand', hx: -45, hy: 94.6, nx: -46, fx: -46, bar: [-42, 201.4] }), 0, .5], [OH({ name: '', hx: -30, hy: 86, nx: -46, fx: 2, fup: 12, heel: 24, bar: [-27, 192.8] }), .45], [OH({ name: 'Bottom', hx: -3, hy: 49, nx: -46, fx: APART[1], heel: 54, bar: [0, 155.8] }), .6, .2],
+  [OH({ name: '', hx: 25, hy: 84, nx: 0, fx: 40, nup: 10, heel: 34, bar: [28, 190.8] }), .65], [OH({ name: 'Next step', hx: 41, hy: 94.6, nx: 40, fx: 40, bar: [44, 201.4] }), .45, .7]]);
+// ---- hip thrust: the upper back turns on the edge of the bench ----
+const HT = (name, hx, hy) => { const sx = -56, sy = 43, torso = Math.atan2(sy - hy, sx - hx) / D; return J({ name, hx, hy, nx: 34, fx: 34, torso: torso < 0 ? torso + 360 : torso, head: -48, lie: 1, bench: 34, benchx: -46, bar: [hx + 4, hy + 13.5], arm: 62 }); };
+const THRUST = steps([[HT('Bottom', -9.6, 24), 0, .4], [HT('Top', -6.1, 44.5), .7, .7], [HT('', -9.6, 24), .9, .1]]);
+// ---- floor press: the elbows stop on the floor ----
+const FP = o => J({ hx: 2, hy: 11, nx: 46, fx: 46, torso: 179.5, head: -84, lie: 1, arm: 60, elbow: -24, elen: 15, ...o });
+const FLOORPRESS = steps([[FP({ name: 'Lockout', bar: [-44, 70.5] }), 0, .5], [FP({ name: 'Elbows on the floor', bar: [-33, 32], rack: 1 }), .9, .6], [FP({ name: 'Lockout', bar: [-44, 70.5] }), .6, .4]]);
 /** A lift from its key positions: poseAt(t) stands still at the holds and moves through the others without stopping. */
 function lift(keys, still, box) {
   const names = [...new Set(keys.flatMap(k => Object.keys(k)))].filter(n => !['name', 'at', 'hold', 'bar'].includes(n)), base = { arm: LEN.arm };
@@ -277,6 +328,12 @@ export const LIFTS = {
   deficitsnatchpull: lift(deficit(pulling('snatch', ''), 'snatch'), 'Floor', '-52 -202 104 206'), deficitcleanpull: lift(deficit(pulling('clean', ''), 'clean'), 'Floor', '-52 -202 104 206'),
   deficitdeadlift: lift(deficit(DEAD, 'deadlift'), 'Floor', '-52 -198 104 202'), nofeetsnatch: lift(NOFEET, 'Extension', '-52 -228 104 232'),
   snatchrdl: lift(RDL, 'Bottom', '-52 -188 104 192'), haltingsnatch: lift(halting('snatch'), 'Halt', '-52 -160 104 164'), haltingclean: lift(halting('clean'), 'Halt', '-52 -160 104 164'),
+  splitsnatch: lift(splitLift('snatch'), 'Split', jerk.box), splitclean: lift(splitLift('clean'), 'Split', '-82 -192 150 196'),
+  sumodeadlift: lift(SUMODEAD, 'Floor', '-56 -192 112 196'), sumohighpull: lift(SUMOHIGH, 'High pull', '-56 -196 112 200'),
+  trapdeadlift: lift(TRAP, 'Floor', '-56 -190 112 194'), pendlayrow: lift(ROW, 'Chest', '-60 -126 120 130'), reversecurl: lift(CURL, 'Halfway', '-52 -188 104 192'),
+  safetysquat: lift(SAFETYSQUAT, 'Bottom', '-52 -190 104 194'), splitsquat: lift(SPLITSQUAT, 'Bottom', '-80 -180 144 184'),
+  frontlunge: lift(FRONTLUNGE, 'Bottom', '-80 -190 150 194'), overheadlunge: lift(WALK, 'Bottom', '-80 -228 156 232'),
+  hipthrust: lift(THRUST, 'Top', '-94 -90 160 94'), floorpress: lift(FLOORPRESS, 'Elbows on the floor', '-84 -98 162 102'),
   thruster: lift(THRUSTER, 'Bottom', '-52 -236 104 240'),
   cluster: join(lift([...CLEAN.slice(0, 5), { ...CLEAN[5], hold: .1 }], 'Catch', clean.box), lift(steps([[{ ...BOTTOM, name: '' }, 0, .05], ...DRIVE.slice(0, 3), [{ ...OVER, name: 'Lockout' }, .3, .9]]), 'Lockout', '-52 -236 104 240')),
   strictpress: lift(STRICT, 'Lockout', '-52 -236 104 240'), neckpress: lift(NPRESS, 'Lockout', '-52 -236 104 240'),
