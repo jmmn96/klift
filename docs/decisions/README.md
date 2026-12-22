@@ -29,6 +29,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0022](0022-new-records-and-total.md) | A new record beats every earlier set of at least as many reps; the total is best snatch plus best clean & jerk | Accepted | 2026-12-21 |
 | [0023](0023-copy-of-the-log-on-the-device.md) | Keep a copy of the log on the device, deleted at sign-out, so the app opens while the database wakes | Accepted | 2026-12-21 |
 | [0024](0024-routines.md) | Keep routines on the server in their own tables; starting one copies it into the session's plan | Accepted | 2026-12-21 |
+| [0025](0025-moving-drawings-of-lifts.md) | Show lifts as two-pose drawings adapted from Everkinetic (CC BY-SA 4.0), served by Klift; barbell lifts open on the loaded bar | Accepted | 2026-12-22 |
 
 ## When to write one
 

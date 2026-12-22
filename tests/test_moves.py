@@ -1,0 +1,34 @@
+"""The moving drawings of lifts (ADR 0025): every name, file and credit fits together."""
+import re
+from pathlib import Path
+
+from app.catalogue import EXERCISES
+
+WEB = Path(__file__).parent.parent / "web"
+MOVES = dict(re.findall(r"'([^']+)': '(\d{4})'", (WEB / "moves.js").read_text()))
+FILES = {p.stem: p.read_text() for p in (WEB / "moves").glob("*.svg")}
+
+
+def test_every_drawing_belongs_to_a_built_in_lift():
+    kit = {e["name"]: e["equipment"] for e in EXERCISES}
+    assert len(MOVES) > 40
+    assert {n: kit.get(n) for n in MOVES if kit.get(n) not in ("dumbbell", "barbell")} == {}
+
+
+def test_files_and_list_match():
+    assert set(MOVES.values()) == set(FILES)
+
+
+def test_drawings_are_two_poses_with_credit_and_nothing_active():
+    for name, svg in FILES.items():
+        assert svg.count("<g>") == 2, name
+        assert "Everkinetic" in svg and "CC BY-SA 4.0" in svg, name
+        assert set(re.findall(r"<(\w+)", svg)) == {"svg", "g", "path"}, name
+        assert not re.search(r"\son\w+=|href|style=|url\(", svg), name
+
+
+def test_drawings_are_served_by_klift(client):
+    r = client.get("/moves/0005.svg")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("image/svg+xml")
+    assert client.get("/moves/LICENSE.txt").status_code == 200

@@ -1,0 +1,15 @@
+The drawings in this folder (*.svg) are adapted from Everkinetic, by Greg Priday / everkinetic.com:
+https://github.com/everkinetic/data
+
+0012.svg is adapted from the version of the Everkinetic drawing made by Zekt:
+https://github.com/SalvadorRomeroB/zekt-exercise-illustrations
+
+Licence: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes made for Klift: the white background was removed, the figure was filled, the colours were
+changed, the picture was cropped, and the start and end drawings of each exercise were put in one file.
+
+These adapted drawings are under the same licence, CC BY-SA 4.0. You may share and adapt them with
+credit and under that licence. This covers only the .svg files in this folder. The rest of Klift is
+not under this licence: see LICENSE at the top of the repository.

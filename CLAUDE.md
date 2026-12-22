@@ -85,6 +85,9 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   Other calls wait for the fresh log. Raise `V` in `cache.js` when the shape of the bootstrap answer changes.
 - 0024: routines have their own tables (`routines` → `routine_items` → `routine_sets`), never sessions or lifts. Start copies
   one into `klift.plan`; sessions don't point to it. No weight = the weight from last time. An exercise in a routine can't be deleted.
+- 0025: moving drawings of lifts are two poses in `web/moves/NNNN.svg` (from Everkinetic, CC BY-SA 4.0: keep the credit
+  in Settings and `LICENSE.txt`). `web/moves.js` maps built-in names to files; add a lift only after looking at the
+  drawing. Dumbbell lifts show it; barbell lifts open on the bar with a Bar/Movement switch; no drawing = no picture.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

@@ -95,9 +95,6 @@ nav.tabs a[aria-current=page]{color:var(--bg)}
 .bar .co{height:24px;width:8px;background:#b8bdc5;border-radius:2px}
 .bar .sh{height:8px;flex:1 1 60px;max-width:240px;min-width:32px;background:linear-gradient(#dfe3e8,#8b9199)}
 .bar.empty{opacity:.45}
-.bar .hd{width:20px;height:60px;background:#2c3038;border:1px solid #454b55;border-radius:7px}
-.bar .hd.o{height:46px}
-.bar .hl{width:64px;height:10px;background:linear-gradient(#dfe3e8,#8b9199);border-radius:3px}
 .bar .in{animation:load .35s var(--ease) both}
 .bar .in.l{--from:-56px}.bar .in.r{--from:56px}
 @keyframes load{from{transform:translateX(var(--from));opacity:0}}
@@ -111,8 +108,22 @@ nav.tabs a[aria-current=page]{color:var(--bg)}
 .cap{margin:2px 0 8px;text-align:center;color:#b4bac4;font-size:14px;min-height:21px}
 /* typing with the page moved a little: a plain strip, not half a logo under the phone's clock */
 .short.cut:has(input:focus,textarea:focus,select:focus) header .wrap{visibility:hidden}
+/* the lift itself: start and end pose on top of each other, shown in turn (moves.js) */
+.move{display:grid;width:100%;height:clamp(120px,22vh,190px);padding:0;border:0;background:none;border-radius:10px}
+.move svg{grid-area:1/1;display:block;width:100%;height:100%;min-height:0}
+.move svg:first-child{opacity:0;animation:pose-a 2.4s infinite}
+.move svg:last-child{animation:pose-b 2.4s infinite}
+.move.still svg{animation-play-state:paused}
+@keyframes pose-a{0%,46%{opacity:1}48%,92%{opacity:0}94%,100%{opacity:1}}
+@keyframes pose-b{0%,43%{opacity:0}47%,93%{opacity:1}97%,100%{opacity:0}}
+#v-settings .mute a{color:inherit}
+.capline{display:flex;align-items:center;gap:12px}.capline .cap{flex:1}
+.capline:has(.pic:not([hidden])) .cap{text-align:left}
+.pic{flex:none;display:flex;border:1px solid #363a42;border-radius:10px;overflow:hidden;margin-bottom:8px}
+.pic button{border:0;border-radius:0;background:none;color:#b4bac4;min-height:44px;padding:4px 12px;font-size:14px}
+.pic button[aria-pressed=true]{background:#e9ecf1;color:#111418}
 /* little room, usually because the keyboard is open: the bar and the weight are enough */
-.short .rack,.short .cap{display:none}.short .bar{height:60px}
+.short .rack,.short .capline{display:none}.short .bar{height:60px}.short .move{height:72px}
 .rack{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;max-width:420px;margin:0 auto}
 .rack button{display:grid;place-items:center;padding:0;min-height:44px;border:0;background:none;color:#e9ecf1;font:600 18px/1 var(--num)}
 .rack .st{background:#23262c;border:1px solid #363a42}
