@@ -30,7 +30,14 @@ export const DRAWN = {
   'Push press': 'pushpress', 'Push jerk': 'pushjerk', 'Power jerk': 'powerjerk',
   'Front squat': 'frontsquat', 'Pause front squat': 'pausefrontsquat', 'Tempo front squat': 'tempofrontsquat',
   'Clean & push jerk': 'cleanpushjerk', 'Power clean & jerk': 'powercleanjerk', 'Hang clean & jerk': 'hangcleanjerk',
-  'Clean + front squat + jerk': 'cleansquatjerk',
+  'Clean + front squat + jerk': 'cleansquatjerk', 'Thruster': 'thruster', 'Cluster': 'cluster',
+  'Block snatch (above knee)': 'blocksnatch', 'Block snatch (below knee)': 'blockbelowsnatch', 'Block power snatch': 'blockpowersnatch',
+  'Pause snatch (at knee)': 'pausesnatch',
+  'Block clean (above knee)': 'blockclean', 'Block clean (below knee)': 'blockbelowclean', 'Block power clean': 'blockpowerclean',
+  'Pause clean (at knee)': 'pauseclean',
+  'Strict press': 'strictpress', 'Behind-the-neck press': 'neckpress', 'Behind-the-neck push press': 'neckpushpress',
+  'Behind-the-neck push jerk': 'neckpushjerk', 'Behind-the-neck power jerk': 'neckpowerjerk',
+  'Behind-the-neck split jerk': 'necksplitjerk',
 };
 const files = new Map(), bad = new Set(), own = new Set(Object.values(DRAWN));
 addEventListener('online', () => bad.clear());

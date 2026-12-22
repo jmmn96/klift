@@ -90,8 +90,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   drawing. Dumbbell lifts show it; barbell lifts open on the bar with a Bar/Movement switch; no drawing = no picture.
 - 0026: the iPhone app is SwiftUI in its own repo, `klift-ios`; the web app stays. Same Cognito client, returning to
   `klift://auth`. Installed apps lag behind deploys, so `/api/v1` changes only add things.
-- 0027: Klift draws snatch, clean (with their hang, power, pull and deadlift versions), split, push and power jerk, push
-  press, front squat, the clean & jerk combinations and deadlift itself: `web/lifter.js` (a jointed figure and key positions in cm and degrees), loaded only when shown. The owner checked every position: show a change before it merges.
+- 0027: Klift draws the Olympic lifts and most of their variations, the presses overhead, front squat, thruster and
+  deadlift itself (the list is `DRAWN` in `web/moves.js`): `web/lifter.js` (a jointed figure and key positions in cm and degrees), loaded only when shown. The owner checked every position: show a change before it merges.
 - 0028: the Train tab opens `#train` (first screen), also while a session is open; `#session` is the open session, reached
   with Continue and when the app opens. Exercises tab = look only: `#exercises`, `#exercises/<id>`. The bar is full at five tabs.
 
