@@ -101,6 +101,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   read while the phone is locked; the tokens never can, so saving from the lock screen asks for Face ID.
 - 0031: iPhone only: logging shows one set at a time, and Train starts from the muscles that are due (under 7.5 sets in
   7 days, trained in the last 6 weeks). It suggests only routines and sessions that exist.
+- 0032: the iPhone app imports `/moves.js` from the live site and calls `moveOf` and `drawMove`: keep their names, arguments and
+  the `.move` markup. It keeps a copy of the log that can't be read while the phone is locked.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
