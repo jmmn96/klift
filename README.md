@@ -265,13 +265,13 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 | `OIDC_AUTHORIZE_URL`, `OIDC_TOKEN_URL`, `OIDC_REVOKE_URL`, `OIDC_LOGOUT_URL` | from discovery | Cognito hosted UI endpoints. Sign-out revokes the refresh token at `OIDC_REVOKE_URL` |
 | `OIDC_JWKS_JSON` | – | Static signing keys (no network needed). Otherwise fetched from the issuer |
 | `OIDC_SCOPE` | openid email | |
-| `CORS_ORIGINS` | – | e.g. `capacitor://localhost` for an iOS shell |
+| `CORS_ORIGINS` | – | other web origins that may call the API; a native app needs none |
 
 ## iPhone
 
 - **Now**: Safari → Share → Add to Home Screen. It opens full screen with its own icon.
-- **Same code in the App Store**: wrap `web/` with Capacitor. Set `CORS_ORIGINS=capacitor://localhost` and add the app's callback URL in `extra_callback_urls`.
-- **Native**: a SwiftUI app can call the same `/api/v1` with a Cognito access token from `ASWebAuthenticationSession` (PKCE). No backend change is needed.
+- **Next**: a native SwiftUI app in its own repo, `klift-ios` (ADR 0026). It calls the same `/api/v1` with a
+  Cognito access token from `ASWebAuthenticationSession` (PKCE), and Cognito returns to `klift://auth`.
 
 ## API (`/api/v1`, Bearer access token)
 

@@ -88,6 +88,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0025: moving drawings of lifts are two poses in `web/moves/NNNN.svg` (from Everkinetic, CC BY-SA 4.0: keep the credit
   in Settings and `LICENSE.txt`). `web/moves.js` maps built-in names to files; add a lift only after looking at the
   drawing. Dumbbell lifts show it; barbell lifts open on the bar with a Bar/Movement switch; no drawing = no picture.
+- 0026: the iPhone app is SwiftUI in its own repo, `klift-ios`; the web app stays. Same Cognito client, returning to
+  `klift://auth`. Installed apps lag behind deploys, so `/api/v1` changes only add things.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
