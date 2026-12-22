@@ -109,6 +109,8 @@ nav.tabs a[aria-current=page]{color:var(--bg)}
 .big{flex:none;font:600 44px/1 var(--num);font-variant-numeric:tabular-nums}
 .big small{font-size:22px;margin-inline-start:4px;color:#b4bac4}
 .cap{margin:2px 0 8px;text-align:center;color:#b4bac4;font-size:14px;min-height:21px}
+/* typing with the page moved a little: a plain strip, not half a logo under the phone's clock */
+.short.cut:has(input:focus,textarea:focus,select:focus) header .wrap{visibility:hidden}
 /* little room, usually because the keyboard is open: the bar and the weight are enough */
 .short .rack,.short .cap{display:none}.short .bar{height:60px}
 .rack{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;max-width:420px;margin:0 auto}
