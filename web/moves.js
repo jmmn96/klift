@@ -16,11 +16,13 @@ export const MOVES = {
   'Close-grip bench press': '0049', 'Incline bench press': '0043', 'Barbell row': '0028', 'EZ-bar curl': '0226',
   'Barbell curl': '0211', 'EZ-bar skull crusher': '0183',
 };
-const files = new Map(), bad = new Set();
+/** Lifts Klift draws itself, in one smooth movement (ADR 0027): built-in name -> lift in lifter.js. Same rule: checked by eye. */
+export const DRAWN = { 'Snatch': 'snatch', 'Clean': 'clean', 'Split jerk': 'jerk', 'Clean & jerk': 'cleanjerk', 'Deadlift': 'deadlift' };
+const files = new Map(), bad = new Set(), own = new Set(Object.values(DRAWN));
 addEventListener('online', () => bad.clear());
 
 /** The drawing for an exercise, or null when there is none (or it could not be loaded). */
-export const moveOf = e => { const id = e && !e.custom && MOVES[e.name]; return id && !bad.has(id) ? id : null; };
+export const moveOf = e => { const id = e && !e.custom && (MOVES[e.name] || DRAWN[e.name]); return id && !bad.has(id) ? id : null; };
 
 const load = async id => {
   const r = await fetch(`moves/${id}.svg`);
@@ -36,9 +38,10 @@ export async function drawMove(box, id, name, onFail) {
   box.dataset.id = id; box.replaceChildren(); box.classList.remove('still');
   box.setAttribute('aria-label', `${name}: how it is done. Pause or play`);
   try {
-    if (!files.has(id)) files.set(id, load(id));
-    const poses = await files.get(id);
-    if (box.dataset.id === id) box.replaceChildren(...poses);
+    if (!files.has(id)) files.set(id, own.has(id) ? import('./lifter.js') : load(id));
+    const got = await files.get(id);
+    if (box.dataset.id !== id) return;
+    if (own.has(id)) got.play(box, id); else box.replaceChildren(...got);
   } catch {
     files.delete(id); bad.add(id);
     if (box.dataset.id === id) { delete box.dataset.id; onFail(); }

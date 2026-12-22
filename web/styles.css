@@ -114,6 +114,7 @@ nav.tabs a[aria-current=page]{color:var(--bg)}
 .move svg:first-child{opacity:0;animation:pose-a 2.4s infinite}
 .move svg:last-child{animation:pose-b 2.4s infinite}
 .move.still svg{animation-play-state:paused}
+.move svg.fig{opacity:1;animation:none}
 @keyframes pose-a{0%,46%{opacity:1}48%,92%{opacity:0}94%,100%{opacity:1}}
 @keyframes pose-b{0%,43%{opacity:0}47%,93%{opacity:1}97%,100%{opacity:0}}
 #v-settings .mute a{color:inherit}
