@@ -37,7 +37,8 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0030](0030-iphone-rest-timer-and-lock-screen-logging.md) | On the iPhone, alert at the end of a rest with a local notification, and log sets from a Live Activity; saving needs Face ID | Accepted | 2026-12-22 |
 | [0031](0031-iphone-log-one-set-at-a-time-start-from-the-body.md) | On the iPhone, log one set at a time on a full screen, and start from the muscles that are due | Accepted | 2026-12-22 |
 | [0032](0032-iphone-drawings-from-the-web-app-and-a-copy-of-the-log.md) | On the iPhone, show the web app's own drawings in a web view, and keep a protected copy of the log | Accepted | 2026-12-22 |
-| [0033](0033-hybrid-training-runs-schedule-and-a-rule-planner.md) | Log runs, keep a schedule, and plan runs around the gym by fixed rules the user accepts; no AI | Accepted | 2026-12-23 |
+| [0033](0033-hybrid-training-runs-schedule-and-a-rule-planner.md) | Log runs, keep a schedule, and plan runs around the gym by fixed rules the user accepts; no AI | Accepted; weekly ceiling added by 0034 | 2026-12-23 |
+| [0034](0034-weekly-ceiling-for-planned-running.md) | Give planned running a weekly ceiling by goal and number of runs; who runs more stays there | Accepted | 2026-12-23 |
 
 ## When to write one
 

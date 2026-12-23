@@ -7,7 +7,7 @@ from itertools import product
 
 import pytest
 
-from app.planner import LONGEST_M, Wishes, days, propose
+from app.planner import LONGEST_M, WEEK_M, Wishes, days, propose
 
 MON = date(2027, 1, 4)
 
@@ -45,7 +45,7 @@ def test_crossfit_most_days_means_easy_runs_only():
 
 
 def test_grows_slowly_and_rests_every_fourth_week():
-    w = weekly(propose(wishes(goal="half", goal_on=MON + timedelta(weeks=14, days=6)), MON))
+    w = weekly(propose(wishes(goal="half", runs_per_week=5, goal_on=MON + timedelta(weeks=14, days=6)), MON))
     assert w[0] <= 20_000 and all(m <= max(w[:i]) * 1.1 + 0.01 for i, m in enumerate(w) if i)
     assert w[10] > w[0] * 1.5                                              # and it does grow
     assert w[3] < w[2] and w[7] < w[6]
@@ -105,6 +105,26 @@ def test_the_limits_hold_for_every_profile(n):
             assert max(r.distance_m for r in week) <= top * (1.1 if i else 1) + 0.01, about
             assert all(r.distance_m <= max(x.distance_m for x in week if x.run_kind == "long") for r in week if any(x.run_kind == "long" for x in week)), about
             top = max(top, *(r.distance_m for r in week))
+
+
+@pytest.mark.parametrize("goal", LONGEST_M)
+def test_a_week_has_a_ceiling_by_goal_and_number_of_runs(goal):
+    for n, now, longest in product(range(1, 7), (5_000, 12_000, 30_000, 64_000, 90_000), (None, 6_000, 25_000)):
+        runs = propose(wishes(runs_per_week=n, crossfit_days=set(), weekly_run_m=now, longest_run_m=longest, goal=goal,
+                              goal_on=MON + timedelta(weeks=18, days=6)), MON)
+        w = weekly([r for r in runs if r.run_kind != "race"])              # the race comes on top
+        assert max(w) <= max(WEEK_M[goal][n - 1], now), (goal, n, now, longest)
+
+
+def test_a_half_marathon_on_three_runs_stays_at_thirty_kilometres():
+    def plan(now, n=3):
+        return [r for r in propose(wishes(crossfit_days=set(), runs_per_week=n, weekly_run_m=now, longest_run_m=10_000, goal="half",
+                                          goal_on=MON + timedelta(weeks=15, days=6)), MON) if r.run_kind != "race"]
+    assert 28_000 < max(weekly(plan(20_000))) <= 30_000
+    assert 16_000 <= max(r.distance_m for r in plan(20_000)) <= 18_000     # 60% of the week
+    assert 38_000 < max(weekly(plan(25_000, n=4))) <= 40_000
+    above = weekly(plan(45_000, n=4))                                      # you run more already: kept, not cut and not grown
+    assert 40_000 < above[4] and max(above) <= 45_000
 
 
 def test_little_running_means_few_short_runs():
