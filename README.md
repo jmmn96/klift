@@ -317,6 +317,8 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 | POST | `/import/lifts.csv` | Add lifts from a CSV body (`Content-Type: text/csv`; `dry_run`, `create_missing`) |
 | DELETE | `/imports/{id}` | Undo one import |
 
+A value that can't be stored gives 422. An account that is full (`app/limits.py`, far above real use) gives 409 for new rows.
+
 Local dev (`AUTH_MODE=dev`) also serves Swagger UI at `/api/docs`; AWS does not (ADR 0017).
 
 Health: `/healthz` (process) and `/readyz` (database). In AWS, `/readyz` needs an IAM-signed

@@ -12,7 +12,7 @@ from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from . import importer, pace, planner, scoring
+from . import importer, limits, pace, planner, scoring
 from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
@@ -196,6 +196,7 @@ def create_exercise(body: ExerciseIn, db: Db, user: Me_):
     clash = db.scalar(select(Exercise).where(Exercise.slug == slug, _visible(Exercise, user)))
     if clash:
         raise HTTPException(status.HTTP_409_CONFLICT, f"'{clash.name}' already exists")
+    limits.make_room(db, user.id, Exercise)
     ex = Exercise(slug=slug, name=body.name, category=body.category, equipment=body.equipment,
                   unilateral=body.unilateral, aliases=[], owner_id=user.id,
                   primary_muscles=list(body.primary_muscles), secondary_muscles=list(body.secondary_muscles))
@@ -284,6 +285,7 @@ def _session_for(db: Session, user: User, session_id: uuid.UUID | None, performe
                                                 TrainingSession.performed_on == performed_on)
                   .order_by(TrainingSession.created_at.desc()).limit(1))
     if s is None:
+        limits.make_room(db, user.id, TrainingSession)
         s = TrainingSession(user_id=user.id, performed_on=performed_on, title="", notes="")
         db.add(s)
         db.flush()
@@ -304,6 +306,7 @@ def list_sessions(db: Db, user: Me_, from_: From = None, to: To = None,
 
 @router.post("/sessions", response_model=SessionOut, status_code=201)
 def create_session(body: SessionCreate, db: Db, user: Me_):
+    limits.make_room(db, user.id, TrainingSession)
     s = TrainingSession(user_id=user.id, performed_on=body.performed_on, title=" ".join(body.title.split()),
                         notes=body.notes.strip(), started_at=body.started_at or (_now() if body.start else None),
                         ended_at=body.ended_at)
@@ -375,6 +378,7 @@ def list_entries(db: Db, user: Me_, from_: From = None, to: To = None,
 
 @router.post("/entries", response_model=EntryOut, status_code=201)
 def create_entry(body: EntryIn, db: Db, user: Me_):
+    limits.make_room(db, user.id, LiftEntry)
     _get_exercise(db, user, body.exercise_id)
     s = _session_for(db, user, body.session_id, body.performed_on)
     entry = LiftEntry(user_id=user.id, session_id=s.id, performed_on=s.performed_on, exercise_id=body.exercise_id,
@@ -442,6 +446,7 @@ def list_routines(db: Db, user: Me_):
 
 @router.post("/routines", response_model=RoutineOut, status_code=201)
 def create_routine(body: RoutineIn, db: Db, user: Me_):
+    limits.make_room(db, user.id, Routine)
     r = Routine(user_id=user.id)
     _apply_routine(db, user, r, body)
     db.add(r)
@@ -479,10 +484,10 @@ def list_wods(db: Db, user: Me_):
 
 @router.post("/wods", response_model=WodOut, status_code=201)
 def create_wod(body: WodIn, db: Db, user: Me_):
-    name = " ".join(body.name.split())
-    slug = slugify(name)
+    name, slug = body.name, slugify(body.name)
     if db.scalar(select(Wod).where(Wod.slug == slug, _visible(Wod, user))):
         raise HTTPException(status.HTTP_409_CONFLICT, f"A WOD called '{name}' already exists")
+    limits.make_room(db, user.id, Wod)
     w = Wod(slug=slug, name=name, category="custom", score_type=body.score_type,
             description=body.description.strip(), time_cap_s=body.time_cap_s, owner_id=user.id)
     db.add(w)
@@ -550,6 +555,7 @@ def list_results(db: Db, user: Me_, from_: From = None, to: To = None,
 
 @router.post("/wod-results", response_model=WodResultOut, status_code=201)
 def create_result(body: WodResultIn, db: Db, user: Me_):
+    limits.make_room(db, user.id, WodResult)
     r = WodResult(user_id=user.id)
     _fill_result(r, body, db, user)
     db.add(r)
@@ -591,6 +597,7 @@ def put_bodyweight(measured_on: date, body: BodyweightIn, db: Db, user: Me_):
     if row:
         row.weight_kg = body.weight_kg
     else:
+        limits.make_room(db, user.id, Bodyweight)
         row = Bodyweight(user_id=user.id, measured_on=measured_on, weight_kg=body.weight_kg)
         db.add(row)
     db.commit()
@@ -649,6 +656,7 @@ def list_runs(db: Db, user: Me_, from_: From = None, to: To = None, limit: Limit
 @router.post("/runs", response_model=RunOut, status_code=201)
 def create_run(body: RunCreate, db: Db, user: Me_, response: Response):
     """A run from a watch that is here already comes back as it is, with 200: what the user changed stays."""
+    limits.make_room(db, user.id, Run)
     values = {**body.model_dump(), "notes": body.notes.strip()}
     if body.external_id is None:
         r = Run(user_id=user.id, **values)
@@ -711,6 +719,7 @@ def list_planned(db: Db, user: Me_, from_: From = None, to: To = None):
 
 @router.post("/planned", response_model=PlannedOut, status_code=201)
 def create_planned(body: PlannedIn, db: Db, user: Me_):
+    limits.make_room(db, user.id, PlannedWorkout)
     p = PlannedWorkout(user_id=user.id)
     _apply_planned(db, user, p, body)
     db.add(p)
@@ -727,6 +736,7 @@ def accept_plan(body: PlannedBatch, db: Db, user: Me_):
         db.execute(delete(PlannedWorkout).where(
             PlannedWorkout.user_id == user.id, PlannedWorkout.planned_on >= body.replace_from,
             PlannedWorkout.source != "self", PlannedWorkout.status == "planned").execution_options(synchronize_session=False))
+    limits.make_room(db, user.id, PlannedWorkout, len(body.workouts))
     made = []
     for one in body.workouts:
         p = PlannedWorkout(user_id=user.id)
@@ -898,6 +908,9 @@ def import_lifts(body: CsvBody, db: Db, user: Me_, dry_run: bool = False, create
     for d in new:
         if not isinstance(d.ident, int):
             missing.setdefault(d.key, d.exercise)
+    if not errors:  # the preview says it too, before anything is saved
+        for model, more in ((LiftEntry, len(new)), (TrainingSession, len({d.session_key for d in new})), (Exercise, len(missing))):
+            limits.make_room(db, user.id, model, more)
 
     report = ImportReport(
         dry_run=dry_run, import_id=None, entries=len(new), sets=sum(len(d.rows) for d in new),

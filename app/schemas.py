@@ -4,8 +4,9 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from .catalogue import slugify
 from .muscles import MUSCLE_KEYS
 
 ScoreType = Literal["time", "rounds_reps", "reps", "load", "calories", "distance"]
@@ -16,6 +17,17 @@ Equipment = Literal["barbell", "dumbbell", "kettlebell", "bodyweight", "machine"
 
 class _Out(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+
+def _name(v: str) -> str:
+    """The name of an exercise or a WOD: tidy spaces, and something in it to find it by."""
+    v = " ".join(v.split())
+    if not slugify(v):
+        raise ValueError("the name needs letters or digits")
+    return v
+
+
+Name = Annotated[str, Field(min_length=1, max_length=120), AfterValidator(_name)]
 
 
 # --- Exercises ---------------------------------------------------------------
@@ -34,12 +46,12 @@ class MusclesIn(BaseModel):
 
 
 class ExerciseIn(MusclesIn):
-    name: str = Field(min_length=1, max_length=120)
+    name: Name
     category: str = Field("Custom", min_length=1, max_length=40)
     equipment: Equipment = "barbell"
     unilateral: bool = False
 
-    @field_validator("name", "category")
+    @field_validator("category")
     @classmethod
     def _strip(cls, v: str) -> str:
         v = " ".join(v.split())
@@ -187,7 +199,7 @@ class ImportReport(BaseModel):
 
 # --- WODs ----------------------------------------------------------------------
 class WodIn(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
+    name: Name
     score_type: ScoreType
     description: str = Field("", max_length=4000)
     time_cap_s: int | None = Field(None, gt=0, le=6 * 3600)

@@ -26,7 +26,7 @@ const fds = s => toD(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'sh
 const num = v => { if (v == null || v === '') return null; const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
 const int = v => { const n = num(v); return n == null ? null : Math.round(n); };
 const kg = n => String(Math.round(n * 100) / 100);
-const norm = s => String(s).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+const norm = s => String(s).toLowerCase().replace(/&/g, ' and ').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();  // letters and digits of any script
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
