@@ -83,9 +83,18 @@ async function api(path, { method = 'GET', body, type } = {}) {
   if (t) h.Authorization = 'Bearer ' + t;
   if (body !== undefined) h['Content-Type'] = type || 'application/json';
   const init = { method, headers: h, body: body === undefined ? undefined : type ? body : JSON.stringify(body) };
-  if (method === 'GET') return answer(await fetch('/api/v1' + path, init));
+  if (method === 'GET') return answer(await read(path, init));
   sending++; LS.set('klift.behind', true);
   try { return await answer(await fetch('/api/v1' + path, init)); } finally { sending--; if (uid) keepCopy(); }
+}
+/** Tries again while the database wakes, for about two minutes. Only for reading: a save may have arrived. */
+async function read(path, init) {
+  for (let n = 1; ; n++) {
+    const r = await fetch('/api/v1' + path, init);
+    if ((r.status !== 503 && r.status !== 504) || n === 5) return r;
+    $('#boot').textContent = 'The database is still waking. Trying again…';
+    await new Promise(ok => setTimeout(ok, 1000 * (+r.headers.get('Retry-After') || 3)));
+  }
 }
 async function answer(r) {
   if (r.status === 401 && auth.mode === 'oidc') { showGate(); throw new Error('Please sign in again'); }
@@ -1105,7 +1114,7 @@ function saveFile(blob, name) {
 async function exportFile(btn, path, name) {
   busy(btn, true);
   try {
-    const t = await auth.token(), r = await fetch('/api/v1/export/' + path, { headers: t ? { Authorization: 'Bearer ' + t } : {} });
+    const t = await auth.token(), r = await read('/export/' + path, { headers: t ? { Authorization: 'Bearer ' + t } : {} });
     if (!r.ok) throw new Error('Export failed: ' + r.status);
     saveFile(await r.blob(), name);
   } catch (e) { toast(e.message); } finally { busy(btn, false); }

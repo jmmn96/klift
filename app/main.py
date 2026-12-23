@@ -16,7 +16,7 @@ from sqlalchemy.exc import DataError
 from . import api
 from .auth import public_config
 from .config import settings
-from .db import engine
+from .db import DatabaseAsleep, engine
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 log = logging.getLogger("klift")
@@ -87,6 +87,11 @@ def cannot_store(request: Request, exc: DataError):
     """Postgres refused a value: an id or a number out of range, or a zero byte in a text."""
     log.warning("%s %s: value refused: %s", request.method, request.url.path, type(exc.orig).__name__)  # never the value itself
     return JSONResponse({"detail": "Klift can't store or look up one of these values"}, status_code=422)
+
+
+@app.exception_handler(DatabaseAsleep)
+def still_waking(_: Request, __: DatabaseAsleep):
+    return JSONResponse({"detail": "The database is waking up. Try again in a few seconds."}, status_code=503, headers={"Retry-After": "3"})
 
 
 @app.get("/healthz", include_in_schema=False)

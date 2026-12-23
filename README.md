@@ -264,7 +264,7 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE` | –, 5432, klift, klift, –, require | Used when `DATABASE_URL` is empty. The password is URL-escaped for you |
 | `DB_IAM_AUTH` | false | Sign in with an RDS IAM token (needs boto3, which is in the Lambda image) |
 | `DB_POOL` | queue | `null` = one connection per request (Lambda; lets Aurora pause) |
-| `DB_CONNECT_RETRIES` | 4 | Retries while a paused Aurora resumes |
+| `DB_WAKE_S` | 22 | How long a request waits for a paused Aurora before it answers 503 with `Retry-After` |
 | `APP_DB_ROLE` | – | Migrate only: create and grant this least-privilege login role |
 | `AUTH_MODE` | dev | `dev` = one fixed user, local only. `oidc` = Bearer JWT required |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | – | Cognito user pool issuer URL and app client id |
@@ -319,6 +319,7 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 | POST | `/import/lifts.csv` | Add lifts from a CSV body (`Content-Type: text/csv`; `dry_run`, `create_missing`) |
 | DELETE | `/imports/{id}` | Undo one import |
 
+While the database wakes, a request can get a 503 with `Retry-After`: nothing was read or saved, so send it again.
 A value that can't be stored gives 422. An account that is full (`app/limits.py`, far above real use) gives 409 for new rows.
 
 Local dev (`AUTH_MODE=dev`) also serves Swagger UI at `/api/docs`; AWS does not (ADR 0017).
