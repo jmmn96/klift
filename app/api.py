@@ -12,15 +12,15 @@ from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from . import importer, planner, scoring
+from . import importer, pace, planner, scoring
 from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
 from .db import get_session
 from .models import (Bodyweight, Exercise, ExerciseRest, LiftEntry, LiftSet, PlannedRunStep, PlannedWorkout, Routine, RoutineItem,
                      RoutineSet, Run, TrainingProfile, TrainingSession, UserSettings, Wod, WodResult)
-from .schemas import (Bests, BodyweightIn, BodyweightOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, ImportIssue,
-                      ImportReport, Me, MusclesIn, PlannedBatch, PlannedIn, PlannedOut, ProfileIn, ProfileOut, Records, RepMax,
+from .schemas import (Bests, BodyweightIn, BodyweightOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, GoalCheck, ImportIssue,
+                      ImportReport, Me, MusclesIn, PaceRange, PlannedBatch, PlannedIn, PlannedOut, ProfileIn, ProfileOut, Records, RepMax,
                       RestIn, RestOut, RoutineIn, RoutineOut, RunCreate, RunIn, RunOut, SessionCreate, SessionDetail, SessionIn,
                       SessionOut, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
                       WodResultOut)
@@ -746,10 +746,8 @@ def delete_planned(planned_id: uuid.UUID, db: Db, user: Me_):
     return Response(status_code=204)
 
 
-@router.get("/plan/runs", response_model=list[PlannedIn])
-def propose_runs(db: Db, user: Me_, start: Annotated[date, Query()]):
-    """A proposal by fixed rules (app/planner.py). Nothing is saved: the app shows it, and sends what the user accepts
-    to /planned/batch. `start` is the user's own day, because the server doesn't know their time zone."""
+def _wishes(db: Session, user: User, start: date) -> tuple[planner.Wishes, GoalCheck]:
+    """What the planner needs: the user's answers, and what the log knows better."""
     row = db.get(TrainingProfile, user.id)
     if row is None or row.runs_per_week < 1:
         raise HTTPException(422, "Say first how many times a week you want to run")
@@ -763,9 +761,39 @@ def propose_runs(db: Db, user: Me_, start: Annotated[date, Query()]):
         weekly, longest = db.execute(select(func.coalesce(func.sum(Run.distance_m), 0) / 4, func.max(Run.distance_m)).where(
             Run.user_id == user.id, Run.performed_on >= until - timedelta(days=28), Run.performed_on < until)).one()
         weekly = round(weekly)
-    wishes = planner.Wishes(set(row.gym_days), set(row.crossfit_days), row.runs_per_week, weekly, longest, row.goal, row.goal_on)
-    return [PlannedIn(planned_on=r.planned_on, kind="run", title=r.title, notes=r.notes, run_kind=r.run_kind, distance_m=r.distance_m, source="klift",
-                      steps=[vars(s) for s in r.steps]) for r in planner.propose(wishes, start)]
+
+    done = [pace.Done(*r) for r in db.execute(select(Run.distance_m, Run.duration_s, Run.kind).where(
+        Run.user_id == user.id, Run.performed_on >= until - timedelta(days=42), Run.performed_on < until))]
+    fit, is_race = pace.from_runs(done), row.goal in pace.RACE_M
+    estimate = pace.estimate(fit, row.goal) if fit and is_race else None
+    goal_time = row.goal_time_s if is_race else None
+    use = pace.fitness(pace.RACE_M[row.goal], goal_time) if goal_time else fit
+    paces = pace.paces(use, row.goal, goal_time) if use else None
+    check = GoalCheck(based_on=None if not paces else "goal" if goal_time else "runs", goal_time_s=goal_time, estimate_s=estimate,
+                      too_fast=bool(goal_time and estimate and pace.is_too_fast(goal_time, estimate)),
+                      paces={k: PaceRange(fast_s=v[0], slow_s=v[1]) for k, v in vars(paces).items() if v} if paces else {})
+    return planner.Wishes(set(row.gym_days), set(row.crossfit_days), row.runs_per_week, weekly, longest, row.goal, row.goal_on, paces), check
+
+
+Start = Annotated[date, Query()]
+
+
+@router.get("/plan/goal", response_model=GoalCheck)
+def check_goal(db: Db, user: Me_, start: Start):
+    """The paces of the plan from `start` on, what they are based on, and if the goal time fits the recent runs."""
+    return _wishes(db, user, start)[1]
+
+
+@router.get("/plan/runs", response_model=list[PlannedIn])
+def propose_runs(db: Db, user: Me_, start: Start):
+    """A proposal by fixed rules (app/planner.py). Nothing is saved: the app shows it, and sends what the user accepts
+    to /planned/batch. `start` is the user's own day, because the server doesn't know their time zone."""
+    def with_pace(x: planner.Run | planner.Step) -> dict:
+        fast, slow = x.pace or (None, None)
+        return {"pace_fast_s": fast, "pace_slow_s": slow}
+    return [PlannedIn(planned_on=r.planned_on, kind="run", title=r.title, notes=r.notes, run_kind=r.run_kind, distance_m=r.distance_m, source="klift", **with_pace(r),
+                      steps=[{**{k: v for k, v in vars(s).items() if k != "pace"}, **with_pace(s)} for s in r.steps])
+            for r in planner.propose(_wishes(db, user, start)[0], start)]
 
 
 # --- export -----------------------------------------------------------------------------

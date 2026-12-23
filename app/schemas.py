@@ -382,7 +382,19 @@ class RunOut(_Out):
     updated_at: datetime
 
 
-class RunStepIn(BaseModel):
+class _WithPace(BaseModel):
+    """A pace range in seconds per kilometre: both ends or neither."""
+    pace_fast_s: int | None = Field(None, ge=120, le=1200)
+    pace_slow_s: int | None = Field(None, ge=120, le=1200)
+
+    @model_validator(mode="after")
+    def _a_range(self):
+        if (self.pace_fast_s is None) != (self.pace_slow_s is None) or (self.pace_fast_s or 0) > (self.pace_slow_s or 0):
+            raise ValueError("a pace needs its fast end and its slow end")
+        return self
+
+
+class RunStepIn(_WithPace):
     block: int = Field(ge=1, le=100)
     repeats: int = Field(1, ge=1, le=50)
     kind: Literal["warmup", "work", "recovery", "cooldown"]
@@ -400,7 +412,7 @@ class RunStepOut(_Out, RunStepIn):
     pass
 
 
-class PlannedIn(BaseModel):
+class PlannedIn(_WithPace):
     planned_on: date
     kind: Literal["gym", "crossfit", "run", "other"]
     title: str = Field("", max_length=120)
@@ -415,8 +427,8 @@ class PlannedIn(BaseModel):
 
     @model_validator(mode="after")
     def _fits_its_kind(self):
-        if self.kind != "run" and (self.run_kind or self.distance_m or self.duration_s or self.steps):
-            raise ValueError("only a run has a distance, a time or steps")
+        if self.kind != "run" and (self.run_kind or self.distance_m or self.duration_s or self.steps or self.pace_fast_s):
+            raise ValueError("only a run has a distance, a time, a pace or steps")
         if self.kind != "gym" and self.routine_id:
             raise ValueError("only a gym day has a routine")
         return self
@@ -432,6 +444,8 @@ class PlannedOut(_Out):
     run_kind: str | None
     distance_m: int | None
     duration_s: int | None
+    pace_fast_s: int | None
+    pace_slow_s: int | None
     source: str
     status: str
     steps: list[RunStepOut]
@@ -443,6 +457,20 @@ class PlannedBatch(BaseModel):
     """A proposal the user accepted. What Klift planned from `replace_from` on, and is not done, makes room for it."""
     workouts: list[PlannedIn] = Field(min_length=1, max_length=200)
     replace_from: date | None = None
+
+
+class PaceRange(_Out):
+    fast_s: int
+    slow_s: int
+
+
+class GoalCheck(BaseModel):
+    """What the paces of the next plan come from, and if the goal time is within reach. An estimate, never a record (ADR 0005)."""
+    based_on: Literal["goal", "runs"] | None
+    goal_time_s: int | None
+    estimate_s: int | None          # for the race, from the recent runs. null: no race, or too few runs
+    too_fast: bool
+    paces: dict[Literal["easy", "tempo", "intervals", "race"], PaceRange]
 
 
 class ProfileIn(BaseModel):

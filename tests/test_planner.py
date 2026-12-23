@@ -7,6 +7,7 @@ from itertools import product
 
 import pytest
 
+from app import pace
 from app.planner import LONGEST_M, WEEK_M, Wishes, days, propose
 
 MON = date(2027, 1, 4)
@@ -102,7 +103,8 @@ def test_the_limits_hold_for_every_profile(n):
         top = longest or max(r.distance_m for r in runs if r.planned_on < MON + timedelta(days=7))
         for i in range(len(w)):
             week = [r for r in runs if (r.planned_on - MON).days // 7 == i]
-            assert max(r.distance_m for r in week) <= top * (1.1 if i else 1) + 0.01, about
+            grow = 1 if i == 0 else 1.1 if top < 10_000 else 1.07
+            assert max(r.distance_m for r in week) <= top * grow + 0.01, about
             assert all(r.distance_m <= max(x.distance_m for x in week if x.run_kind == "long") for r in week if any(x.run_kind == "long" for x in week)), about
             top = max(top, *(r.distance_m for r in week))
 
@@ -121,10 +123,54 @@ def test_a_half_marathon_on_three_runs_stays_at_thirty_kilometres():
         return [r for r in propose(wishes(crossfit_days=set(), runs_per_week=n, weekly_run_m=now, longest_run_m=10_000, goal="half",
                                           goal_on=MON + timedelta(weeks=15, days=6)), MON) if r.run_kind != "race"]
     assert 28_000 < max(weekly(plan(20_000))) <= 30_000
-    assert 16_000 <= max(r.distance_m for r in plan(20_000)) <= 18_000     # 60% of the week
+    assert 15_000 <= max(r.distance_m for r in plan(20_000)) <= 18_000     # at most 60% of the week; from 10 km it grows by 7%
     assert 38_000 < max(weekly(plan(25_000, n=4))) <= 40_000
     above = weekly(plan(45_000, n=4))                                      # you run more already: kept, not cut and not grown
-    assert 40_000 < above[4] and max(above) <= 45_000
+    assert 40_000 < max(above) <= 45_000
+
+
+PACES = pace.paces(pace.fitness(pace.RACE_M["half"], 6_600), "half", 6_600)
+
+
+def half(**kw):
+    return propose(wishes(**{"goal": "half", "goal_on": MON + timedelta(weeks=11, days=6), "weekly_run_m": 30_000, "longest_run_m": 16_000, "paces": PACES, **kw}), MON)
+
+
+def test_the_long_run_grows_by_seven_percent_from_ten_kilometres():
+    assert [r.distance_m for r in half() if r.run_kind == "long"][:5] == [16_000, 17_000, 18_000, 13_500, 18_000]
+
+
+def test_every_run_has_a_pace_and_the_hard_runs_take_turns():
+    runs = half()
+    for r in runs:
+        assert (r.pace is None) == bool(r.steps)
+        assert all(s.pace or s.kind == "recovery" for s in r.steps)
+        assert not r.steps or sum(s.distance_m * s.repeats for s in r.steps) == r.distance_m
+    hard = [r.title.split()[0] for r in runs if r.run_kind in ("tempo", "intervals")]
+    assert hard[:4] == ["Tempo", "8", "Race", "Tempo"]
+    assert runs[-1].pace == PACES.race
+
+
+def test_every_second_long_run_ends_at_race_pace():
+    weeks = {(r.planned_on - MON).days // 7 + 1 for r in half() if r.run_kind == "long" and r.steps}
+    assert weeks == {2, 5, 7, 10}                                              # not 4 and 8, which are lighter, nor 11 and 12, before the race
+    # never two race-pace runs in one week, for any length of plan
+    long_plan = half(goal_on=MON + timedelta(weeks=18, days=6))
+    for i in range(19):
+        week = [r for r in long_plan if (r.planned_on - MON).days // 7 == i and r.run_kind != "race"]
+        assert sum(any(s.pace == PACES.race for s in r.steps) for r in week) <= 1
+    for calm in (half(crossfit_days={1, 2, 3, 4}), half(goal="10k"), half(paces=None)):
+        assert not [r for r in calm if r.run_kind == "long" and r.steps]
+
+
+def test_without_paces_the_plan_has_none():
+    assert not [r for r in half(paces=None) if r.pace or any(s.pace for s in r.steps) or "ace pace" in r.title]
+
+
+@pytest.mark.parametrize("goal,title", [("5k", "Race pace 4 × 1 km"), ("10k", "Race pace 2 × 2 km")])
+def test_race_pace_for_short_races_comes_in_parts(goal, title):
+    runs = half(goal=goal, paces=pace.paces(40, goal))
+    assert title in {r.title for r in runs}
 
 
 def test_little_running_means_few_short_runs():
