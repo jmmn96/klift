@@ -43,7 +43,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   database waits up to ~15 s to wake after 5 idle minutes.
 - 0002: Cognito with PKCE. The API checks tokens against keys passed in at deploy (`OIDC_JWKS_JSON`).
 - 0003: the API signs in as data-only `klift_app` with IAM tokens.
-- 0004: the deploy order is terraform → migrate → API code. Migrations only add things.
+- 0004: the deploy order is terraform → migrate → API code. Migrations only add things (`tests/test_migrations.py`; an exception says why in
+  a `-- not only adding:` line).
 - 0005: records are real rep maxes. Never add estimated 1RMs.
 - 0006: the name is Klift (`klift` in code). One repo holds the app and its infra.
 - 0007: the master password lives only in an RDS-managed secret. The pipeline passes it to
