@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import logging
 import time
 from collections.abc import Iterator
@@ -14,9 +15,13 @@ from .config import settings
 log = logging.getLogger("klift.db")
 
 
+class DatabaseAsleep(Exception):
+    """No connection within DB_WAKE_S. Nothing was read or saved: the request can be sent again."""
+
+
 def build_engine(url: str | None = None):
     url = url or settings.database_url
-    kwargs: dict = {"connect_args": {"connect_timeout": 20}}
+    kwargs: dict = {}
     if settings.db_pool == "null":
         kwargs["poolclass"] = NullPool  # no idle connections, so a paused Aurora can stay paused
     else:
@@ -31,17 +36,20 @@ def build_engine(url: str | None = None):
             u = make_url(url)
             cparams["password"] = boto3.client("rds", region_name=settings.aws_region).generate_db_auth_token(
                 DBHostname=u.host, Port=u.port or 5432, DBUsername=u.username, Region=settings.aws_region)
-        # Aurora Serverless v2 at 0 ACU takes up to ~15 s to resume: retry instead of failing the request.
-        for attempt in range(settings.db_connect_retries + 1):
+        # Aurora Serverless v2 at 0 ACU takes about 15 s to resume, and longer after a day or more. Trying to connect
+        # is what wakes it, so keep trying for as long as this request can wait.
+        until = time.monotonic() + settings.db_wake_s
+        for attempt in itertools.count(1):
+            cparams["connect_timeout"] = max(2, int(until - time.monotonic()))
             try:
                 return dialect.connect(*cargs, **cparams)
-            except dialect.loaded_dbapi.OperationalError:
-                if attempt == settings.db_connect_retries:
-                    raise
-                wait = 1.5 * (attempt + 1)
-                log.warning("database not reachable yet (attempt %d), retrying in %.1fs", attempt + 1, wait)
+            except dialect.loaded_dbapi.OperationalError as exc:
+                wait = min(1.5 * attempt, 4)
+                if time.monotonic() + wait + 2 > until:
+                    log.error("database not reachable in %.0f s: %s", settings.db_wake_s, exc)
+                    raise DatabaseAsleep from exc
+                log.warning("database not reachable yet (attempt %d), retrying in %.1fs", attempt, wait)
                 time.sleep(wait)
-        return None  # unreachable
 
     return engine
 

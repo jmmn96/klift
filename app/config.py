@@ -57,7 +57,8 @@ class Settings:
     #   DB_IAM_AUTH=true connect with a 15-minute RDS IAM token instead of a password
     db_pool: str = field(default_factory=lambda: _env("DB_POOL", "queue"))
     db_iam_auth: bool = field(default_factory=lambda: _env("DB_IAM_AUTH").lower() in ("1", "true", "yes"))
-    db_connect_retries: int = field(default_factory=lambda: int(_env("DB_CONNECT_RETRIES", "4")))
+    #   DB_WAKE_S        how long one request waits for a paused Aurora. Below Lambda's 29 s, so the answer still gets out
+    db_wake_s: float = field(default_factory=lambda: float(_env("DB_WAKE_S", "22")))
     aws_region: str = field(default_factory=lambda: _env("AWS_REGION", "eu-north-1"))
     # Extra browser origins allowed to call the API (e.g. a Capacitor iOS shell).
     cors_origins: tuple[str, ...] = field(default_factory=lambda: tuple(
