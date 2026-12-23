@@ -1,6 +1,6 @@
 # 0039. Keep each user's rows apart in Postgres too, with row-level security
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-23
 - **Related:** issue #90, #51; ADR 0003 (the limited role), ADR 0004 (deploy order)
 

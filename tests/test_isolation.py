@@ -155,3 +155,60 @@ def test_every_route_needs_a_token(client, monkeypatch, method, path):
     ids = {"measured_on": DAY, "exercise_id": "1", "wod_id": "1"}
     url = P + re.sub(r"\{(\w+)\}", lambda m: ids.get(m[1]) or str(uuid.uuid4()), path)
     assert client.request(method, url, json={}).status_code == 401
+
+
+# --- the database itself (row-level security), with no filter in the query -----------------------------
+def as_db(user: str | None):
+    s = SessionLocal()
+    if user:
+        s.info["user_id"] = user
+    return s
+
+
+def test_every_table_has_row_level_security():
+    eng = create_engine(settings.database_url)
+    with eng.connect() as c:
+        open_ = c.execute(text("""
+            SELECT relname FROM pg_class c WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND relname <> 'schema_migrations'
+            AND (NOT relrowsecurity OR NOT EXISTS (SELECT FROM pg_policy WHERE polrelid = c.oid))""")).scalars().all()
+    eng.dispose()
+    assert not open_, f"add ENABLE ROW LEVEL SECURITY and a policy for {open_} (ADR 0039)"
+
+
+def test_postgres_shows_only_your_rows(client, as_user):
+    for user in ("rls_alice", "rls_bob"):
+        as_user(user)
+        fill(client)
+    counts = {t: len(rows) for t, rows in rows_of("rls_bob").items()}
+    for user, factor in (("rls_bob", 1), (None, 0)):          # nobody signed in: no rows at all, never everyone's
+        with as_db(user) as s:
+            for table, n in counts.items():
+                built_in = " WHERE owner_id IS NOT NULL" if table in ("exercises", "wods") else ""
+                assert s.scalar(text(f"SELECT count(*) FROM {table}{built_in}")) == n * factor, (user, table)
+            assert s.scalar(text("SELECT count(*) FROM exercises WHERE owner_id IS NULL")) >= 150
+
+
+@pytest.mark.parametrize("sql", [
+    "INSERT INTO bodyweight (user_id, measured_on, weight_kg) VALUES ('rls_alice', '2026-01-01', 80)",
+    "INSERT INTO exercises (slug, name, category, equipment) VALUES ('new', 'New', 'x', 'barbell')",       # a built-in one
+    "INSERT INTO lift_sets (entry_id, position, reps) SELECT '{entry}', 9, 1",
+    "UPDATE runs SET user_id = 'rls_alice'",                                                               # give a row away
+])
+def test_postgres_refuses_rows_for_someone_else(client, as_user, sql):
+    from sqlalchemy.exc import ProgrammingError
+    as_user("rls_alice")
+    entry = client.post(f"{P}/entries", json={"performed_on": DAY, "exercise_id": 1, "sets": [{"reps": 1}]}).json()["id"]
+    as_user("rls_mallory")
+    ok(client.post(f"{P}/runs", json={"performed_on": DAY, "distance_m": 1000, "duration_s": 300}))
+    with as_db("rls_mallory") as s, pytest.raises(ProgrammingError, match="row-level security"):
+        s.execute(text(sql.format(entry=entry)))
+
+
+@pytest.mark.parametrize("sql", ["UPDATE exercises SET name = 'x' WHERE owner_id IS NULL", "DELETE FROM wods WHERE owner_id IS NULL",
+                                 "DELETE FROM lift_entries", "UPDATE lift_sets SET reps = 1"])
+def test_postgres_finds_nothing_of_others_to_change(client, as_user, sql):
+    as_user("rls_alice")
+    ok(client.post(f"{P}/entries", json={"performed_on": DAY, "exercise_id": 1, "sets": [{"reps": 1}]}))
+    with as_db("rls_empty") as s:
+        assert s.execute(text(sql)).rowcount == 0
+        s.rollback()
