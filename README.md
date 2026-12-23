@@ -20,6 +20,8 @@ that a native iOS app can use it later with no changes.
 - **Timer**: a general countdown from the header button, on any tab, with presets or a custom
   time. A bar above the tabs shows the time left, with −15 s, +15 s, pause and skip; it beeps
   and keeps the screen on while it runs (ADR 0019).
+- **Runs and a schedule** (API only for now, the iPhone app comes first): log runs, plan your week, and get runs proposed
+  around your gym and CrossFit days by fixed, careful rules. Nothing is planned until you accept it (ADR 0033).
 - **Exercises**: look up any exercise without starting a lift: its moving drawing, muscles, last sets, real 1RM and
   3RM (ADR 0028).
 - **Exercise library**: 203 movements. Every snatch, clean and jerk variant (hang, high-hang,
@@ -293,6 +295,13 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 | GET, PUT, DELETE | `/sessions/{id}` | GET includes its lifts and WOD results; PUT with a new date moves them; DELETE removes them |
 | GET, POST | `/routines` | Your routines: a name and `items` in order, each an `exercise_id` with `sets` or a `wod_id` |
 | PUT, DELETE | `/routines/{id}` | PUT replaces the whole routine. Neither changes a session |
+| GET, PUT | `/profile` | How much help you want and what to plan around; `null` = not asked yet |
+| GET, POST | `/runs` | Runs (`from`, `to`, `limit`). A run with a `source` and `external_id` that is there already comes back with 200 |
+| PUT, DELETE | `/runs/{id}` | |
+| GET, POST | `/planned` | The schedule (`from`, `to`). A planned run can have `steps` |
+| PUT, DELETE | `/planned/{id}` | |
+| GET | `/plan/runs` | Proposed runs from `start` on. Saves nothing |
+| POST | `/planned/batch` | Save an accepted proposal, all or nothing. `replace_from` clears what Klift planned from that day and isn't done |
 | GET, POST | `/entries` | Lift entries (`from`, `to`, `exercise_id`, `limit`). Send `session_id`, or `performed_on` for that day's latest session |
 | GET, PUT, DELETE | `/entries/{id}` | |
 | GET, POST | `/wods` | Benchmarks + your named WODs |

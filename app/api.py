@@ -9,17 +9,19 @@ from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
 from sqlalchemy import delete, exists, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from . import importer, scoring
+from . import importer, planner, scoring
 from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
 from .db import get_session
-from .models import (Bodyweight, Exercise, ExerciseRest, LiftEntry, LiftSet, Routine, RoutineItem, RoutineSet, TrainingSession,
-                     UserSettings, Wod, WodResult)
+from .models import (Bodyweight, Exercise, ExerciseRest, LiftEntry, LiftSet, PlannedRunStep, PlannedWorkout, Routine, RoutineItem,
+                     RoutineSet, Run, TrainingProfile, TrainingSession, UserSettings, Wod, WodResult)
 from .schemas import (Bests, BodyweightIn, BodyweightOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, ImportIssue,
-                      ImportReport, Me, MusclesIn, Records, RepMax, RestIn, RestOut, RoutineIn, RoutineOut, SessionCreate, SessionDetail, SessionIn,
+                      ImportReport, Me, MusclesIn, PlannedBatch, PlannedIn, PlannedOut, ProfileIn, ProfileOut, Records, RepMax,
+                      RestIn, RestOut, RoutineIn, RoutineOut, RunCreate, RunIn, RunOut, SessionCreate, SessionDetail, SessionIn,
                       SessionOut, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
                       WodResultOut)
 
@@ -106,6 +108,10 @@ def bootstrap(db: Db, user: Me_):
         "bodyweight": [BodyweightOut.model_validate(r) for r in list_bodyweight(db, user, from_=since)],
         "bests": all_bests(db, user),
         "routines": list_routines(db, user),
+        # hybrid training (ADR 0033): no profile = the app has not asked yet
+        "profile": get_profile(db, user),
+        "runs": list_runs(db, user, from_=since),
+        "planned": list_planned(db, user, from_=date.today() - timedelta(days=60)),
     }
 
 
@@ -592,6 +598,174 @@ def delete_bodyweight(measured_on: date, db: Db, user: Me_):
     db.delete(row)
     db.commit()
     return Response(status_code=204)
+
+
+# --- hybrid training: profile, runs, schedule (ADR 0033) --------------------------------------
+@router.get("/profile", response_model=ProfileOut | None)
+def get_profile(db: Db, user: Me_):
+    row = db.get(TrainingProfile, user.id)
+    return ProfileOut.model_validate(row) if row else None
+
+
+@router.put("/profile", response_model=ProfileOut)
+def put_profile(body: ProfileIn, db: Db, user: Me_):
+    row = db.get(TrainingProfile, user.id)
+    if row is None:
+        row = TrainingProfile(user_id=user.id)
+        db.add(row)
+    for field, value in body.model_dump().items():
+        setattr(row, field, value)
+    row.updated_at = _now()
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def _get_run(db: Session, user: User, run_id: uuid.UUID) -> Run:
+    r = db.scalar(select(Run).where(Run.id == run_id, Run.user_id == user.id))
+    if not r:
+        raise _404("Run")
+    return r
+
+
+@router.get("/runs", response_model=list[RunOut])
+def list_runs(db: Db, user: Me_, from_: From = None, to: To = None, limit: Limit = 1000):
+    q = select(Run).where(Run.user_id == user.id)
+    if from_:
+        q = q.where(Run.performed_on >= from_)
+    if to:
+        q = q.where(Run.performed_on <= to)
+    return [RunOut.model_validate(r) for r in db.scalars(q.order_by(Run.performed_on.desc(), Run.created_at.desc()).limit(limit))]
+
+
+@router.post("/runs", response_model=RunOut, status_code=201)
+def create_run(body: RunCreate, db: Db, user: Me_, response: Response):
+    """A run from a watch that is here already comes back as it is, with 200: what the user changed stays."""
+    values = {**body.model_dump(), "notes": body.notes.strip()}
+    if body.external_id is None:
+        r = Run(user_id=user.id, **values)
+        db.add(r)
+        db.commit()
+        return r
+    # two devices can send it at the same moment: the unique index decides
+    new = db.scalar(insert(Run).values(id=uuid.uuid4(), user_id=user.id, **values)
+                    .on_conflict_do_nothing(index_elements=["user_id", "source", "external_id"], index_where=Run.external_id.is_not(None))
+                    .returning(Run.id))
+    db.commit()
+    if new is None:
+        response.status_code = 200
+    return db.scalar(select(Run).where(Run.user_id == user.id, Run.source == body.source, Run.external_id == body.external_id))
+
+
+@router.put("/runs/{run_id}", response_model=RunOut)
+def update_run(run_id: uuid.UUID, body: RunIn, db: Db, user: Me_):
+    r = _get_run(db, user, run_id)
+    for field, value in body.model_dump().items():
+        setattr(r, field, value)
+    r.notes, r.updated_at = body.notes.strip(), _now()
+    db.commit()
+    db.refresh(r)
+    return r
+
+
+@router.delete("/runs/{run_id}", status_code=204)
+def delete_run(run_id: uuid.UUID, db: Db, user: Me_):
+    db.delete(_get_run(db, user, run_id))
+    db.commit()
+    return Response(status_code=204)
+
+
+def _get_planned(db: Session, user: User, planned_id: uuid.UUID) -> PlannedWorkout:
+    p = db.scalar(select(PlannedWorkout).where(PlannedWorkout.id == planned_id, PlannedWorkout.user_id == user.id))
+    if not p:
+        raise _404("Planned workout")
+    return p
+
+
+def _apply_planned(db: Session, user: User, p: PlannedWorkout, body: PlannedIn) -> None:
+    if body.routine_id is not None:
+        _get_routine(db, user, body.routine_id)
+    for field, value in body.model_dump(exclude={"steps"}).items():
+        setattr(p, field, value)
+    p.title, p.notes = " ".join(body.title.split()), body.notes.strip()
+    p.steps = [PlannedRunStep(position=i, **s.model_dump()) for i, s in enumerate(body.steps, 1)]
+
+
+@router.get("/planned", response_model=list[PlannedOut])
+def list_planned(db: Db, user: Me_, from_: From = None, to: To = None):
+    q = select(PlannedWorkout).where(PlannedWorkout.user_id == user.id)
+    if from_:
+        q = q.where(PlannedWorkout.planned_on >= from_)
+    if to:
+        q = q.where(PlannedWorkout.planned_on <= to)
+    return [PlannedOut.model_validate(p) for p in db.scalars(q.order_by(PlannedWorkout.planned_on, PlannedWorkout.created_at).limit(1000))]
+
+
+@router.post("/planned", response_model=PlannedOut, status_code=201)
+def create_planned(body: PlannedIn, db: Db, user: Me_):
+    p = PlannedWorkout(user_id=user.id)
+    _apply_planned(db, user, p, body)
+    db.add(p)
+    db.commit()
+    db.refresh(p)
+    return p
+
+
+@router.post("/planned/batch", response_model=list[PlannedOut], status_code=201)
+def accept_plan(body: PlannedBatch, db: Db, user: Me_):
+    """Saves a proposal the user accepted, all or nothing. Only what Klift or the AI planned before, and is still to
+    do, is replaced: what the user planned stays."""
+    if body.replace_from:
+        db.execute(delete(PlannedWorkout).where(
+            PlannedWorkout.user_id == user.id, PlannedWorkout.planned_on >= body.replace_from,
+            PlannedWorkout.source != "self", PlannedWorkout.status == "planned").execution_options(synchronize_session=False))
+    made = []
+    for one in body.workouts:
+        p = PlannedWorkout(user_id=user.id)
+        _apply_planned(db, user, p, one)
+        db.add(p)
+        made.append(p)
+    db.commit()
+    return made
+
+
+@router.put("/planned/{planned_id}", response_model=PlannedOut)
+def update_planned(planned_id: uuid.UUID, body: PlannedIn, db: Db, user: Me_):
+    p = _get_planned(db, user, planned_id)
+    _apply_planned(db, user, p, body)
+    p.updated_at = _now()
+    db.commit()
+    db.refresh(p)
+    return p
+
+
+@router.delete("/planned/{planned_id}", status_code=204)
+def delete_planned(planned_id: uuid.UUID, db: Db, user: Me_):
+    db.delete(_get_planned(db, user, planned_id))
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/plan/runs", response_model=list[PlannedIn])
+def propose_runs(db: Db, user: Me_, start: Annotated[date, Query()]):
+    """A proposal by fixed rules (app/planner.py). Nothing is saved: the app shows it, and sends what the user accepts
+    to /planned/batch. `start` is the user's own day, because the server doesn't know their time zone."""
+    row = db.get(TrainingProfile, user.id)
+    if row is None or row.runs_per_week < 1:
+        raise HTTPException(422, "Say first how many times a week you want to run")
+    if abs((start - date.today()).days) > 60:
+        raise HTTPException(422, "Start the plan within 60 days of today")
+    weekly, longest = row.weekly_run_m, row.longest_run_m
+    # once the log goes back three weeks, what was really run says more than what was typed in, also when it is nothing
+    until = min(start, date.today() + timedelta(days=1))
+    first = db.scalar(select(func.min(Run.performed_on)).where(Run.user_id == user.id))
+    if first and first <= until - timedelta(days=21):
+        weekly, longest = db.execute(select(func.coalesce(func.sum(Run.distance_m), 0) / 4, func.max(Run.distance_m)).where(
+            Run.user_id == user.id, Run.performed_on >= until - timedelta(days=28), Run.performed_on < until)).one()
+        weekly = round(weekly)
+    wishes = planner.Wishes(set(row.gym_days), set(row.crossfit_days), row.runs_per_week, weekly, longest, row.goal, row.goal_on)
+    return [PlannedIn(planned_on=r.planned_on, kind="run", title=r.title, notes=r.notes, run_kind=r.run_kind, distance_m=r.distance_m, source="klift",
+                      steps=[vars(s) for s in r.steps]) for r in planner.propose(wishes, start)]
 
 
 # --- export -----------------------------------------------------------------------------

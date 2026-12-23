@@ -1,0 +1,120 @@
+"""The rules of the run planner (ADR 0033). No database."""
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import date, timedelta
+from itertools import product
+
+import pytest
+
+from app.planner import LONGEST_M, Wishes, days, propose
+
+MON = date(2027, 1, 4)
+
+
+def wishes(**kw) -> Wishes:
+    return Wishes(**{"gym_days": set(), "crossfit_days": {1, 3, 5}, "runs_per_week": 3, "weekly_run_m": 20_000, "longest_run_m": 8_000, **kw})
+
+
+def weekly(runs, start=MON):
+    out = defaultdict(int)
+    for r in runs:
+        out[(r.planned_on - start).days // 7] += r.distance_m
+    return [out[i] for i in range(max(out) + 1)]
+
+
+def test_runs_go_between_crossfit_days():
+    runs = [r for r in propose(wishes(), MON) if r.planned_on < MON + timedelta(days=7)]
+    assert len(runs) == 3 and not {r.planned_on.isoweekday() for r in runs} & {1, 3, 5}
+    long = next(r for r in runs if r.run_kind == "long")
+    assert long.planned_on.isoweekday() >= 6
+    hard = next(r for r in runs if r.run_kind in ("tempo", "intervals"))
+    assert abs((long.planned_on - hard.planned_on).days) >= 2
+
+
+@pytest.mark.parametrize("n", range(2, 7))
+def test_the_long_run_takes_a_free_weekend_day(n):
+    for gym in (set(), {6}, {7}, {2, 6}):
+        assert {r.planned_on.isoweekday() for r in propose(wishes(gym_days=gym, runs_per_week=n), MON) if r.run_kind == "long"} <= {6, 7} - gym
+
+
+def test_crossfit_most_days_means_easy_runs_only():
+    runs = propose(wishes(crossfit_days={1, 2, 3, 4, 5}, runs_per_week=3), MON)
+    assert {r.run_kind for r in runs} == {"easy", "long"}
+    assert all(r.planned_on.isoweekday() >= 6 for r in runs if r.run_kind == "long")
+
+
+def test_grows_slowly_and_rests_every_fourth_week():
+    w = weekly(propose(wishes(goal="half", goal_on=MON + timedelta(weeks=14, days=6)), MON))
+    assert w[0] <= 20_000 and all(m <= max(w[:i]) * 1.1 + 0.01 for i, m in enumerate(w) if i)
+    assert w[10] > w[0] * 1.5                                              # and it does grow
+    assert w[3] < w[2] and w[7] < w[6]
+
+
+@pytest.mark.parametrize("goal,taper", [("5k", 1), ("10k", 1), ("half", 2), ("marathon", 2)])
+def test_tapers_and_ends_with_the_race(goal, taper):
+    race = MON + timedelta(weeks=11, days=6)
+    runs = propose(wishes(goal=goal, goal_on=race), MON)
+    assert runs[-1].planned_on == race and runs[-1].run_kind == "race"
+    assert not [r for r in runs if r.planned_on == race - timedelta(days=1)]
+    before = [r for r in runs if r.run_kind != "race"]
+    w = weekly(before)
+    assert w[-1] < max(w[:-taper]) * 0.6
+    assert max(r.distance_m for r in before) <= LONGEST_M[goal]
+
+
+def test_never_plans_the_past_and_nothing_for_no_runs():
+    thursday = MON + timedelta(days=3)
+    runs = propose(wishes(), thursday)
+    assert runs and min(r.planned_on for r in runs) >= thursday
+    assert propose(wishes(runs_per_week=0), MON) == []
+    past = propose(wishes(goal="10k", goal_on=MON - timedelta(days=30)), MON)  # a race that is over: four weeks
+    assert max(r.planned_on for r in past) < MON + timedelta(weeks=4) and all(r.run_kind != "race" for r in past)
+
+
+def test_steps_add_up_to_the_distance():
+    for r in propose(wishes(goal="10k", goal_on=MON + timedelta(weeks=9)), MON):
+        if r.steps:
+            assert sum((s.distance_m or 0) * s.repeats for s in r.steps) == r.distance_m
+            assert [s.kind for s in r.steps][0] == "warmup" and [s.kind for s in r.steps][-1] == "cooldown"
+
+
+def test_every_profile_gets_a_safe_plan():
+    """One run a day at most, the same answer every time, and no run longer than the week's rules allow."""
+    for n, cf, gym, goal in product(range(1, 7), (set(), {2, 4}, {1, 2, 3, 4, 5}, set(range(1, 8))), (set(), {1, 4, 6}), LONGEST_M):
+        w = wishes(runs_per_week=n, crossfit_days=cf, gym_days=gym, goal=goal, goal_on=MON + timedelta(weeks=8, days=5), weekly_run_m=None, longest_run_m=None)
+        runs = propose(w, MON)
+        dates = [r.planned_on for r in runs]
+        assert runs == propose(w, MON) and len(dates) == len(set(dates)) and dates == sorted(dates)
+        assert all(2_000 <= r.distance_m <= LONGEST_M[goal] for r in runs if r.run_kind != "race")
+
+
+@pytest.mark.parametrize("n", range(1, 7))
+def test_the_limits_hold_for_every_profile(n):
+    """Week 1 is what you run now, no week and no training run grows by more than 10%, and none is longer than the long run."""
+    for cf, now, longest, goal in product((set(), {1, 3, 5}, {1, 2, 3, 4, 5}), (None, 0, 1_000, 3_000, 8_000, 20_000, 60_000),
+                                          (None, 1_500, 3_000, 8_000, 15_000), LONGEST_M):
+        runs = [r for r in propose(wishes(runs_per_week=n, crossfit_days=cf, weekly_run_m=now, longest_run_m=longest, goal=goal,
+                                          goal_on=MON + timedelta(weeks=11, days=6)), MON) if r.run_kind != "race"]
+        w, about = weekly(runs), (n, cf, now, longest, goal)
+        assert 0 < w[0] <= (now or 5_000), about
+        assert all(m <= max(w[:i]) * 1.1 + 0.01 for i, m in enumerate(w) if i), about
+        top = longest or max(r.distance_m for r in runs if r.planned_on < MON + timedelta(days=7))
+        for i in range(len(w)):
+            week = [r for r in runs if (r.planned_on - MON).days // 7 == i]
+            assert max(r.distance_m for r in week) <= top * (1.1 if i else 1) + 0.01, about
+            assert all(r.distance_m <= max(x.distance_m for x in week if x.run_kind == "long") for r in week if any(x.run_kind == "long" for x in week)), about
+            top = max(top, *(r.distance_m for r in week))
+
+
+def test_little_running_means_few_short_runs():
+    def first(**kw):
+        return [r.distance_m for r in propose(wishes(crossfit_days=set(), **kw), MON) if r.planned_on < MON + timedelta(days=7)]
+    assert first(runs_per_week=6, weekly_run_m=3_000, longest_run_m=None) == [3_000]
+    assert len(first(runs_per_week=6, weekly_run_m=8_000, longest_run_m=None)) == 4
+    assert first(runs_per_week=3, weekly_run_m=0, longest_run_m=None) == first(runs_per_week=3, weekly_run_m=None, longest_run_m=None)
+    assert sum(first(runs_per_week=3, weekly_run_m=None, longest_run_m=None)) <= 5_000
+
+
+def test_days_are_whole_weeks():
+    assert set(days(wishes(), ["long", "hard", "easy"]).values()) == {"long", "hard", "easy"}

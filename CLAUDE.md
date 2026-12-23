@@ -103,6 +103,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   7 days, trained in the last 6 weeks). It suggests only routines and sessions that exist.
 - 0032: the iPhone app imports `/moves.js` from the live site and calls `moveOf` and `drawMove`: keep their names, arguments and
   the `.move` markup. It keeps a copy of the log that can't be read while the phone is locked.
+- 0033: runs, the schedule (`planned_workouts`) and the training profile have their own tables; a plan is never training. `app/planner.py`
+  proposes runs by fixed rules and saves nothing. Week 1 = what you run now; no week and no training run grows by more than 10%.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

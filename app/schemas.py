@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -335,6 +335,136 @@ class RestIn(BaseModel):
 class RestOut(BaseModel):
     exercise_id: int
     rest_s: int | None
+
+
+# --- Hybrid training (ADR 0033) ----------------------------------------------------------
+RunKind = Literal["easy", "long", "tempo", "intervals", "race", "other"]
+Weekday = Annotated[int, Field(ge=1, le=7)]                  # 1 = Monday
+
+
+class RunIn(BaseModel):
+    performed_on: date
+    started_at: AwareDatetime | None = None
+    distance_m: int = Field(ge=1, le=500_000)
+    duration_s: int = Field(ge=1, le=259_200)
+    kind: RunKind = "easy"
+    ascent_m: int | None = Field(None, ge=0, le=20_000)
+    avg_hr: int | None = Field(None, ge=30, le=250)
+    rpe: float | None = Field(None, ge=1, le=10)
+    notes: str = Field("", max_length=2000)
+
+
+class RunCreate(RunIn):
+    source: Literal["manual", "health", "garmin"] = "manual"
+    external_id: str | None = Field(None, min_length=1, max_length=200)   # the watch's id: the same run is stored once
+
+    @model_validator(mode="after")
+    def _from_a_watch(self):
+        if (self.source == "manual") != (self.external_id is None):
+            raise ValueError("a run from a watch needs its external_id, and a manual one has none")
+        return self
+
+
+class RunOut(_Out):
+    id: uuid.UUID
+    performed_on: date
+    started_at: datetime | None
+    distance_m: int
+    duration_s: int
+    kind: str
+    ascent_m: int | None
+    avg_hr: int | None
+    rpe: float | None
+    notes: str
+    source: str
+    external_id: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class RunStepIn(BaseModel):
+    block: int = Field(ge=1, le=100)
+    repeats: int = Field(1, ge=1, le=50)
+    kind: Literal["warmup", "work", "recovery", "cooldown"]
+    distance_m: int | None = Field(None, ge=10, le=100_000)
+    duration_s: int | None = Field(None, ge=5, le=36_000)
+
+    @model_validator(mode="after")
+    def _one_of(self):
+        if (self.distance_m is None) == (self.duration_s is None):
+            raise ValueError("a step has a distance or a time, not both")
+        return self
+
+
+class RunStepOut(_Out, RunStepIn):
+    pass
+
+
+class PlannedIn(BaseModel):
+    planned_on: date
+    kind: Literal["gym", "crossfit", "run", "other"]
+    title: str = Field("", max_length=120)
+    notes: str = Field("", max_length=2000)
+    routine_id: uuid.UUID | None = None
+    run_kind: RunKind | None = None
+    distance_m: int | None = Field(None, ge=1, le=500_000)
+    duration_s: int | None = Field(None, ge=1, le=259_200)
+    source: Literal["self", "klift", "ai"] = "self"
+    status: Literal["planned", "done", "skipped"] = "planned"
+    steps: list[RunStepIn] = Field(default_factory=list, max_length=40)
+
+    @model_validator(mode="after")
+    def _fits_its_kind(self):
+        if self.kind != "run" and (self.run_kind or self.distance_m or self.duration_s or self.steps):
+            raise ValueError("only a run has a distance, a time or steps")
+        if self.kind != "gym" and self.routine_id:
+            raise ValueError("only a gym day has a routine")
+        return self
+
+
+class PlannedOut(_Out):
+    id: uuid.UUID
+    planned_on: date
+    kind: str
+    title: str
+    notes: str
+    routine_id: uuid.UUID | None
+    run_kind: str | None
+    distance_m: int | None
+    duration_s: int | None
+    source: str
+    status: str
+    steps: list[RunStepOut]
+    created_at: datetime
+    updated_at: datetime
+
+
+class PlannedBatch(BaseModel):
+    """A proposal the user accepted. What Klift planned from `replace_from` on, and is not done, makes room for it."""
+    workouts: list[PlannedIn] = Field(min_length=1, max_length=200)
+    replace_from: date | None = None
+
+
+class ProfileIn(BaseModel):
+    level: Literal["lifts", "journal", "runs", "coach"]
+    gym_days: list[Weekday] = Field(default_factory=list, max_length=7)
+    crossfit_days: list[Weekday] = Field(default_factory=list, max_length=7)
+    runs_per_week: int = Field(0, ge=0, le=6)
+    weekly_run_m: int | None = Field(None, ge=0, le=300_000)
+    longest_run_m: int | None = Field(None, ge=0, le=100_000)
+    goal: Literal["none", "fitness", "5k", "10k", "half", "marathon"] = "none"
+    goal_on: date | None = None
+    goal_time_s: int | None = Field(None, ge=600, le=43_200)
+    watch: Literal["none", "garmin", "apple"] = "none"
+
+    @field_validator("gym_days", "crossfit_days")
+    @classmethod
+    def _once_each(cls, v: list[int]) -> list[int]:
+        return sorted(set(v))
+
+
+class ProfileOut(_Out, ProfileIn):
+    updated_at: datetime
 
 
 SessionDetail.model_rebuild()  # it refers to WodResultOut, defined after it

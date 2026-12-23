@@ -171,3 +171,76 @@ class RoutineSet(Base):
     reps: Mapped[int] = mapped_column(SmallInteger)
     weight_kg: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
     is_warmup: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+# --- hybrid training (ADR 0033) ---------------------------------------------------------
+class Run(Base):
+    """A run. It stands on its own, not in a session."""
+    __tablename__ = "runs"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[str] = mapped_column(Text)
+    performed_on: Mapped[date] = mapped_column(Date)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    distance_m: Mapped[int] = mapped_column(Integer)
+    duration_s: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(Text, default="easy")
+    ascent_m: Mapped[int | None] = mapped_column(Integer)
+    avg_hr: Mapped[int | None] = mapped_column(SmallInteger)
+    rpe: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
+    notes: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str] = mapped_column(Text, default="manual")
+    external_id: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PlannedWorkout(Base):
+    """Something on the schedule. Never training: nothing here counts in the log."""
+    __tablename__ = "planned_workouts"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[str] = mapped_column(Text)
+    planned_on: Mapped[date] = mapped_column(Date)
+    kind: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text, default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    routine_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("routines.id", ondelete="SET NULL"))
+    run_kind: Mapped[str | None] = mapped_column(Text)
+    distance_m: Mapped[int | None] = mapped_column(Integer)
+    duration_s: Mapped[int | None] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(Text, default="self")
+    status: Mapped[str] = mapped_column(Text, default="planned")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    steps: Mapped[list[PlannedRunStep]] = relationship(
+        order_by="PlannedRunStep.position", cascade="all, delete-orphan", lazy="selectin")
+
+
+class PlannedRunStep(Base):
+    """A step of a planned run. Steps with the same block are repeated together."""
+    __tablename__ = "planned_run_steps"
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    workout_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("planned_workouts.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(SmallInteger)
+    block: Mapped[int] = mapped_column(SmallInteger)
+    repeats: Mapped[int] = mapped_column(SmallInteger, default=1)
+    kind: Mapped[str] = mapped_column(Text)
+    distance_m: Mapped[int | None] = mapped_column(Integer)
+    duration_s: Mapped[int | None] = mapped_column(Integer)
+
+
+class TrainingProfile(Base):
+    """What the app asked: how much help, and what to plan around. No row = not asked yet."""
+    __tablename__ = "training_profiles"
+    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    level: Mapped[str] = mapped_column(Text)
+    gym_days: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger), default=list)
+    crossfit_days: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger), default=list)
+    runs_per_week: Mapped[int] = mapped_column(SmallInteger, default=0)
+    weekly_run_m: Mapped[int | None] = mapped_column(Integer)
+    longest_run_m: Mapped[int | None] = mapped_column(Integer)
+    goal: Mapped[str] = mapped_column(Text, default="none")
+    goal_on: Mapped[date | None] = mapped_column(Date)
+    goal_time_s: Mapped[int | None] = mapped_column(Integer)
+    watch: Mapped[str] = mapped_column(Text, default="none")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
