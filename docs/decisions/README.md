@@ -45,6 +45,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0038](0038-check-in-rules-decide-on-device-model-reads.md) | On the iPhone, change today's run to sleep, soreness and the gym: rules decide, an on-device model only reads your words, nothing leaves the phone | Accepted | 2026-12-23 |
 | [0039](0039-row-level-security.md) | Keep each user's rows apart in Postgres too, with row-level security; a test calls every route as another user | Proposed | 2026-12-23 |
 | [0040](0040-ceiling-per-account.md) | Give each account a ceiling on what it can store, far above real use; names in any script | Accepted | 2026-12-23 |
+| [0041](0041-export-everything-delete-everything.md) | Let users export everything as one JSON file, and delete everything but the sign-in | Accepted | 2026-12-23 |
 
 ## When to write one
 

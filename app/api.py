@@ -1,18 +1,19 @@
 from __future__ import annotations
 
 import csv
+import gzip
 import io
 import uuid
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from . import importer, limits, pace, planner, scoring
+from . import importer, limits, mydata, pace, planner, scoring
 from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
@@ -96,6 +97,13 @@ def _get_wod(db: Session, user: User, wod_id: int) -> Wod:
 @router.get("/me", response_model=Me)
 def me(user: Me_):
     return Me(id=user.id, email=user.email, auth_mode=settings.auth_mode)
+
+
+@router.delete("/me/data", status_code=204)
+def delete_my_data(db: Db, user: Me_):
+    """Deletes everything stored about the user, all or nothing. It can't be undone. The sign-in stays (ADR 0041)."""
+    mydata.delete_all(db, user.id)
+    return Response(status_code=204)
 
 
 @router.get("/bootstrap")
@@ -842,6 +850,16 @@ def export_lifts(db: Db, user: Me_):
                         e.notes if s.position == 1 else "", *where])
     return Response(buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="lifts.csv"'})
+
+
+@router.get("/export/all.json")
+def export_all(db: Db, user: Me_, accept_encoding: Annotated[str, Header()] = ""):
+    """Everything stored about the user, in one file (ADR 0041). Compressed: Lambda answers with 6 MB at most."""
+    body = mydata.export(db, user.id)
+    headers = {"Content-Disposition": 'attachment; filename="klift.json"', "Vary": "Accept-Encoding"}
+    if "gzip" in accept_encoding:
+        body, headers["Content-Encoding"] = gzip.compress(body, 6), "gzip"
+    return Response(body, media_type="application/json", headers=headers)
 
 
 # --- import (ADR 0015) ---------------------------------------------------------------------
