@@ -111,6 +111,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   weeks (`app/pace.py`; easy runs are read as easy). `/plan/goal` warns when a goal is over 5% too fast. Estimated race times are never
   records. The long run grows by 7% at most from 10 km on.
 - 0036: once the log goes back three weeks, the plan starts from the average of the two biggest of the last four weeks, not from the profile.
+- 0037: iPhone only: the check-in changes today's run by fixed rules (sleep, soreness, leg load). Apple's on-device model only turns words into answers the
+  user sees first; it never decides. Sleep, answers and words never leave the phone: don't add them to the API.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

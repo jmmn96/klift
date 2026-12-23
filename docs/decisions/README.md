@@ -41,6 +41,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0034](0034-weekly-ceiling-for-planned-running.md) | Give planned running a weekly ceiling by goal and number of runs; who runs more stays there | Accepted | 2026-12-23 |
 | [0035](0035-training-paces-from-a-goal-time-or-real-runs.md) | Give planned runs a pace from a goal time or real runs, check the goal, add race pace; the long run grows by 7% from 10 km on | Accepted | 2026-12-23 |
 | [0036](0036-start-the-run-plan-from-normal-weeks.md) | Start the run plan from the two biggest of the last four weeks, not their average | Accepted | 2026-12-23 |
+| [0037](0037-check-in-rules-decide-on-device-model-reads.md) | On the iPhone, change today's run to sleep, soreness and the gym: rules decide, an on-device model only reads your words, nothing leaves the phone | Accepted | 2026-12-23 |
 
 ## When to write one
 
