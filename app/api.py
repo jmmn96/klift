@@ -757,10 +757,15 @@ def _wishes(db: Session, user: User, start: date) -> tuple[planner.Wishes, GoalC
     # once the log goes back three weeks, what was really run says more than what was typed in, also when it is nothing
     until = min(start, date.today() + timedelta(days=1))
     first = db.scalar(select(func.min(Run.performed_on)).where(Run.user_id == user.id))
-    if first and first <= until - timedelta(days=21):
-        weekly, longest = db.execute(select(func.coalesce(func.sum(Run.distance_m), 0) / 4, func.max(Run.distance_m)).where(
-            Run.user_id == user.id, Run.performed_on >= until - timedelta(days=28), Run.performed_on < until)).one()
-        weekly = round(weekly)
+    from_log = first is not None and first <= until - timedelta(days=21)
+    if from_log:
+        recent = db.execute(select(Run.performed_on, Run.distance_m).where(
+            Run.user_id == user.id, Run.performed_on >= until - timedelta(days=28), Run.performed_on < until)).all()
+        weeks = [0, 0, 0, 0]
+        for day, metres in recent:
+            weeks[((until - day).days - 1) // 7] += metres
+        # the two biggest weeks: a light week or two says little about what someone is used to (ADR 0036)
+        weekly, longest = round(sum(sorted(weeks)[-2:]) / 2), max((m for _, m in recent), default=None)
 
     done = [pace.Done(*r) for r in db.execute(select(Run.distance_m, Run.duration_s, Run.kind).where(
         Run.user_id == user.id, Run.performed_on >= until - timedelta(days=42), Run.performed_on < until))]
@@ -771,6 +776,7 @@ def _wishes(db: Session, user: User, start: date) -> tuple[planner.Wishes, GoalC
     paces = pace.paces(use, row.goal, goal_time) if use else None
     check = GoalCheck(based_on=None if not paces else "goal" if goal_time else "runs", goal_time_s=goal_time, estimate_s=estimate,
                       too_fast=bool(goal_time and estimate and pace.is_too_fast(goal_time, estimate)),
+                      weekly_m=weekly or planner.START_WEEK_M, longest_m=longest, from_log=from_log,
                       paces={k: PaceRange(fast_s=v[0], slow_s=v[1]) for k, v in vars(paces).items() if v} if paces else {})
     return planner.Wishes(set(row.gym_days), set(row.crossfit_days), row.runs_per_week, weekly, longest, row.goal, row.goal_on, paces), check
 

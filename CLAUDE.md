@@ -110,6 +110,7 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0035: planned runs and their steps have a pace range (`pace_fast_s`, `pace_slow_s`, s/km) from the goal time, else from the runs of the last six
   weeks (`app/pace.py`; easy runs are read as easy). `/plan/goal` warns when a goal is over 5% too fast. Estimated race times are never
   records. The long run grows by 7% at most from 10 km on.
+- 0036: once the log goes back three weeks, the plan starts from the average of the two biggest of the last four weeks, not from the profile.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

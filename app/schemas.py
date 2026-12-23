@@ -470,6 +470,9 @@ class GoalCheck(BaseModel):
     goal_time_s: int | None
     estimate_s: int | None          # for the race, from the recent runs. null: no race, or too few runs
     too_fast: bool
+    weekly_m: int                   # what week 1 starts from
+    longest_m: int | None           # null: not known
+    from_log: bool                  # from the runs of the last four weeks, else from the answers
     paces: dict[Literal["easy", "tempo", "intervals", "race"], PaceRange]
 
 

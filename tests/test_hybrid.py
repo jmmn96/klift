@@ -141,7 +141,8 @@ def test_the_plan_has_paces_and_checks_the_goal(client, as_user):
     half = {**PROFILE, "goal": "half", "goal_on": (today + timedelta(days=80)).isoformat()}
     client.put("/api/v1/profile", json=half)
     check = client.get("/api/v1/plan/goal", params=ask).json()
-    assert check == {"based_on": None, "goal_time_s": None, "estimate_s": None, "too_fast": False, "paces": {}}
+    assert check == {"based_on": None, "goal_time_s": None, "estimate_s": None, "too_fast": False, "weekly_m": 18_000, "longest_m": 8_000,
+                     "from_log": False, "paces": {}}
     assert not [p for p in client.get("/api/v1/plan/runs", params=ask).json() if p["pace_fast_s"]]
     # real runs, all easy at 6:07: good for about 1:51
     for i in range(1, 9):
@@ -173,3 +174,27 @@ def test_a_pace_is_a_range_and_only_for_runs(client, as_user):
     for bad in ({**run, "pace_fast_s": 350}, {**run, "pace_fast_s": 380, "pace_slow_s": 350}, {**run, "pace_fast_s": 60, "pace_slow_s": 90},
                 {"planned_on": "2026-12-29", "kind": "gym", "pace_fast_s": 350, "pace_slow_s": 380}):
         assert client.post("/api/v1/planned", json=bad).status_code == 422
+
+
+def test_the_plan_starts_from_normal_weeks(client, as_user):
+    today = date.today()
+
+    def start(user, *runs):
+        as_user(user)
+        client.put("/api/v1/profile", json={**PROFILE, "crossfit_days": [], "weekly_run_m": 30_000, "longest_run_m": 16_000, "goal": "half"})
+        for days_ago, m in runs:
+            client.post("/api/v1/runs", json={"performed_on": (today - timedelta(days=days_ago)).isoformat(), "distance_m": m, "duration_s": m * 36 // 100})
+        ask = {"start": (today + timedelta(days=1)).isoformat()}
+        check = client.get("/api/v1/plan/goal", params=ask).json()
+        long = max(p["distance_m"] for p in client.get("/api/v1/plan/runs", params=ask).json()[:3])
+        return check["from_log"], check["weekly_m"], check["longest_m"], long
+    # days ago count from tomorrow: 0-6 is the last week, 7-13 the one before, and so on
+    old = (40, 5_000)
+    # two weeks of 27 km, two light ones: the average is 18 km, the normal week 27
+    runs = [(1, 16_000), (3, 6_000), (6, 5_000), (8, 9_000), (15, 15_000), (17, 7_000), (20, 5_000), (22, 9_000)]
+    assert start("weeks_light", old, *runs)[:3] == (True, 27_000, 16_000)
+    # a week belongs to one window only: day 6 is in the last one, day 7 in the one before
+    assert start("weeks_edge", old, (6, 10_000), (7, 4_000))[1] == 7_000
+    assert start("weeks_one", old, (2, 20_000))[1] == 10_000                    # one week after a break: half of it
+    assert start("weeks_none", old)[:3] == (True, 5_000, None)
+    assert start("weeks_new", (2, 5_000))[:3] == (False, 30_000, 16_000)       # the answers count until the log goes back three weeks
