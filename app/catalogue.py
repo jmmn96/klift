@@ -7,7 +7,7 @@ Conventions: dumbbell weight is per hand, kettlebell weight is per bell.
 """
 from __future__ import annotations
 
-import re
+import unicodedata
 
 from .muscles import EXERCISE_MUSCLES
 
@@ -15,8 +15,10 @@ B, D, K, BW, M, C, MB = "barbell", "dumbbell", "kettlebell", "bodyweight", "mach
 
 
 def slugify(name: str) -> str:
-    s = name.lower().replace("&", " and ")
-    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    """Letters and digits of any script, so that Жим and Тяга are two exercises. Empty when a name has none."""
+    s = unicodedata.normalize("NFC", name).lower().replace("&", " and ")
+    # L, M and N: letters, the marks that belong to them (Hindi, Thai) and digits
+    return "-".join("".join(c if unicodedata.category(c)[0] in "LMN" else " " for c in s).split())
 
 
 # (name, category, equipment, unilateral, aliases)

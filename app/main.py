@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from sqlalchemy.exc import DataError
 
 from . import api
 from .auth import public_config
@@ -79,6 +80,13 @@ async def headers(request: Request, call_next):
         response.headers.setdefault("Content-Security-Policy", _csp())
         response.headers.setdefault("Cache-Control", "no-cache")  # revalidate after each deploy
     return response
+
+
+@app.exception_handler(DataError)
+def cannot_store(request: Request, exc: DataError):
+    """Postgres refused a value: an id or a number out of range, or a zero byte in a text."""
+    log.warning("%s %s: value refused: %s", request.method, request.url.path, type(exc.orig).__name__)  # never the value itself
+    return JSONResponse({"detail": "Klift can't store or look up one of these values"}, status_code=422)
 
 
 @app.get("/healthz", include_in_schema=False)
