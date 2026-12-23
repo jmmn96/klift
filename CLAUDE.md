@@ -115,6 +115,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   on the body map; links and controls have the accent colour, plate colours are for weights only. The web app keeps 0028.
 - 0038: iPhone only: the check-in changes today's run by fixed rules (sleep, soreness, leg load). Apple's on-device model only turns words into answers the
   user sees first; it never decides. Sleep, answers and words never leave the phone: don't add them to the API.
+- 0039: a route takes its database from `Db` (`user_session`), never `get_session`: it tells Postgres who is asking (`app.user_id`, per
+  transaction). A new route needs a case in `tests/test_isolation.py`, which calls every route as another user.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

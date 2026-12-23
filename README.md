@@ -234,6 +234,8 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 
 - The API connects to Postgres as `klift_app`, which can read and write data but cannot change
   the schema. It signs in with a short-lived IAM token and holds no password.
+- Every query filters on the user id from the access token, and `tests/test_isolation.py` calls every route as another user. Each
+  transaction also tells Postgres who is asking (`app.user_id`), for row-level security (ADR 0039).
 - The master password exists only in an RDS-managed Secrets Manager secret that RDS rotates.
   It is not in Terraform state or any Lambda environment. The pipeline reads it on each deploy
   and hands it to `klift-migrate` in the invoke payload (ADR 0007).

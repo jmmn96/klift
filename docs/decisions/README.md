@@ -43,6 +43,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0036](0036-start-the-run-plan-from-normal-weeks.md) | Start the run plan from the two biggest of the last four weeks, not their average | Accepted | 2026-12-23 |
 | [0037](0037-iphone-four-tabs-planned-first-one-meaning-for-red.md) | On the iPhone: four tabs, Today starts from the plan, and red means "do this now" or work done on the body | Proposed | 2026-12-23 |
 | [0038](0038-check-in-rules-decide-on-device-model-reads.md) | On the iPhone, change today's run to sleep, soreness and the gym: rules decide, an on-device model only reads your words, nothing leaves the phone | Accepted | 2026-12-23 |
+| [0039](0039-row-level-security.md) | Keep each user's rows apart in Postgres too, with row-level security; a test calls every route as another user | Proposed | 2026-12-23 |
 
 ## When to write one
 
