@@ -122,6 +122,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0040: `app/limits.py` has the most rows of each kind per account (409 when full). A new table with a user's rows needs a line there.
 - 0041: `/export/all.json` and `DELETE /me/data` follow the tables in `app/models.py`. A table under another one (no `user_id`) needs a line in
   `UNDER` in `app/mydata.py`.
+- 0042: iPhone only: finishing and deleting a session show at once and are sent when the server answers; every other change still waits for the
+  fresh log. A session with no new lift or WOD for 3 hours gets a question, and its suggested end is the last lift.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
