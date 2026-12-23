@@ -32,16 +32,17 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0025](0025-moving-drawings-of-lifts.md) | Show lifts as two-pose drawings adapted from Everkinetic (CC BY-SA 4.0), served by Klift; barbell lifts open on the loaded bar | Accepted | 2026-12-22 |
 | [0026](0026-iphone-app-in-swiftui.md) | Build the iPhone app in SwiftUI in its own repo, `klift-ios`; same Cognito client, back to `klift://auth` | Accepted; first-version scope replaced by 0029 | 2026-12-22 |
 | [0027](0027-draw-lifts-as-a-jointed-figure.md) | Draw the lifts nobody offers for free ourselves: a jointed figure in code, moved between key positions the owner checked | Accepted | 2026-12-22 |
-| [0028](0028-train-first-screen-and-exercises-tab.md) | The Train tab always opens the first screen, with Continue for an open session; exercises get their own tab | Accepted | 2026-12-22 |
+| [0028](0028-train-first-screen-and-exercises-tab.md) | The Train tab always opens the first screen, with Continue for an open session; exercises get their own tab | Accepted; for the iPhone app changed by 0037 | 2026-12-22 |
 | [0029](0029-iphone-app-does-what-the-web-app-does.md) | The iPhone app does everything the web app does, by the same rules, in native screens | Accepted | 2026-12-22 |
 | [0030](0030-iphone-rest-timer-and-lock-screen-logging.md) | On the iPhone, alert at the end of a rest with a local notification, and log sets from a Live Activity; saving needs Face ID | Accepted | 2026-12-22 |
-| [0031](0031-iphone-log-one-set-at-a-time-start-from-the-body.md) | On the iPhone, log one set at a time on a full screen, and start from the muscles that are due | Accepted | 2026-12-22 |
+| [0031](0031-iphone-log-one-set-at-a-time-start-from-the-body.md) | On the iPhone, log one set at a time on a full screen, and start from the muscles that are due | Accepted; for the iPhone app changed by 0037 | 2026-12-22 |
 | [0032](0032-iphone-drawings-from-the-web-app-and-a-copy-of-the-log.md) | On the iPhone, show the web app's own drawings in a web view, and keep a protected copy of the log | Accepted | 2026-12-22 |
 | [0033](0033-hybrid-training-runs-schedule-and-a-rule-planner.md) | Log runs, keep a schedule, and plan runs around the gym by fixed rules the user accepts; no AI | Accepted; weekly ceiling added by 0034, paces and a slower long run by 0035; the four-week average replaced by 0036 | 2026-12-23 |
 | [0034](0034-weekly-ceiling-for-planned-running.md) | Give planned running a weekly ceiling by goal and number of runs; who runs more stays there | Accepted | 2026-12-23 |
 | [0035](0035-training-paces-from-a-goal-time-or-real-runs.md) | Give planned runs a pace from a goal time or real runs, check the goal, add race pace; the long run grows by 7% from 10 km on | Accepted | 2026-12-23 |
 | [0036](0036-start-the-run-plan-from-normal-weeks.md) | Start the run plan from the two biggest of the last four weeks, not their average | Accepted | 2026-12-23 |
-| [0037](0037-check-in-rules-decide-on-device-model-reads.md) | On the iPhone, change today's run to sleep, soreness and the gym: rules decide, an on-device model only reads your words, nothing leaves the phone | Accepted | 2026-12-23 |
+| [0037](0037-iphone-four-tabs-planned-first-one-meaning-for-red.md) | On the iPhone: four tabs, Today starts from the plan, and red means "do this now" or work done on the body | Proposed | 2026-12-23 |
+| [0038](0038-check-in-rules-decide-on-device-model-reads.md) | On the iPhone, change today's run to sleep, soreness and the gym: rules decide, an on-device model only reads your words, nothing leaves the phone | Accepted | 2026-12-23 |
 
 ## When to write one
 

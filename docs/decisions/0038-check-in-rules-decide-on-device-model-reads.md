@@ -1,4 +1,4 @@
-# 0037. On the iPhone, change today's run to how you are: rules decide, an on-device model only reads your words
+# 0038. On the iPhone, change today's run to how you are: rules decide, an on-device model only reads your words
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
