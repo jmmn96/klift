@@ -230,6 +230,45 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 - **Change Terraform locally**: `cd infra/app && cp backend.hcl.example backend.hcl` (set the bucket), then `terraform init -backend-config=backend.hcl` and `terraform plan -var image_tag=<live sha> -var admin_email=<you>`.
 - **Tear down**: set `deletion_protection = false` on the Aurora cluster and `deletion_protection = "INACTIVE"` on the user pool, apply, then `terraform destroy`. A final DB snapshot is kept. Then destroy `infra/bootstrap`. Empty the ECR repo and the state bucket first.
 
+### Restore the database
+
+**Not rehearsed yet (#97).** Written from the AWS CLI's own help, so read each step before you run it. Aurora keeps 7 days (ADR 0013), and
+a restore always makes a *new* cluster: the live one is untouched until step 4. Needs your own admin sign-in: the pipeline may not
+do this (ADR 0018). First check `aws sts get-caller-identity --profile klift`.
+
+1. **Pick the moment**, in UTC, just before things went wrong. Tell users to stop logging: what they add after it has to be copied by hand.
+2. **Restore into a new cluster**, with the settings of `infra/app/database.tf`. A cluster has no compute of its own, so add an instance:
+
+   ```sh
+   export AWS_PROFILE=klift AWS_REGION=eu-north-1
+   SG=$(aws rds describe-db-clusters --db-cluster-identifier klift --query 'DBClusters[0].VpcSecurityGroups[0].VpcSecurityGroupId' --output text)
+   aws rds restore-db-cluster-to-point-in-time --source-db-cluster-identifier klift --db-cluster-identifier klift-restored \
+     --restore-to-time 2026-12-23T09:30:00Z --db-subnet-group-name klift --vpc-security-group-ids "$SG" \
+     --enable-iam-database-authentication --deletion-protection --copy-tags-to-snapshot \
+     --serverless-v2-scaling-configuration MinCapacity=0,MaxCapacity=2,SecondsUntilAutoPause=300
+   aws rds create-db-instance --db-instance-identifier klift-restored-1 --db-cluster-identifier klift-restored \
+     --engine aurora-postgresql --db-instance-class db.serverless --no-publicly-accessible
+   aws rds wait db-instance-available --db-instance-identifier klift-restored-1
+   ```
+3. **Look before you switch.** If only some rows are lost, copy those back and stop here. The database has no way in from outside the VPC, so
+   that takes a one-off run of `klift-migrate` or a temporary bastion.
+4. **Switch by name.** The endpoint follows the name, so the API needs no new address. Klift is down in between:
+
+   ```sh
+   aws rds modify-db-instance --db-instance-identifier klift-1 --new-db-instance-identifier klift-old-1 --apply-immediately
+   aws rds modify-db-cluster --db-cluster-identifier klift --new-db-cluster-identifier klift-old --apply-immediately
+   # wait until both show the new name, then:
+   aws rds modify-db-instance --db-instance-identifier klift-restored-1 --new-db-instance-identifier klift-1 --apply-immediately
+   aws rds modify-db-cluster --db-cluster-identifier klift-restored --new-db-cluster-identifier klift --apply-immediately
+   aws rds modify-db-cluster --db-cluster-identifier klift --manage-master-user-password --apply-immediately
+   ```
+5. **Run `terraform plan` locally, read it, then run the `deploy` workflow.** The API can't sign in until then: its permission names the
+   old cluster's resource id, and `klift-migrate` needs the new master secret. The plan must not replace or delete the cluster.
+6. **Check** that you can sign in, that the last lift from before the moment is there, and that a new lift saves.
+
+To go back before step 5, swap the names again. Keep `klift-old` until you are sure; it costs storage only while it is paused. Rows that a
+user deleted themselves (ADR 0041) come back with a restore: delete them again.
+
 ### Security notes
 
 - The API connects to Postgres as `klift_app`, which can read and write data but cannot change
