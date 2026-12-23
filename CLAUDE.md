@@ -105,7 +105,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   the `.move` markup. It keeps a copy of the log that can't be read while the phone is locked.
 - 0033: runs, the schedule (`planned_workouts`) and the training profile have their own tables; a plan is never training. `app/planner.py`
   proposes runs by fixed rules and saves nothing. Week 1 = what you run now; no week and no training run grows by more than 10%.
-- 0034: a planned week is at most 40 km (none, fitness, 5k), 50 (10k), 60 (half) or 65 (marathon), or what you run now if that is more.
+- 0034: a planned week has a ceiling by goal and number of runs (`WEEK_M`; half with 3 runs = 30 km), or what you run now if that is
+  more. The long run is at most 60% of the week with 3 runs, else 45% (55% with 2).
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

@@ -3,12 +3,13 @@
 The rules, on purpose simple and careful:
 - The first week is what you run now; 5 km when you don't run or didn't say. After that no week is more than 10% above
   the biggest week before it. Every fourth week is 25% lighter.
-- A week has a ceiling for each goal (ADR 0034). If you run more than that now, it stays at what you run and doesn't grow.
+- A week has a ceiling, by goal and by how many runs you asked for (ADR 0034). If you run more than that now, it stays at
+  what you run and doesn't grow.
 - No training run is more than 10% longer than your longest run before it: one run that is much longer than you are used
   to goes with more injuries than a longer week does (ADR 0033 has the studies). A race can be longer.
 - Every run is at least 2 km, or your longest run now if that is less. When a week is too short for the runs you asked
   for, there are fewer until it has grown.
-- The long run is at most 45% of the week (55% with two runs) and has a ceiling for each goal. No other run is longer.
+- The long run is at most 45% of the week (60% with three runs, 55% with two) and has a ceiling for each goal. No other run is longer.
 - One hard run a week, and only from three runs a week and at most three CrossFit days: CrossFit is hard already.
   No long or hard run in the last days before a race.
 - Days: the long run goes on a free day, at the weekend if it can. The hard run keeps away from the long run and
@@ -23,7 +24,10 @@ from itertools import permutations
 
 RACE_M = {"5k": 5_000, "10k": 10_000, "half": 21_100, "marathon": 42_200}
 LONGEST_M = {"none": 12_000, "fitness": 14_000, "5k": 10_000, "10k": 15_000, "half": 19_000, "marathon": 32_000}
-WEEK_M = {"none": 40_000, "fitness": 40_000, "5k": 40_000, "10k": 50_000, "half": 60_000, "marathon": 65_000}
+_SHORT = (5_000, 10_000, 15_000, 22_000, 30_000, 35_000)
+WEEK_M = {"none": _SHORT, "fitness": _SHORT, "5k": _SHORT,              # the most a week can be, for 1 to 6 runs
+          "10k": (6_500, 13_000, 20_000, 30_000, 40_000, 45_000), "half": (10_000, 20_000, 30_000, 40_000, 55_000, 60_000),
+          "marathon": (20_000, 40_000, 60_000, 65_000, 65_000, 65_000)}
 START_WEEK_M = 5_000  # for someone who doesn't run now, or didn't say
 MIN_RUN_M = 2_000
 WEEKS = 4             # without a race: this many weeks at a time
@@ -126,7 +130,7 @@ def propose(w: Wishes, start: date) -> list[Run]:
     longest = max(500, w.longest_run_m or max(biggest * 55 // 100, min(biggest, 3_000)))
     least = min(MIN_RUN_M, longest, biggest)
     ceiling, out = LONGEST_M[w.goal], []
-    most_week = max(WEEK_M[w.goal], biggest)                              # what you run now is never cut
+    most_week = max(WEEK_M[w.goal][n - 1], biggest)                         # what you run now is never cut
     for i in range(min(weeks, MAX_WEEKS)):
         left = weeks - 1 - i                                              # weeks after this one
         if race and left < taper:
@@ -135,7 +139,7 @@ def propose(w: Wishes, start: date) -> list[Run]:
             percent = 75 if i % 4 == 3 else 110 if i else 100
         total = max(least, min(biggest * percent // 100, most_week))
         for k in range(n, 0, -1):                                         # as many runs as the distance is enough for
-            part = {1: 100, 2: 55}.get(k, 45)
+            part = {1: 100, 2: 55, 3: 60}.get(k, 45)
             long_m = _down(min(max(least, longest * percent // 100), ceiling, total * part // 100, total - least * (k - 1)))
             if k == 1 or long_m >= least:
                 break
