@@ -406,6 +406,7 @@ def test_app_role_can_use_data_but_not_change_schema():
     try:
         with eng.begin() as c:
             assert c.execute(text("SELECT count(*) FROM exercises")).scalar_one() >= 150
+            c.execute(text("SELECT set_config('app.user_id', 'r', true)"))  # row-level security (ADR 0039)
             c.execute(text("INSERT INTO bodyweight (user_id, measured_on, weight_kg) VALUES ('r', '2026-01-01', 80)"))
             c.execute(text("DELETE FROM bodyweight WHERE user_id = 'r'"))
             c.execute(text("INSERT INTO user_settings (user_id, body_type) VALUES ('r', 'female')"))

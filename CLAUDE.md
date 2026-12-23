@@ -118,6 +118,7 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   user sees first; it never decides. Sleep, answers and words never leave the phone: don't add them to the API.
 - 0039: a route takes its database from `Db` (`user_session`), never `get_session`: it tells Postgres who is asking (`app.user_id`, per
   transaction). A new route needs a case in `tests/test_isolation.py`, which calls every route as another user.
+  Row-level security is on for every table: a new one needs a policy, or that test fails. Not set = no rows.
 - 0040: `app/limits.py` has the most rows of each kind per account (409 when full). A new table with a user's rows needs a line there.
 - 0041: `/export/all.json` and `DELETE /me/data` follow the tables in `app/models.py`. A table under another one (no `user_id`) needs a line in
   `UNDER` in `app/mydata.py`.
