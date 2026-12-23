@@ -51,6 +51,13 @@ export const DRAWN = {
   'Sumo deadlift high pull': 'sumohighpull', 'Trap bar deadlift': 'trapdeadlift', 'Pendlay row': 'pendlayrow',
   'Reverse curl': 'reversecurl', 'Safety bar squat': 'safetysquat', 'Barbell split squat': 'splitsquat',
   'Front rack lunge': 'frontlunge', 'Overhead walking lunge': 'overheadlunge', 'Hip thrust': 'hipthrust', 'Floor press': 'floorpress',
+  'Single-leg RDL': 'singlelegrdl', 'Bulgarian split squat': 'bulgariansquat',
+  'Close-grip DB floor press': 'closefloorpress', 'Arnold press': 'arnoldpress', 'DB snatch': 'dbsnatch',
+  'DB hang clean & jerk': 'dbhangcleanjerk', 'DB thruster': 'dbthruster', 'Devil press': 'devilpress',
+  'Farmer carry': 'farmercarry', 'Goblet squat': 'gobletsquat', 'Kettlebell swing (Russian)': 'russianswing',
+  'Kettlebell swing (American)': 'americanswing', 'Kettlebell snatch': 'kbsnatch', 'Kettlebell clean': 'kbclean',
+  'Turkish get-up': 'getup', 'KB reverse lunge with knee drive': 'kneedrive',
+  'Reverse lunge with knee drive and side bend': 'kneedrivebend',
 };
 const files = new Map(), bad = new Set(), own = new Set(Object.values(DRAWN));
 addEventListener('online', () => bad.clear());

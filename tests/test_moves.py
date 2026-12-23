@@ -35,9 +35,14 @@ def test_lifts_klift_draws_itself():
     versions |= {"Halting snatch deadlift", "Halting clean deadlift", "Split snatch", "Split clean", "Sumo deadlift"}
     versions |= {"Sumo deadlift high pull", "Trap bar deadlift", "Pendlay row", "Reverse curl", "Safety bar squat"}
     versions |= {"Barbell split squat", "Front rack lunge", "Overhead walking lunge", "Hip thrust", "Floor press"}
+    tools = {"Single-leg RDL", "Bulgarian split squat", "Close-grip DB floor press", "Arnold press", "DB snatch",
+             "DB hang clean & jerk", "DB thruster", "Devil press", "Farmer carry", "Goblet squat", "Kettlebell swing (Russian)",
+             "Kettlebell swing (American)", "Kettlebell snatch", "Kettlebell clean", "Turkish get-up",
+             "KB reverse lunge with knee drive", "Reverse lunge with knee drive and side bend"}
     whole = {"Snatch", "Clean", "Split jerk", "Push jerk", "Power jerk", "Push press", "Clean & jerk", "Deadlift"}
-    assert set(DRAWN) == whole | versions
-    assert {kit[n] for n in DRAWN} == {"barbell"}
+    assert set(DRAWN) == whole | versions | tools
+    assert {kit[n] for n in set(DRAWN) - tools} == {"barbell"}
+    assert {kit[n] for n in tools} == {"dumbbell", "kettlebell"}
     assert not set(DRAWN) & set(MOVES)
     lifts = (WEB / "lifter.js").read_text().split("export const LIFTS")[1]
     starts = re.findall(r"\['([a-z]+)', '(?:floor|above|knee|below|high|pause|block[a-z]+)'", lifts)  # each one for snatch and clean
@@ -52,13 +57,16 @@ def test_lifts_klift_draws_itself():
              "deficitclean", "deficitsnatchpull", "deficitcleanpull", "deficitdeadlift", "nofeetsnatch", "snatchrdl",
              "haltingsnatch", "haltingclean", "splitsnatch", "splitclean", "sumodeadlift", "sumohighpull", "trapdeadlift",
              "pendlayrow", "reversecurl", "safetysquat", "splitsquat", "frontlunge", "overheadlunge", "hipthrust",
-             "floorpress"}
+             "floorpress", "singlelegrdl", "bulgariansquat", "closefloorpress", "arnoldpress", "dbsnatch", "dbhangcleanjerk",
+             "dbthruster", "devilpress", "farmercarry", "gobletsquat", "russianswing", "americanswing", "kbsnatch", "kbclean",
+             "getup", "kneedrive", "kneedrivebend"}
     assert set(DRAWN.values()) == named | pulls | {s + kind for s in starts for kind in ("snatch", "clean")}
     assert all(re.search(rf"\b{i}\b", lifts) for i in named)
 
 
-def test_every_barbell_lift_has_a_drawing():
-    assert {e["name"] for e in EXERCISES if e["equipment"] == "barbell"} - set(MOVES) - set(DRAWN) == set()
+def test_every_free_weight_lift_has_a_drawing():
+    kit = {"barbell", "dumbbell", "kettlebell"}
+    assert {e["name"] for e in EXERCISES if e["equipment"] in kit} - set(MOVES) - set(DRAWN) == set()
 
 
 def test_files_and_list_match():
