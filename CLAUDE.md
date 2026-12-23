@@ -113,6 +113,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0036: once the log goes back three weeks, the plan starts from the average of the two biggest of the last four weeks, not from the profile.
 - 0037: iPhone only: tabs Today, Calendar, Progress, Library; Today shows what is planned first, else the suggestion. Red = do this now, or work done
   on the body map; links and controls have the accent colour, plate colours are for weights only. The web app keeps 0028.
+- 0038: iPhone only: the check-in changes today's run by fixed rules (sleep, soreness, leg load). Apple's on-device model only turns words into answers the
+  user sees first; it never decides. Sleep, answers and words never leave the phone: don't add them to the API.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
