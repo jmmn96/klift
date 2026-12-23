@@ -7,7 +7,7 @@ from itertools import product
 
 import pytest
 
-from app.planner import LONGEST_M, Wishes, days, propose
+from app.planner import LONGEST_M, WEEK_M, Wishes, days, propose
 
 MON = date(2027, 1, 4)
 
@@ -105,6 +105,24 @@ def test_the_limits_hold_for_every_profile(n):
             assert max(r.distance_m for r in week) <= top * (1.1 if i else 1) + 0.01, about
             assert all(r.distance_m <= max(x.distance_m for x in week if x.run_kind == "long") for r in week if any(x.run_kind == "long" for x in week)), about
             top = max(top, *(r.distance_m for r in week))
+
+
+@pytest.mark.parametrize("goal", LONGEST_M)
+def test_a_week_has_a_ceiling_for_each_goal(goal):
+    for n, now, longest in product(range(1, 7), (5_000, 30_000, 39_000, 64_000, 90_000), (None, 6_000, 25_000)):
+        runs = propose(wishes(runs_per_week=n, crossfit_days=set(), weekly_run_m=now, longest_run_m=longest, goal=goal,
+                              goal_on=MON + timedelta(weeks=18, days=6)), MON)
+        w = weekly([r for r in runs if r.run_kind != "race"])              # the race comes on top
+        assert max(w) <= max(WEEK_M[goal], now), (goal, n, now, longest)
+
+
+def test_the_plan_reaches_the_ceiling_and_stays_there():
+    def weeks(now):
+        return weekly([r for r in propose(wishes(crossfit_days=set(), runs_per_week=5, weekly_run_m=now, longest_run_m=15_000, goal="half",
+                                                 goal_on=MON + timedelta(weeks=18, days=6)), MON) if r.run_kind != "race"])
+    assert 55_000 < max(weeks(40_000)) <= 60_000
+    above = weeks(80_000)                                                  # you run more already: kept, not cut and not grown
+    assert max(above) <= 80_000 and above[4] >= above[0] * 0.95 > 60_000
 
 
 def test_little_running_means_few_short_runs():
