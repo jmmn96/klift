@@ -107,6 +107,9 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   proposes runs by fixed rules and saves nothing. Week 1 = what you run now; no week and no training run grows by more than 10%.
 - 0034: a planned week has a ceiling by goal and number of runs (`WEEK_M`; half with 3 runs = 30 km), or what you run now if that is
   more. The long run is at most 60% of the week with 3 runs, else 45% (55% with 2).
+- 0035: planned runs and their steps have a pace range (`pace_fast_s`, `pace_slow_s`, s/km) from the goal time, else from the runs of the last six
+  weeks (`app/pace.py`; easy runs are read as easy). `/plan/goal` warns when a goal is over 5% too fast. Estimated race times are never
+  records. The long run grows by 7% at most from 10 km on.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

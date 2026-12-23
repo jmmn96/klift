@@ -207,6 +207,8 @@ class PlannedWorkout(Base):
     run_kind: Mapped[str | None] = mapped_column(Text)
     distance_m: Mapped[int | None] = mapped_column(Integer)
     duration_s: Mapped[int | None] = mapped_column(Integer)
+    pace_fast_s: Mapped[int | None] = mapped_column(SmallInteger)   # seconds per km
+    pace_slow_s: Mapped[int | None] = mapped_column(SmallInteger)
     source: Mapped[str] = mapped_column(Text, default="self")
     status: Mapped[str] = mapped_column(Text, default="planned")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -227,6 +229,8 @@ class PlannedRunStep(Base):
     kind: Mapped[str] = mapped_column(Text)
     distance_m: Mapped[int | None] = mapped_column(Integer)
     duration_s: Mapped[int | None] = mapped_column(Integer)
+    pace_fast_s: Mapped[int | None] = mapped_column(SmallInteger)   # seconds per km
+    pace_slow_s: Mapped[int | None] = mapped_column(SmallInteger)
 
 
 class TrainingProfile(Base):

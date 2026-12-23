@@ -132,3 +132,44 @@ def test_the_profile_counts_until_the_log_goes_back_three_weeks(client, as_user)
     assert max(p["distance_m"] for p in first_week("log_break", (60, 9_000))) <= 3_500
     as_user("real")
     assert client.get("/api/v1/plan/runs", params={"start": "2020-01-01"}).status_code == 422
+
+
+def test_the_plan_has_paces_and_checks_the_goal(client, as_user):
+    as_user("paces")
+    today = date.today()
+    ask = {"start": today.isoformat()}
+    half = {**PROFILE, "goal": "half", "goal_on": (today + timedelta(days=80)).isoformat()}
+    client.put("/api/v1/profile", json=half)
+    check = client.get("/api/v1/plan/goal", params=ask).json()
+    assert check == {"based_on": None, "goal_time_s": None, "estimate_s": None, "too_fast": False, "paces": {}}
+    assert not [p for p in client.get("/api/v1/plan/runs", params=ask).json() if p["pace_fast_s"]]
+    # real runs, all easy at 6:07: good for about 1:51
+    for i in range(1, 9):
+        client.post("/api/v1/runs", json={"performed_on": (today - timedelta(days=3 * i)).isoformat(), "distance_m": 10_000, "duration_s": 3_670})
+    check = client.get("/api/v1/plan/goal", params=ask).json()
+    assert check["based_on"] == "runs" and abs(check["estimate_s"] - 6_660) < 60 and check["paces"]["easy"]["fast_s"] < 367 < check["paces"]["easy"]["slow_s"]
+    client.put("/api/v1/profile", json={**half, "goal_time_s": 6_600})
+    check = client.get("/api/v1/plan/goal", params=ask).json()
+    assert check["based_on"] == "goal" and not check["too_fast"] and check["paces"]["race"] == {"fast_s": 310, "slow_s": 316}
+    client.put("/api/v1/profile", json={**half, "goal_time_s": 5_400})
+    assert client.get("/api/v1/plan/goal", params=ask).json()["too_fast"] is True
+    # a warning, never a refusal; and the paces are saved with the plan, also in the steps
+    plan = client.get("/api/v1/plan/runs", params=ask).json()
+    saved = client.post("/api/v1/planned/batch", json={"workouts": plan, "replace_from": today.isoformat()})
+    assert saved.status_code == 201, saved.text
+    for asked, got in zip(plan, saved.json()):
+        assert (asked["pace_fast_s"], asked["pace_slow_s"], asked["steps"]) == (got["pace_fast_s"], got["pace_slow_s"], got["steps"])
+    assert any(st["pace_fast_s"] for p in saved.json() for st in p["steps"])
+    # a goal time means nothing without a race
+    client.put("/api/v1/profile", json={**half, "goal": "fitness", "goal_time_s": 5_400})
+    check = client.get("/api/v1/plan/goal", params=ask).json()
+    assert check["based_on"] == "runs" and check["estimate_s"] is None and "race" not in check["paces"]
+
+
+def test_a_pace_is_a_range_and_only_for_runs(client, as_user):
+    as_user("pace_bad")
+    run = {"planned_on": "2026-12-29", "kind": "run", "distance_m": 5_000}
+    assert client.post("/api/v1/planned", json={**run, "pace_fast_s": 350, "pace_slow_s": 380}).status_code == 201
+    for bad in ({**run, "pace_fast_s": 350}, {**run, "pace_fast_s": 380, "pace_slow_s": 350}, {**run, "pace_fast_s": 60, "pace_slow_s": 90},
+                {"planned_on": "2026-12-29", "kind": "gym", "pace_fast_s": 350, "pace_slow_s": 380}):
+        assert client.post("/api/v1/planned", json=bad).status_code == 422

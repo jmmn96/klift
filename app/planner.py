@@ -5,13 +5,16 @@ The rules, on purpose simple and careful:
   the biggest week before it. Every fourth week is 25% lighter.
 - A week has a ceiling, by goal and by how many runs you asked for (ADR 0034). If you run more than that now, it stays at
   what you run and doesn't grow.
-- No training run is more than 10% longer than your longest run before it: one run that is much longer than you are used
-  to goes with more injuries than a longer week does (ADR 0033 has the studies). A race can be longer.
+- No training run is more than 10% longer than your longest run before it, and from 10 km on no more than 7%: one run that is
+  much longer than you are used to goes with more injuries than a longer week does (ADR 0033 has the studies). A race can be longer.
 - Every run is at least 2 km, or your longest run now if that is less. When a week is too short for the runs you asked
   for, there are fewer until it has grown.
 - The long run is at most 45% of the week (60% with three runs, 55% with two) and has a ceiling for each goal. No other run is longer.
 - One hard run a week, and only from three runs a week and at most three CrossFit days: CrossFit is hard already.
   No long or hard run in the last days before a race.
+- With a goal time or enough real runs, every run gets a pace (app/pace.py, ADR 0035). Then the hard run takes turns: tempo,
+  intervals, race pace. Before a half or full marathon every second long run ends at race pace: about a fifth of it, never in a
+  lighter week or the weeks before the race, and not when CrossFit already takes the place of the hard run.
 - Days: the long run goes on a free day, at the weekend if it can. The hard run keeps away from the long run and
   from CrossFit. Easy runs take free days first, then gym days, then CrossFit days.
 """
@@ -21,6 +24,8 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from functools import lru_cache
 from itertools import permutations
+
+from .pace import Pace, Paces
 
 RACE_M = {"5k": 5_000, "10k": 10_000, "half": 21_100, "marathon": 42_200}
 LONGEST_M = {"none": 12_000, "fitness": 14_000, "5k": 10_000, "10k": 15_000, "half": 19_000, "marathon": 32_000}
@@ -41,6 +46,7 @@ class Step:
     distance_m: int | None = None
     duration_s: int | None = None
     repeats: int = 1
+    pace: Pace | None = None
 
 
 @dataclass
@@ -51,6 +57,7 @@ class Run:
     title: str
     notes: str = ""
     steps: list[Step] = field(default_factory=list)
+    pace: Pace | None = None              # of the whole run. A run with steps has it in the steps
 
 
 @dataclass
@@ -62,6 +69,7 @@ class Wishes:
     longest_run_m: int | None
     goal: str = "none"
     goal_on: date | None = None
+    paces: Paces | None = None
 
 
 def _down(m: float) -> int:
@@ -102,16 +110,41 @@ def _days(crossfit_days: frozenset[int], gym_days: frozenset[int], kinds: tuple[
     return tuple(sorted(best.items()))
 
 
-def _hard(week_m: float, number: int) -> Run:
-    """A tempo run and intervals, in turn. Its distance includes warming up and cooling down."""
-    ease = [Step(1, "warmup", distance_m=1_500)], Step(3, "cooldown", distance_m=1_000)
-    if number % 2 == 0:
+TALK = "Easy pace: you can talk the whole way."
+
+
+def _hard(week_m: float, number: int, w: Wishes, race_pace: bool) -> Run:
+    """The hard run of a week. The kinds take turns. Its distance includes warming up and cooling down."""
+    p = w.paces
+    turn = number % (3 if p and p.race else 2)
+    easy = p and p.easy
+
+    def run(kind: str, metres: int, title: str, notes: str, *work: Step) -> Run:
+        return Run(date.min, kind, metres, title, notes, [Step(1, "warmup", distance_m=1_500, pace=easy), *work, Step(3, "cooldown", distance_m=1_000, pace=easy)])
+    if turn == 2 and race_pace:
+        if w.goal in ("half", "marathon"):
+            work = min(8_000, max(2_000, _down(week_m * 0.2)))
+            return run("tempo", 2_500 + work, f"Race pace {work / 1000:g} km", "Hold the pace of your race. It should feel under control.",
+                       Step(2, "work", distance_m=work, pace=p.race))
+        part = 1_000 if w.goal == "5k" else 2_000
+        times = min(5, max(2, round(week_m * 0.15 / part)))
+        return run("intervals", 2_500 + times * (part + 400), f"Race pace {times} × {part // 1000} km", "The pace of your race, with 400 m easy in between.",
+                   Step(2, "work", distance_m=part, repeats=times, pace=p.race), Step(2, "recovery", distance_m=400, repeats=times))
+    if turn != 1:
         work = min(6_000, max(2_000, round(week_m * 0.15 / 500) * 500))
-        return Run(date.min, "tempo", 2_500 + work, f"Tempo {work / 1000:g} km", "Comfortably hard: you can say a few words.",
-                   [*ease[0], Step(2, "work", distance_m=work), ease[1]])
+        return run("tempo", 2_500 + work, f"Tempo {work / 1000:g} km", "Comfortably hard: you can say a few words.",
+                   Step(2, "work", distance_m=work, pace=p and p.tempo))
     times = min(8, max(4, round(week_m * 0.12 / 400)))
-    return Run(date.min, "intervals", 2_500 + times * 600, f"{times} × 400 m", "Fast but even. Jog 200 m in between.",
-               [*ease[0], Step(2, "work", distance_m=400, repeats=times), Step(2, "recovery", distance_m=200, repeats=times), ease[1]])
+    return run("intervals", 2_500 + times * 600, f"{times} × 400 m", "Fast but even. Jog 200 m in between.",
+               Step(2, "work", distance_m=400, repeats=times, pace=p and p.intervals), Step(2, "recovery", distance_m=200, repeats=times))
+
+
+def _long(on: date, metres: int, finish: int, p: Paces | None) -> Run:
+    title = f"Long run {metres / 1000:g} km"
+    if not finish:
+        return Run(on, "long", metres, title, TALK, pace=p and p.easy)
+    return Run(on, "long", metres, f"{title}, last {finish / 1000:g} at race pace", "Easy until the last part. Then the pace of your race, if you feel good.",
+               [Step(1, "work", distance_m=metres - finish, pace=p.easy), Step(2, "work", distance_m=finish, pace=p.race)])
 
 
 def propose(w: Wishes, start: date) -> list[Run]:
@@ -137,14 +170,18 @@ def propose(w: Wishes, start: date) -> list[Run]:
             percent = 70 if left == 1 else 45                             # the race itself comes on top
         else:
             percent = 75 if i % 4 == 3 else 110 if i else 100
+        long_percent = 107 if percent == 110 and longest >= 10_000 else percent
         total = max(least, min(biggest * percent // 100, most_week))
         for k in range(n, 0, -1):                                         # as many runs as the distance is enough for
             part = {1: 100, 2: 55, 3: 60}.get(k, 45)
-            long_m = _down(min(max(least, longest * percent // 100), ceiling, total * part // 100, total - least * (k - 1)))
+            long_m = _down(min(max(least, longest * long_percent // 100), ceiling, total * part // 100, total - least * (k - 1)))
             if k == 1 or long_m >= least:
                 break
         long_m = long_m or least
-        hard = _hard(total, i) if is_hard and k >= 3 and not (race and left == 0) else None
+        finish = 0                                                        # how much of the long run is at race pace
+        if percent >= 100 and (i - i // 4) % 2 == 1 and is_hard and w.goal in ("half", "marathon") and w.paces and w.paces.race and long_m >= 8_000:
+            finish = min(8_000, max(2_000, _down(long_m * 0.2)))
+        hard = _hard(total, i, w, not finish) if is_hard and k >= 3 and not (race and left == 0) else None
         if hard and (hard.distance_m > long_m or total - long_m - hard.distance_m < least * (k - 2)):
             hard = None
         count = k - 1 - (hard is not None)
@@ -167,12 +204,13 @@ def propose(w: Wishes, start: date) -> list[Run]:
                 continue
             soon = race is not None and (left == 0 or (race - on).days < 5)
             if kind == "long" and not soon:
-                out.append(Run(on, "long", long_m, f"Long run {long_m / 1000:g} km", "Easy pace: you can talk the whole way."))
+                out.append(_long(on, long_m, finish, w.paces))
             elif kind == "hard" and hard and not soon:
                 out.append(Run(on, hard.run_kind, hard.distance_m, hard.title, hard.notes, hard.steps))
             else:
                 m = m or max(least, _down(long_m * 0.5))                  # a long or hard run too close to the race
-                out.append(Run(on, "easy", m, f"Easy run {m / 1000:g} km", "Easy pace: you can talk the whole way."))
+                out.append(Run(on, "easy", m, f"Easy run {m / 1000:g} km", TALK, pace=w.paces and w.paces.easy))
         if race and left == 0:
-            out.append(Run(race, "race", RACE_M[w.goal], {"5k": "5 km race", "10k": "10 km race", "half": "Half marathon", "marathon": "Marathon"}[w.goal]))
+            out.append(Run(race, "race", RACE_M[w.goal], {"5k": "5 km race", "10k": "10 km race", "half": "Half marathon", "marathon": "Marathon"}[w.goal],
+                           pace=w.paces and w.paces.race))
     return out

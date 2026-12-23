@@ -300,7 +300,8 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 | PUT, DELETE | `/runs/{id}` | |
 | GET, POST | `/planned` | The schedule (`from`, `to`). A planned run can have `steps` |
 | PUT, DELETE | `/planned/{id}` | |
-| GET | `/plan/runs` | Proposed runs from `start` on. Saves nothing |
+| GET | `/plan/runs` | Proposed runs from `start` on, with paces when there is a goal time or enough runs. Saves nothing |
+| GET | `/plan/goal` | The paces for a plan from `start` on, what they are based on, and if the goal time is within reach |
 | POST | `/planned/batch` | Save an accepted proposal, all or nothing. `replace_from` clears what Klift planned from that day and isn't done |
 | GET, POST | `/entries` | Lift entries (`from`, `to`, `exercise_id`, `limit`). Send `session_id`, or `performed_on` for that day's latest session |
 | GET, PUT, DELETE | `/entries/{id}` | |
