@@ -314,6 +314,8 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 | GET | `/bodyweight` | |
 | PUT, DELETE | `/bodyweight/{date}` | One weigh-in per day |
 | GET | `/export/lifts.csv` | All lift sets |
+| GET | `/export/all.json` | Everything stored about you, in one file |
+| DELETE | `/me/data` | Deletes everything stored about you, all or nothing. The sign-in stays |
 | POST | `/import/lifts.csv` | Add lifts from a CSV body (`Content-Type: text/csv`; `dry_run`, `create_missing`) |
 | DELETE | `/imports/{id}` | Undo one import |
 

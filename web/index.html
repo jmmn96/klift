@@ -241,6 +241,16 @@
     <div class="btns"><button class="go" id="imp-go" disabled>Import</button><button class="ghost" id="imp-close">Close</button></div>
     <div id="imp-last" class="btns" hidden><span class="mute" id="imp-last-t"></span><button class="ghost" id="imp-undo">Undo this import</button></div>
   </div>
+  <h3>Your data</h3>
+  <p class="mute">One file with everything Klift stores about you: lifts, WODs, runs, plans, routines, weigh-ins, your own exercises and settings.</p>
+  <div class="btns"><button id="d-all">Export everything (JSON)</button><button class="ghost" id="d-open" aria-expanded="false" aria-controls="d-del">Delete all my data</button></div>
+  <div id="d-del" class="card form" hidden>
+    <h3>Delete all my data</h3>
+    <p>This deletes every lift, WOD, run, plan, routine and weigh-in, your own exercises and your settings, for all your devices. It can't be undone. Export first if you may want it back.</p>
+    <p class="mute">Your sign-in stays, so you can start again. Backups still hold the data for up to 7 days.</p>
+    <label>Type DELETE to confirm<input id="d-word" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <div class="btns"><button id="d-go" disabled>Delete everything</button><button class="ghost" id="d-cancel">Cancel</button></div>
+  </div>
   <h3>Account</h3>
   <p class="mute" id="who"></p>
   <p class="mute">A copy of your log is kept on this device so it opens at once. Signing out deletes the copy.</p>

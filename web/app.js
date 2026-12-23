@@ -1102,13 +1102,36 @@ function saveFile(blob, name) {
   a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
-async function exportCsv() {
-  busy('#h-csv', true);
+async function exportFile(btn, path, name) {
+  busy(btn, true);
   try {
-    const t = await auth.token(), r = await fetch('/api/v1/export/lifts.csv', { headers: t ? { Authorization: 'Bearer ' + t } : {} });
+    const t = await auth.token(), r = await fetch('/api/v1/export/' + path, { headers: t ? { Authorization: 'Bearer ' + t } : {} });
     if (!r.ok) throw new Error('Export failed: ' + r.status);
-    saveFile(await r.blob(), `lifts-${today()}.csv`);
-  } catch (e) { toast(e.message); } finally { busy('#h-csv', false); }
+    saveFile(await r.blob(), name);
+  } catch (e) { toast(e.message); } finally { busy(btn, false); }
+}
+
+// ---------- YOUR DATA (ADR 0041) ----------
+function openDelete(on) {
+  $('#d-del').hidden = !on; $('#d-open').setAttribute('aria-expanded', String(on));
+  $('#d-word').value = ''; $('#d-go').disabled = true;
+  if (on) $('#d-word').focus();
+}
+async function deleteAll() {
+  busy('#d-go', true);
+  try { await api('/me/data', { method: 'DELETE' }); } catch (e) { toast(e.message); busy('#d-go', false); return; }
+  await dropCopy();
+  // the sign-in stays; everything else on this device goes: the open session, plans, half-typed lifts
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('klift.') && k !== 'klift.tokens') localStorage.removeItem(k); } catch { /* private mode */ }
+  location.replace('/');
+}
+function initData() {
+  $('#h-csv').onclick = () => exportFile('#h-csv', 'lifts.csv', `lifts-${today()}.csv`);
+  $('#d-all').onclick = () => exportFile('#d-all', 'all.json', `klift-${today()}.json`);
+  $('#d-open').onclick = () => openDelete($('#d-del').hidden);
+  $('#d-cancel').onclick = () => openDelete(false);
+  $('#d-word').oninput = e => { $('#d-go').disabled = e.target.value.trim().toUpperCase() !== 'DELETE'; };
+  $('#d-go').onclick = deleteAll;
 }
 
 // ---------- IMPORT (ADR 0015): preview first, then all or nothing, undo by import id ----------
@@ -1581,7 +1604,7 @@ function start() {
   restoreDraft();
   initLift(); initRoutines(); initWod(); initExercises(); initRecords(); initBody(); initRest();
   $('#h-q').oninput = renderHistory;
-  $('#h-csv').onclick = exportCsv;
+  initData();
   initImport();
   document.addEventListener('click', e => {
     const a = e.target.closest('[data-entry]'), b = e.target.closest('[data-result]'), c = e.target.closest('[data-ses]'), d = e.target.closest('[data-det]');

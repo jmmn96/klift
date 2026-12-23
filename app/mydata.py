@@ -1,0 +1,85 @@
+"""Everything stored about one user: to take away, and to delete (ADR 0041).
+
+Both follow the tables in app/models.py, so a new table with a `user_id` or an `owner_id` is included by itself.
+A table under another one needs a line in UNDER. tests/test_mydata.py compares both with the database.
+"""
+from __future__ import annotations
+
+import json
+from collections import defaultdict
+from datetime import date, datetime, timezone
+from decimal import Decimal
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from .models import Base, Exercise, LiftEntry, LiftSet, PlannedRunStep, PlannedWorkout, Routine, RoutineItem, RoutineSet, Wod
+
+FORMAT = 1   # raise it when the shape of the file changes
+_T = Base.metadata.tables
+# table: (its parent, the column that points there, the name of the list in the parent)
+UNDER = {
+    LiftSet.__tablename__: (LiftEntry.__tablename__, "entry_id", "sets"),
+    RoutineItem.__tablename__: (Routine.__tablename__, "routine_id", "items"),
+    RoutineSet.__tablename__: (RoutineItem.__tablename__, "item_id", "sets"),
+    PlannedRunStep.__tablename__: (PlannedWorkout.__tablename__, "workout_id", "steps"),
+}
+
+
+def owned() -> list[tuple]:
+    """(table, the column with the user), parents before what points at them."""
+    pairs = [(t, t.c.get("user_id", t.c.get("owner_id"))) for t in Base.metadata.sorted_tables]
+    return [(t, c) for t, c in pairs if c is not None]
+
+
+def _plain(v):
+    if isinstance(v, Decimal):
+        return float(v)
+    if isinstance(v, (date, datetime)):
+        return v.isoformat()
+    return str(v)
+
+
+def _under(db: Session, parent: str, ids) -> dict:
+    """{parent id: {"sets": [...]}} for the tables under `parent`. `ids` is a query, not a list: a log can be long."""
+    out: dict = defaultdict(dict)
+    for name, (above, key, label) in UNDER.items():
+        if above != parent:
+            continue
+        t = _T[name]
+        deeper = _under(db, name, select(t.c.id).where(t.c[key].in_(ids)))
+        for row in db.execute(select(t).where(t.c[key].in_(ids)).order_by(t.c[key], t.c.position)).mappings():
+            d = {k: v for k, v in row.items() if k not in ("id", key) and v is not None}
+            out[row[key]].setdefault(label, []).append(d | deeper.get(row["id"], {}))
+    return out
+
+
+def export(db: Session, user_id: str) -> bytes:
+    """One JSON document. Empty values are left out; an exercise or a WOD gets its name next to its id."""
+    names = {"exercise_id": dict(db.execute(select(Exercise.id, Exercise.name)).all()),
+             "wod_id": dict(db.execute(select(Wod.id, Wod.name)).all())}
+
+    def named(o):
+        if isinstance(o, dict):
+            for key, known in names.items():
+                if key in o:
+                    o[key.removesuffix("_id")] = known.get(o[key])
+            for v in o.values():
+                if isinstance(v, list):
+                    for x in v:
+                        named(x)
+        return o
+    doc: dict = {"klift_export": FORMAT, "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "units": "kg, m, s"}
+    for t, who in owned():
+        under = _under(db, t.name, select(t.c.id).where(who == user_id)) if "id" in t.c else {}
+        order = [t.c[k] for k in ("performed_on", "measured_on", "planned_on", "created_at") if k in t.c]
+        doc[t.name] = [named({k: v for k, v in row.items() if k != who.name and v is not None} | under.get(row.get("id"), {}))
+                       for row in db.execute(select(t).where(who == user_id).order_by(*order)).mappings()]
+    return json.dumps(doc, default=_plain, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def delete_all(db: Session, user_id: str) -> None:
+    """Every row of the user, what points at others first. The tables under them go along (ON DELETE CASCADE)."""
+    for t, who in reversed(owned()):
+        db.execute(delete(t).where(who == user_id))
+    db.commit()
