@@ -4,7 +4,7 @@ import logging
 import time
 from collections.abc import Iterator
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
@@ -48,6 +48,14 @@ def build_engine(url: str | None = None):
 
 engine = build_engine()
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
+
+
+@event.listens_for(Session, "after_begin")
+def _say_who(session: Session, _transaction, connection) -> None:
+    """Tell Postgres who is asking, for this transaction only (ADR 0039). A commit ends it and the next
+    transaction says it again, so a pooled connection never carries one user into another's request."""
+    if user_id := session.info.get("user_id"):
+        connection.execute(text("SELECT set_config('app.user_id', :id, true)"), {"id": user_id})
 
 
 def get_session() -> Iterator[Session]:

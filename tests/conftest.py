@@ -11,12 +11,23 @@ os.environ["AUTH_MODE"] = "dev"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import create_engine, text  # noqa: E402
+from sqlalchemy import create_engine, event, text  # noqa: E402
 
 from app import migrate  # noqa: E402
 from app.auth import User, current_user  # noqa: E402
 from app.config import settings  # noqa: E402
+from app.db import engine  # noqa: E402
 from app.main import app  # noqa: E402
+
+
+APP_ROLE = "klift_app_tests"
+
+
+@event.listens_for(engine, "connect")
+def _limited_role(dbapi_conn, _record):
+    """The API runs with the same limited role as in AWS, not as the owner of the tables (ADR 0003, 0039)."""
+    dbapi_conn.execute(f"SET ROLE {APP_ROLE}")
+    dbapi_conn.commit()
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -25,7 +36,7 @@ def fresh_schema():
     with eng.begin() as conn:
         conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
     eng.dispose()
-    migrate.run()
+    migrate.run(app_role=APP_ROLE)
     yield
 
 

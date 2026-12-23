@@ -26,8 +26,16 @@ from .schemas import (Bests, BodyweightIn, BodyweightOut, EntryIn, EntryOut, Exe
                       WodResultOut)
 
 router = APIRouter(prefix="/api/v1")
-Db = Annotated[Session, Depends(get_session)]
 Me_ = Annotated[User, Depends(current_user)]
+
+
+def user_session(user: Me_, db: Annotated[Session, Depends(get_session)]) -> Session:
+    """The database as the signed-in user (ADR 0039). Every route uses this one, never get_session."""
+    db.info["user_id"] = user.id
+    return db
+
+
+Db = Annotated[Session, Depends(user_session)]
 From = Annotated[date | None, Query(alias="from")]
 To = Annotated[date | None, Query(alias="to")]
 Limit = Annotated[int, Query(ge=1, le=2000)]

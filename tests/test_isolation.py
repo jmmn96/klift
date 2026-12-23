@@ -1,0 +1,156 @@
+"""No route may give or change another user's data (ADR 0039).
+
+The routes come from the API itself. A new route without a case here fails `test_every_route_has_a_case`.
+"""
+import re
+import uuid
+from dataclasses import replace
+
+import pytest
+from sqlalchemy import create_engine, text
+
+from app import auth
+from app.config import settings
+from app.db import SessionLocal
+from app.main import app
+
+P = "/api/v1"
+MARK = "ALICE-ONLY"
+DAY = "2026-12-01"
+CSV = {"content-type": "text/csv"}
+NO_ID = [None]   # a route that takes nothing from the caller that could point at someone else
+
+
+def ok(r):
+    assert r.status_code < 300, (r.status_code, r.text)
+    return r.json() if r.content else None
+
+
+def routes() -> list[tuple[str, str]]:
+    paths = app.openapi()["paths"]
+    return [(m.upper(), p.removeprefix(P)) for p, ops in paths.items() if p.startswith(P) for m in ops]
+
+
+def fill(client) -> dict:
+    """One of everything, with MARK in every text."""
+    ex = ok(client.post(f"{P}/exercises", json={"name": f"{MARK} lift"}))["id"]
+    wod = ok(client.post(f"{P}/wods", json={"name": f"{MARK} wod", "score_type": "time", "description": MARK}))["id"]
+    ses = ok(client.post(f"{P}/sessions", json={"performed_on": DAY, "title": MARK, "notes": MARK}))["id"]
+    entry = ok(client.post(f"{P}/entries", json={"session_id": ses, "exercise_id": ex, "notes": MARK,
+                                                 "sets": [{"weight_kg": 77.25, "reps": 3}]}))["id"]
+    result = ok(client.post(f"{P}/wod-results", json={"session_id": ses, "wod_id": wod, "time_s": 100, "notes": MARK}))["id"]
+    routine = ok(client.post(f"{P}/routines", json={"name": MARK, "items": [{"exercise_id": ex, "sets": [{"reps": 2}]}]}))["id"]
+    run = ok(client.post(f"{P}/runs", json={"performed_on": DAY, "distance_m": 5000, "duration_s": 1500, "notes": MARK,
+                                            "source": "health", "external_id": "run-1"}))["id"]
+    planned = ok(client.post(f"{P}/planned", json={"planned_on": "2026-12-28", "kind": "gym", "title": MARK, "routine_id": routine}))["id"]
+    ok(client.post(f"{P}/planned", json={"planned_on": "2026-12-29", "kind": "run", "title": MARK, "source": "klift",
+                                         "steps": [{"block": 1, "kind": "work", "distance_m": 1000}]}))
+    ok(client.put(f"{P}/bodyweight/{DAY}", json={"weight_kg": 81.5}))
+    ok(client.put(f"{P}/settings", json={"rest_s": 200}))
+    ok(client.put(f"{P}/exercises/{ex}/rest", json={"rest_s": 99}))
+    ok(client.put(f"{P}/profile", json={"level": "runs", "runs_per_week": 3, "gym_days": [1]}))
+    imported = ok(client.post(f"{P}/import/lifts.csv?create_missing=true", headers=CSV,
+                              content=f"date,exercise,weight_kg,reps\n2026-11-01,{MARK} imported,50,5\n"))["import_id"]
+    return {"exercise_id": ex, "wod_id": wod, "session_id": ses, "entry_id": entry, "result_id": result, "routine_id": routine,
+            "run_id": run, "planned_id": planned, "import_id": imported, "measured_on": DAY}
+
+
+def cases(a: dict, mine: int) -> dict[tuple[str, str], list]:
+    """What the other user sends to each route: Alice's ids (`a`) in the body too. `mine` is their own exercise."""
+    one = [{"weight_kg": 1, "reps": 1}]
+    gym = {"planned_on": "2026-12-28", "kind": "gym", "routine_id": a["routine_id"]}
+    free = {"planned_on": "2026-12-28", "kind": "other"}
+    reps = {"performed_on": DAY, "title": "x", "score_type": "reps", "reps": 1}
+    return {
+        ("POST", "/entries"): [{"session_id": a["session_id"], "exercise_id": mine, "sets": one},
+                               {"performed_on": DAY, "exercise_id": a["exercise_id"], "sets": one}],
+        ("PUT", "/entries/{entry_id}"): [{"session_id": a["session_id"], "exercise_id": mine, "sets": one},
+                                         {"performed_on": DAY, "exercise_id": mine, "sets": one}],
+        ("POST", "/wod-results"): [{**reps, "session_id": a["session_id"]}, {"performed_on": DAY, "wod_id": a["wod_id"], "time_s": 9}],
+        ("PUT", "/wod-results/{result_id}"): [reps],
+        ("POST", "/routines"): [{"name": "x", "items": [{"exercise_id": a["exercise_id"]}]},
+                                {"name": "x", "items": [{"wod_id": a["wod_id"]}]}],
+        ("PUT", "/routines/{routine_id}"): [{"name": "x", "items": [{"exercise_id": mine}]}],
+        ("POST", "/planned"): [gym, free],
+        ("PUT", "/planned/{planned_id}"): [free],
+        ("POST", "/planned/batch"): [{"replace_from": "2020-01-01", "workouts": [free]}, {"workouts": [gym]}],
+        ("POST", "/sessions"): [{"performed_on": DAY}],
+        ("PUT", "/sessions/{session_id}"): [{"performed_on": "2026-01-01", "title": "x"}],
+        ("POST", "/runs"): [{"performed_on": DAY, "distance_m": 1, "duration_s": 1, "source": "health", "external_id": "run-1"}],
+        ("PUT", "/runs/{run_id}"): [{"performed_on": DAY, "distance_m": 1, "duration_s": 1}],
+        ("POST", "/exercises"): [{"name": "Bob lift 2"}],
+        ("PUT", "/exercises/{exercise_id}/muscles"): [{"primary_muscles": []}],
+        ("PUT", "/exercises/{exercise_id}/rest"): [{"rest_s": 5}],
+        ("POST", "/wods"): [{"name": "Bob wod", "score_type": "reps"}],
+        ("PUT", "/bodyweight/{measured_on}"): [{"weight_kg": 60}],
+        ("PUT", "/settings"): [{"rest_s": 1}],
+        ("PUT", "/profile"): [{"level": "runs", "runs_per_week": 2}],
+        ("POST", "/import/lifts.csv"): ["date,exercise,weight_kg,reps\n2026-11-01,Bob lift,50,5\n"],
+    }
+
+
+def rows_of(user: str) -> dict[str, list[str]]:
+    """Everything stored for a user, read as the owner of the tables."""
+    under = {"lift_sets": ("lift_entries", "entry_id"), "routine_items": ("routines", "routine_id"),
+             "planned_run_steps": ("planned_workouts", "workout_id")}
+    out, eng = {}, create_engine(settings.database_url)
+    with eng.connect() as c:
+        owned = c.execute(text("SELECT table_name, column_name FROM information_schema.columns "
+                               "WHERE table_schema = 'public' AND column_name IN ('user_id', 'owner_id')")).all()
+        for table, column in owned:
+            out[table] = c.execute(text(f"SELECT to_jsonb(x)::text FROM {table} x WHERE {column} = :u ORDER BY 1"), {"u": user}).scalars().all()
+        for table, (parent, key) in under.items():
+            out[table] = c.execute(text(f"SELECT to_jsonb(x)::text FROM {table} x JOIN {parent} p ON p.id = x.{key} "
+                                        "WHERE p.user_id = :u ORDER BY 1"), {"u": user}).scalars().all()
+        out["routine_sets"] = c.execute(text(
+            "SELECT to_jsonb(x)::text FROM routine_sets x JOIN routine_items i ON i.id = x.item_id "
+            "JOIN routines p ON p.id = i.routine_id WHERE p.user_id = :u ORDER BY 1"), {"u": user}).scalars().all()
+    eng.dispose()
+    return out
+
+
+def test_every_route_has_a_case():
+    ids = {"exercise_id": 1, "wod_id": 1, **{k: str(uuid.uuid4()) for k in ("session_id", "routine_id")}}
+    known = cases(ids, 1)
+    missing = [r for r in routes() if r[0] in ("POST", "PUT", "PATCH") and r not in known]
+    assert not missing, f"add these routes to cases() in {__file__}: {missing}"
+
+
+def test_no_route_reaches_another_users_data(client, as_user):
+    as_user("iso_alice")
+    a = fill(client)
+    before = rows_of("iso_alice")
+    assert all(before.values()), [t for t, rows in before.items() if not rows]   # fill() covers every table
+    as_user("iso_bob")
+    mine = ok(client.post(f"{P}/exercises", json={"name": "Bob lift"}))["id"]
+    known = cases(a, mine)
+    for method, path in routes():
+        url = P + re.sub(r"\{(\w+)\}", lambda m: str(a[m[1]]), path)
+        for body in known.get((method, path), NO_ID):
+            if isinstance(body, str):
+                r = client.request(method, url, content=body, headers=CSV)
+            else:
+                r = client.request(method, url, json=body, params={"start": "2026-12-28"} if path.startswith("/plan/") else None)
+            assert r.status_code < 500, (method, path, r.text)
+            assert MARK not in r.text, (method, path, r.text[:300])   # Bob never sends it, so it can only be Alice's
+            assert rows_of("iso_alice") == before, (method, path, body)
+
+
+def test_postgres_knows_who_asks_and_forgets_it_at_the_end():
+    """Transaction by transaction: a pooled connection must not carry one user into another's request."""
+    who = text("SELECT nullif(current_setting('app.user_id', true), '')")
+    with SessionLocal() as s:
+        s.info["user_id"] = "iso_one"
+        assert s.scalar(who) == "iso_one"
+        s.commit()
+        assert s.scalar(who) == "iso_one"          # said again after a commit
+    with SessionLocal() as s:                      # the same connection, from the pool
+        assert s.scalar(who) is None
+
+
+@pytest.mark.parametrize("method,path", [r for r in routes() if r[1] != "/config"])
+def test_every_route_needs_a_token(client, monkeypatch, method, path):
+    monkeypatch.setattr(auth, "settings", replace(auth.settings, auth_mode="oidc"))
+    ids = {"measured_on": DAY, "exercise_id": "1", "wod_id": "1"}
+    url = P + re.sub(r"\{(\w+)\}", lambda m: ids.get(m[1]) or str(uuid.uuid4()), path)
+    assert client.request(method, url, json={}).status_code == 401
