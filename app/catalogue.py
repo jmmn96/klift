@@ -150,6 +150,11 @@ _E: list[tuple[str, str, str, bool, list[str]]] = [
     ("Clamshell", "Single leg", BW, True, []),
     ("Glute bridge", "Single leg", BW, False, []),
     ("Single-leg glute bridge", "Single leg", BW, True, []),
+    # --- Leg machines --------------------------------------------------------------
+    ("Leg press", "Leg machines", M, False, ["leg press machine", "45-degree leg press", "sled leg press"]),
+    ("Leg extension", "Leg machines", M, False, ["leg extension machine", "quad extension", "knee extension"]),
+    ("Leg curl", "Leg machines", M, False, ["hamstring curl", "lying leg curl", "seated leg curl", "leg curl machine"]),
+    ("Calf raise", "Leg machines", M, False, ["standing calf raise", "calf raise machine", "heel raise"]),
     # --- Press & push ------------------------------------------------------------
     ("Bench press", "Press", B, False, []),
     ("Close-grip bench press", "Press", B, False, ["CGBP"]),
