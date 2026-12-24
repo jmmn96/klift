@@ -397,7 +397,7 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
 | POST | `/import/lifts.csv` | Add lifts from a CSV body (`Content-Type: text/csv`; `dry_run`, `create_missing`) |
 | DELETE | `/imports/{id}` | Undo one import |
 
-While the database wakes, a request can get a 503 with `Retry-After`: nothing was read or saved, so send it again.
+While the database wakes, a request can get a 503 with `Retry-After`: nothing was read or saved, so send it again. A deploy waits up to two minutes for it.
 A value that can't be stored gives 422. An account that is full (`app/limits.py`, far above real use) gives 409 for new rows.
 
 Local dev (`AUTH_MODE=dev`) also serves Swagger UI at `/api/docs`; AWS does not (ADR 0017).
