@@ -22,7 +22,19 @@
   <a class="ibtn" id="set-open" href="#settings" aria-label="Settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></a></div></div></header>
 <p id="sync" class="sync" role="status" hidden></p>
 
-<div id="gate" class="gate" hidden><h2>Sign in to your log</h2><p class="mute">Your lifts, WODs and weigh-ins are private to your account.</p><button class="go" id="signin">Sign in</button></div>
+<div id="gate" class="gate" hidden><h2>Sign in to your log</h2><p class="mute">Your lifts, WODs and weigh-ins are private to your account.</p><button class="go" id="signin">Sign in</button>
+  <p class="mute">For people of 16 or older in the UK and Spain. <a href="/privacy.html">Privacy notice</a></p></div>
+
+<!-- PRIVACY NOTICE (ADR 0043): before the first log opens, and again when the notice changes -->
+<form id="agree" class="wrap pad form agree" hidden>
+  <h2>Before you start</h2>
+  <p>Klift keeps what you log: lifts, WODs, runs, plans, weigh-ins, and heart rate if you add it. Other users never see it. You can export or delete all of it at any time.</p>
+  <p><a href="/privacy.html" target="_blank" rel="noopener">Read the privacy notice</a> (<a href="/privacy.html#es" target="_blank" rel="noopener" lang="es">en español</a>)</p>
+  <label class="chk"><input type="checkbox" id="ag-who">I am 16 or older, and I live in the United Kingdom or Spain</label>
+  <label class="chk"><input type="checkbox" id="ag-health">I agree that Klift stores my training, bodyweight and heart rate. They can say something about my health</label>
+  <p class="err" id="ag-err" role="alert" hidden></p>
+  <div class="btns"><button class="go" id="ag-go" disabled>Agree and open my log</button><button type="button" class="ghost" id="ag-no">Not now</button></div>
+</form>
 <p id="boot" class="wrap pad mute">Loading your log…</p>
 
 <main id="app" hidden>
@@ -242,12 +254,13 @@
     <div id="imp-last" class="btns" hidden><span class="mute" id="imp-last-t"></span><button class="ghost" id="imp-undo">Undo this import</button></div>
   </div>
   <h3>Your data</h3>
+  <p class="mute">What Klift stores, why and for how long: <a href="/privacy.html">privacy notice</a>.</p>
   <p class="mute">One file with everything Klift stores about you: lifts, WODs, runs, plans, routines, weigh-ins, your own exercises and settings.</p>
   <div class="btns"><button id="d-all">Export everything (JSON)</button><button class="ghost" id="d-open" aria-expanded="false" aria-controls="d-del">Delete all my data</button></div>
   <div id="d-del" class="card form" hidden>
     <h3>Delete all my data</h3>
     <p>This deletes every lift, WOD, run, plan, routine and weigh-in, your own exercises and your settings, for all your devices. It can't be undone. Export first if you may want it back.</p>
-    <p class="mute">Your sign-in stays, so you can start again. Backups still hold the data for up to 7 days.</p>
+    <p class="mute">Your sign-in stays, so you can start again: Klift then asks you to agree to the privacy notice once more. Backups still hold the data for up to 7 days.</p>
     <label>Type DELETE to confirm<input id="d-word" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
     <div class="btns"><button id="d-go" disabled>Delete everything</button><button class="ghost" id="d-cancel">Cancel</button></div>
   </div>

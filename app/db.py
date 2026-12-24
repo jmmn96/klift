@@ -21,7 +21,7 @@ class DatabaseAsleep(Exception):
 
 def build_engine(url: str | None = None):
     url = url or settings.database_url
-    kwargs: dict = {}
+    kwargs: dict = {"hide_parameters": True}  # an error in the logs must not carry someone's training (ADR 0043)
     if settings.db_pool == "null":
         kwargs["poolclass"] = NullPool  # no idle connections, so a paused Aurora can stay paused
     else:

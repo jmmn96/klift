@@ -15,7 +15,6 @@ BREAKS = {
     "changes a type": r"\bALTER\s+(COLUMN\s+)?\w+\s+(SET\s+DATA\s+)?TYPE\b",
     "refuses empty values that were fine": r"\bSET\s+NOT\s+NULL\b",
     "deletes rows": r"\b(DELETE\s+FROM|TRUNCATE)\b",
-    "hides rows from code that doesn't know": r"\bENABLE\s+ROW\s+LEVEL\s+SECURITY\b",
     "takes a permission away": r"\bREVOKE\b",
     "adds a column that old code can't fill": r"\bADD\s+COLUMN\s+(?:(?!\bADD\s+COLUMN\b|\bDEFAULT\b)[^,;])*\bNOT\s+NULL\b(?:(?!\bDEFAULT\b)[^,;])*(?=[,;])",
 }
@@ -23,7 +22,12 @@ BREAKS = {
 
 def breaks(sql: str) -> list[str]:
     code = re.sub(r"--[^\n]*", "", sql)
-    return [what for what, pattern in BREAKS.items() if re.search(pattern, code, re.I)]
+    found = [what for what, pattern in BREAKS.items() if re.search(pattern, code, re.I)]
+    new = {t.lower() for t in re.findall(r"\bCREATE\s+TABLE\s+(\w+)", code, re.I)}
+    walled = re.findall(r"\bALTER\s+TABLE\s+(\w+)\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY\b", code, re.I)
+    if any(t.lower() not in new for t in walled):   # old code doesn't know a table made in this file
+        found.append("hides rows from code that doesn't know")
+    return found
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)
@@ -41,6 +45,8 @@ def test_numbers_are_unique_and_without_gaps():
     ("ALTER TABLE runs ALTER COLUMN kind TYPE integer;", 1), ("ALTER TABLE runs ALTER notes SET NOT NULL;", 1),
     ("ALTER TABLE runs ADD COLUMN shoes text NOT NULL;", 1), ("ALTER TABLE runs ADD COLUMN shoes text NOT NULL CHECK (shoes <> '');", 1),
     ("ALTER TABLE runs ADD COLUMN shoes text NOT NULL DEFAULT '';", 0), ("ALTER TABLE runs ADD COLUMN shoes text;", 0),
+    ("ALTER TABLE runs ENABLE ROW LEVEL SECURITY;", 1), ("CREATE TABLE a (id int); ALTER TABLE runs ENABLE ROW LEVEL SECURITY;", 1),
+    ("CREATE TABLE shoes (id int); ALTER TABLE shoes ENABLE ROW LEVEL SECURITY;", 0),
     ("-- DROP TABLE runs\nCREATE TABLE shoes (id int NOT NULL, run uuid REFERENCES runs (id) ON DELETE CASCADE);", 0),
 ])
 def test_the_check_itself(sql, found):

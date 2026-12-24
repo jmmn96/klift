@@ -72,7 +72,7 @@ def export(db: Session, user_id: str) -> bytes:
     doc: dict = {"klift_export": FORMAT, "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "units": "kg, m, s"}
     for t, who in owned():
         under = _under(db, t.name, select(t.c.id).where(who == user_id)) if "id" in t.c else {}
-        order = [t.c[k] for k in ("performed_on", "measured_on", "planned_on", "created_at") if k in t.c]
+        order = [t.c[k] for k in ("performed_on", "measured_on", "planned_on", "created_at", "agreed_at") if k in t.c]
         doc[t.name] = [named({k: v for k, v in row.items() if k != who.name and v is not None} | under.get(row.get("id"), {}))
                        for row in db.execute(select(t).where(who == user_id).order_by(*order)).mappings()]
     return json.dumps(doc, default=_plain, ensure_ascii=False, separators=(",", ":")).encode()

@@ -18,6 +18,7 @@ P = "/api/v1"
 MARK = "ALICE-ONLY"
 DAY = "2026-12-01"
 CSV = {"content-type": "text/csv"}
+AGREE = {"version": 1, "old_enough": True, "in_offered_country": True, "health_data": True}
 NO_ID = [None]   # a route that takes nothing from the caller that could point at someone else
 
 
@@ -47,6 +48,7 @@ def fill(client) -> dict:
     ok(client.post(f"{P}/planned", json={"planned_on": "2026-12-29", "kind": "run", "title": MARK, "source": "klift",
                                          "steps": [{"block": 1, "kind": "work", "distance_m": 1000}]}))
     ok(client.put(f"{P}/bodyweight/{DAY}", json={"weight_kg": 81.5}))
+    ok(client.put(f"{P}/consent", json=AGREE))
     ok(client.put(f"{P}/settings", json={"rest_s": 200}))
     ok(client.put(f"{P}/exercises/{ex}/rest", json={"rest_s": 99}))
     ok(client.put(f"{P}/profile", json={"level": "runs", "runs_per_week": 3, "gym_days": [1]}))
@@ -85,6 +87,7 @@ def cases(a: dict, mine: int) -> dict[tuple[str, str], list]:
         ("POST", "/wods"): [{"name": "Bob wod", "score_type": "reps"}],
         ("PUT", "/bodyweight/{measured_on}"): [{"weight_kg": 60}],
         ("PUT", "/settings"): [{"rest_s": 1}],
+        ("PUT", "/consent"): [AGREE],
         ("PUT", "/profile"): [{"level": "runs", "runs_per_week": 2}],
         ("POST", "/import/lifts.csv"): ["date,exercise,weight_kg,reps\n2026-11-01,Bob lift,50,5\n"],
     }

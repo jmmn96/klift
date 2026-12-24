@@ -275,6 +275,20 @@ class Me(BaseModel):
     auth_mode: str
 
 
+class ConsentIn(BaseModel):
+    """All three have to be true: there is no way to agree by leaving something out."""
+    version: int                          # the notice the user read
+    old_enough: Literal[True]             # 16 or older
+    in_offered_country: Literal[True]     # the United Kingdom or Spain
+    health_data: Literal[True]            # may store training, bodyweight and heart rate
+
+
+class ConsentOut(BaseModel):
+    version: int                          # the notice as it is now
+    agreed: int | None                    # the newest version agreed to; 0 = an account from before the notice, null = a new account
+    needed: bool                          # true: ask before opening the log
+
+
 class SettingsIn(BaseModel):
     """PUT /settings changes only the fields it is sent."""
     body_type: BodyType | None = None
