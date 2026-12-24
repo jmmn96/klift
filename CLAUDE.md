@@ -28,6 +28,7 @@ Klift is being opened to other people, in the UK and Spain (#51). The owner deci
 way to sign up at first. **AWS settings (Terraform) change only after the owner says so**; merging code is fine.
 
 1. The AWS side for more users (#97), before anyone is invited.
+   Metrics, alarms and dashboards (#111): **the owner writes this Terraform himself**. Help when asked, don't write it.
 2. Delete the whole account, sign-in included (#95). Then the same in the iPhone app, which also has to ask for consent (klift-ios #42, #31).
 3. Sign in with Apple (#106).
 4. Open findings of the repo review: F6 (ADR 0001 omits DSQL/DynamoDB), F9 (make TOTP MFA required; Apple accounts don't use it). Then
@@ -130,6 +131,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   only file with personal data (the owner's name and contact address).
 - 0044: iPhone only: Progress compares the heaviest set with the best of at least as many reps ten weeks ago (real records, never estimates). Weight × reps
   ("Work per week") is only on the lift's own screen and is never called a record.
+- 0045: `app/request_log.py` writes one JSON line per request: route pattern, status, time, database wait. Never an id, address, user or value in it.
+  Metric filters read the fields: add, never rename. The app makes no metrics itself, and monitoring never touches the database. No Prometheus server.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

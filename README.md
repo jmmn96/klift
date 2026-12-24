@@ -230,6 +230,39 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 - **Change Terraform locally**: `cd infra/app && cp backend.hcl.example backend.hcl` (set the bucket), then `terraform init -backend-config=backend.hcl` and `terraform plan -var image_tag=<live sha> -var admin_email=<you>`.
 - **Tear down**: set `deletion_protection = false` on the Aurora cluster and `deletion_protection = "INACTIVE"` on the user pool, apply, then `terraform destroy`. A final DB snapshot is kept. Then destroy `infra/bootstrap`. Empty the ECR repo and the state bucket first.
 
+### Request log
+
+The API writes one line of JSON per request (`app/request_log.py`, ADR 0045):
+
+```json
+{"event":"request","method":"GET","route":"/api/v1/bootstrap","status":200,"ms":812.4,"bytes":2082927,"cold":true,"db_connects":1,"db_connect_ms":41.2,"request_id":"…"}
+```
+
+| Field | |
+|---|---|
+| `route` | The pattern, such as `/api/v1/entries/{entry_id}`. `static` is a file of the web app, `unknown` an address that doesn't exist |
+| `status`, `ms`, `bytes` | The answer, how long it took in the app, and its size. Lambda sends 6 MB at most |
+| `cold` | The first request of a new copy of the function. The start itself is not in `ms`; it is `Init Duration` in Lambda's `REPORT` line |
+| `db_connects`, `db_connect_ms` | Connections made to the database, and the time that took together. Left out when there were none. Over 2,000 ms the database was waking; without `db_connects` it didn't wake in time (503) |
+| `error` | The kind of an unexpected fault. The details are in the other lines with the same `request_id` |
+
+Requests that API Gateway or Lambda refuses never reach the app, so they are only in AWS's own metrics. Never add an id, an address or a value of a user.
+
+In CloudWatch, Logs Insights, on `/aws/lambda/klift-api`:
+
+```
+filter event = "request" | stats count(*) as requests, pct(ms, 95) as p95, max(ms) as slowest, sum(status >= 500) as faults by route | sort requests desc
+filter event = "request" and db_connect_ms > 2000 | fields @timestamp, route, status, db_connect_ms | sort @timestamp desc
+```
+
+Patterns for metric filters, tested with `aws logs test-metric-filter`:
+
+| Counts | Pattern |
+|---|---|
+| Faults in the app | `{ $.event = "request" && $.status = 500 }` |
+| The database didn't wake in time | `{ $.event = "request" && $.status = 503 && $.db_connect_ms > 0 }` |
+| The database woke, and someone waited | `{ $.event = "request" && $.db_connects > 0 && $.db_connect_ms > 2000 }` |
+
 ### Restore the database
 
 **Not rehearsed yet (#97).** Written from the AWS CLI's own help, so read each step before you run it. Aurora keeps 7 days (ADR 0013), and
