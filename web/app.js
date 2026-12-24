@@ -5,6 +5,7 @@ import { pcls, plates, barHtml, samePlates, stack } from './plates.js';
 import { rmBest, newRecord, addToBests, showRecord, recordImage } from './record.js';
 import { readLog, saveLog, clearLog } from './cache.js';
 import { planSets, linesOf, lineTxt } from './routine.js';
+import { CHOICES, muscleIn, byMuscle } from './find.js';
 import { moveOf, drawMove } from './moves.js';
 
 // ---------- helpers ------------------------------------------------------------
@@ -490,7 +491,7 @@ function renderRecent() {
 function renderLiftForm() {
   $('#l-pickbox').hidden = !E.pick; $('#l-main').hidden = E.pick || !L.ex;
   $('#l-edh').textContent = L.ex ? 'Change exercise' : 'Add lift';
-  $('#l-q').value = ''; $('#l-new').hidden = true; hideList();
+  $('#l-q').value = $('#l-qm').value = ''; $('#l-new').hidden = true; hideList();
   if (!L.ex) return;
   $('#l-ex').textContent = L.ex.name;
   $('#l-notes').value = L.notes;
@@ -534,9 +535,14 @@ function search(q, max = 12) {
   return out.sort((a, b) => a[0] - b[0] || (S.use.get(b[1].id) || 0) - (S.use.get(a[1].id) || 0) || a[1].name.length - b[1].name.length)
     .slice(0, max).map(x => x[1]);
 }
-function exOptions(q) {
-  const m = search(q);
-  return m.map(e => `<button role="option" data-ex="${e.id}">${esc(e.name)}<span>${esc(e.category)}</span></button>`).join('') +
+const choice = sel => CHOICES[$(sel).value] || null;  // the muscle chosen in a select; none for "Any muscle"
+/** Exercises by name, then by the muscle in the text (#123). With a chosen muscle: only its exercises. */
+function exOptions(q, chosen = null) {
+  const m = chosen && !q ? [] : search(q, chosen ? Infinity : 12), c = chosen || muscleIn(q);
+  const opt = e => `<button role="option" data-ex="${e.id}">${esc(e.name)}<span>${esc(e.category)}</span></button>`;
+  const by = c && byMuscle(chosen && q ? m : S.ex, c, S.use, new Set(chosen ? [] : m.map(e => e.id)));
+  const part = (t, l) => (l.length ? `<div role="group" aria-label="${esc(t)}"><p class="lh" aria-hidden="true">${esc(t)}</p>${l.map(opt).join('')}</div>` : '');
+  return (chosen ? '' : m.map(opt).join('')) + (by ? part(`Mainly ${c.name.toLowerCase()}`, by.main) + part(`Also works ${c.name.toLowerCase()}`, by.also) : '') +
     (q && !m.some(e => norm(e.name) === norm(q)) ? `<button class="new" data-new="1">+ Create “${esc(q)}”</button>` : '');
 }
 let newEx = { name: '', then: null };
@@ -545,7 +551,7 @@ function askNewEx(name, box, then) {
   box.append($('#l-new')); musPicker($('#l-new-mus'), newMus); $('#l-new').hidden = false;
 }
 function showList() {
-  const h = exOptions($('#l-q').value.trim()), list = $('#l-list'); list.innerHTML = h; list.hidden = !h;
+  const h = exOptions($('#l-q').value.trim(), choice('#l-qm')), list = $('#l-list'); list.innerHTML = h; list.hidden = !h;
   $('#l-q').setAttribute('aria-expanded', String(!!h));
 }
 function hideList() { $('#l-list').hidden = true; $('#l-q').setAttribute('aria-expanded', 'false'); }
@@ -672,7 +678,9 @@ function initLift() {
   const q = $('#l-q');
   q.oninput = showList;
   q.onfocus = showList;
-  q.onblur = () => setTimeout(hideList, 150);
+  q.onblur = () => setTimeout(() => { if (document.activeElement !== $('#l-qm')) hideList(); }, 150);
+  $('#l-qm').onchange = showList;
+  $('#l-qm').onblur = () => setTimeout(() => { if (document.activeElement !== q) hideList(); }, 150);
   q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#l-list [data-ex]')?.click(); } if (e.key === 'Escape') hideList(); };
   $('#l-list').addEventListener('mousedown', e => e.preventDefault());
   $('#l-list').onclick = e => {
@@ -840,7 +848,7 @@ function openRoutine() {
   $('#v-routine').hidden = false;
   R = draft || { key, id: saved?.id || null, name: saved?.name || '', items: saved ? routineItems(saved).map(x => (x.wod ? x : { ex: x.ex, lines: x.lines.map(lineIn) })) : [] };
   $('#rt-h').textContent = R.id ? 'Edit routine' : 'New routine'; $('#rt-del').hidden = !R.id;
-  $('#rt-name').value = R.name; $('#rt-q').value = ''; $('#rt-list').hidden = true; $('#l-new').hidden = true;
+  $('#rt-name').value = R.name; $('#rt-q').value = $('#rt-qm').value = ''; $('#rt-list').hidden = true; $('#l-new').hidden = true;
   renderRtItems();
 }
 function renderRtItems() {
@@ -859,11 +867,12 @@ function renderRtItems() {
 function addToRoutine(x) {
   if (x.ex) { const last = lastBefore(x.ex); x.lines = last ? linesOf(last.sets).map(lineIn) : [{ n: '3', r: '5', w: '', wu: false }]; }
   R.items.push(x); keepDraft(); renderRtItems();
-  $('#rt-q').value = ''; $('#rt-list').hidden = true; $('#rt-q').setAttribute('aria-expanded', 'false');
+  $('#rt-q').value = $('#rt-qm').value = ''; $('#rt-list').hidden = true; $('#rt-q').setAttribute('aria-expanded', 'false');
 }
 function showRtList() {
   const q = $('#rt-q').value.trim(), n = norm(q), ws = n ? S.wods.filter(w => norm(w.name).includes(n)).slice(0, 4) : [];
-  const h = ws.map(w => `<button role="option" data-wodid="${w.id}">${esc(w.name)}<span>WOD</span></button>`), ex = exOptions(q);
+  const chosen = choice('#rt-qm');
+  const h = chosen ? [] : ws.map(w => `<button role="option" data-wodid="${w.id}">${esc(w.name)}<span>WOD</span></button>`), ex = exOptions(q, chosen);
   const list = $('#rt-list'); list.innerHTML = ws.some(w => norm(w.name).startsWith(n)) ? h.join('') + ex : ex + h.join('');
   list.hidden = !list.innerHTML; $('#rt-q').setAttribute('aria-expanded', String(!list.hidden));
 }
@@ -918,7 +927,8 @@ function initRoutines() {
   $('#rt-name').oninput = e => { R.name = e.target.value; keepDraft(); };
   const q = $('#rt-q'), list = $('#rt-list');
   q.oninput = q.onfocus = showRtList;
-  q.onblur = () => setTimeout(() => { list.hidden = true; q.setAttribute('aria-expanded', 'false'); }, 150);
+  const away = other => () => setTimeout(() => { if (document.activeElement !== other) { list.hidden = true; q.setAttribute('aria-expanded', 'false'); } }, 150);
+  q.onblur = away($('#rt-qm')); $('#rt-qm').onblur = away(q); $('#rt-qm').onchange = showRtList;
   q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); list.querySelector('[data-ex],[data-wodid]')?.click(); } if (e.key === 'Escape') list.hidden = true; };
   list.addEventListener('mousedown', e => e.preventDefault());
   list.onclick = e => {
@@ -1253,14 +1263,18 @@ function renderExercises() {
 function renderExList() {
   const cats = [...new Set(S.ex.map(e => e.category))].sort((a, b) => groupAt(a) - groupAt(b) || a.localeCompare(b)), q = $('#x-q').value.trim();
   if (!cats.includes(X.cat)) X.cat = '';
-  $('#x-cats').hidden = !!q;  // a search looks in every group
+  const only = choice('#x-mus'), c = only || muscleIn(q);
+  $('#x-cats').hidden = !!q || !!only;  // a search looks in every group
   $('#x-cats').innerHTML = ['', ...cats].map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === X.cat}">${esc(c || 'All')}</button>`).join('');
   const row = e => {
     const m = heaviest(S.bests[e.id]?.rep_maxes || []);
     return `<a class="entry" href="#exercises/${e.id}"><b>${esc(e.name)}</b><span class="r">${m ? `${kg(m.weight_kg)} kg × ${m.reps}` : ''}</span><span class="s">${esc(musNames(e.primary_muscles) || 'No muscles set')}</span></a>`;
   };
-  const found = q && search(q, Infinity);
-  $('#x-list').innerHTML = q ? found.map(row).join('') || '<p class="mute">No exercise matches. You can create one when you add a lift.</p>'
+  const found = q ? search(q, Infinity) : [], named = only ? [] : found;
+  const by = c ? byMuscle(only && q ? found : S.ex, c, S.use, new Set(named.map(e => e.id))) : { main: [], also: [] };
+  const part = (t, l) => (l.length ? `<h3>${esc(t)}</h3>` + l.map(row).join('') : '');
+  const hits = named.map(row).join('') + (c ? part(`Mainly ${c.name.toLowerCase()}`, by.main) + part(`Also works ${c.name.toLowerCase()}`, by.also) : '');
+  $('#x-list').innerHTML = q || only ? hits || '<p class="mute">No exercise matches. You can create one when you add a lift.</p>'
     : cats.filter(c => !X.cat || c === X.cat).map(c => `<h3>${esc(c)}</h3>` + S.ex.filter(e => e.category === c).sort(byName).map(row).join('')).join('');
 }
 function renderExercise(e) {
@@ -1274,7 +1288,8 @@ function renderExercise(e) {
   $('#x-rec').hidden = !S.bests[e.id]; $('#x-rec').href = '#records/' + e.id;
 }
 function initExercises() {
-  $('#x-q').oninput = renderExList;
+  $('#x-q').oninput = $('#x-mus').onchange = renderExList;
+  for (const sel of ['#x-mus', '#l-qm', '#rt-qm']) $(sel).innerHTML = '<option value="">Any muscle</option>' + CHOICES.map((m, i) => `<option value="${i}">${esc(m.name)}</option>`).join('');
   $('#x-cats').onclick = e => { const b = e.target.closest('button'); if (b) { X.cat = b.dataset.cat; renderExList(); } };
   $('#x-list').onclick = e => { if (e.target.closest('a')) X.y = scrollY; };
   $('#x-move').onclick = e => e.currentTarget.classList.toggle('still');

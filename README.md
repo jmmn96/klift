@@ -28,7 +28,8 @@ that a native iOS app can use it later with no changes.
   block, pause, deficit, power, muscle, split, tall, drop snatch), jerk balance, snatch balance,
   pulls, halting deadlifts, squats, CrossFit gymnastics, KB/DB work, single-arm and machine
   accessories, and the physio rehab moves.
-  Search accepts aliases (C&J, OHS, HPC, T2B). Add your own, including complexes.
+  Search accepts aliases (C&J, OHS, HPC, T2B) and muscles (hamstrings, arms, upper back): a name goes first, then what mainly works
+  the muscle, then what also does. Or choose a muscle from the list. Add your own, including complexes.
 - **WODs**: 18 benchmarks (Fran, Grace, Isabel, Diane, Elizabeth, Amanda, Helen, Karen, Jackie,
   Annie, Nancy, Kelly, Angie, Cindy, Mary, Murph, DT, Fight Gone Bad), class WODs typed in as
   written, and your own named WODs. Scores: time (or capped + reps), rounds + reps, reps, load,
