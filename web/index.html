@@ -84,6 +84,7 @@
     <div id="l-editor" hidden>
       <div class="wrap pad form" id="l-pickbox">
         <div class="shead"><h2 id="l-edh">Add lift</h2><button class="ghost" id="l-pick-x">Cancel</button></div>
+        <label class="musel"><span>Muscle</span><select id="l-qm"></select></label>
         <div class="picker"><div class="search"><label class="vh" for="l-q">Exercise</label><input id="l-q" autocomplete="off" enterkeyhint="search" placeholder="Search: snatch, jerk balance, C&amp;J…" role="combobox" aria-expanded="false" aria-controls="l-list"><kbd class="key" aria-hidden="true">/</kbd></div>
           <div class="list" id="l-list" role="listbox" hidden></div></div>
         <div id="l-new-at">
@@ -155,6 +156,7 @@
   <div class="shead"><h2 id="rt-h">New routine</h2><button class="ghost" id="rt-cancel">Cancel</button></div>
   <label>Name<input id="rt-name" maxlength="120" autocomplete="off" placeholder="Snatch day, Upper body…"></label>
   <div id="rt-items" class="form"></div>
+  <label class="musel"><span>Muscle</span><select id="rt-qm"></select></label>
   <div class="picker"><div class="search"><label class="vh" for="rt-q">Add a lift or WOD</label><input id="rt-q" autocomplete="off" enterkeyhint="search" placeholder="Add a lift or WOD: snatch, Fran…" role="combobox" aria-expanded="false" aria-controls="rt-list"></div>
     <div class="list" id="rt-list" role="listbox" hidden></div></div>
   <div id="rt-new"></div>
@@ -166,7 +168,8 @@
 <section id="v-exercises" hidden><div class="wrap pad">
   <div id="x-board">
     <h2>Exercises</h2>
-    <div class="search"><label class="vh" for="x-q">Search exercises</label><input id="x-q" autocomplete="off" enterkeyhint="search" placeholder="Search: snatch, OHS, row…"><kbd class="key" aria-hidden="true">/</kbd></div>
+    <div class="search"><label class="vh" for="x-q">Search exercises</label><input id="x-q" autocomplete="off" enterkeyhint="search" placeholder="Search: snatch, row, hamstrings…"><kbd class="key" aria-hidden="true">/</kbd></div>
+    <label class="musel"><span>Muscle</span><select id="x-mus"></select></label>
     <div class="chips" id="x-cats" role="group" aria-label="Group"></div>
     <div id="x-list"></div>
   </div>
