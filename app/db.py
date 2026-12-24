@@ -10,6 +10,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
+from . import request_log
 from .config import settings
 
 log = logging.getLogger("klift.db")
@@ -38,14 +39,19 @@ def build_engine(url: str | None = None):
                 DBHostname=u.host, Port=u.port or 5432, DBUsername=u.username, Region=settings.aws_region)
         # Aurora Serverless v2 at 0 ACU takes about 15 s to resume, and longer after a day or more. Trying to connect
         # is what wakes it, so keep trying for as long as this request can wait.
-        until = time.monotonic() + settings.db_wake_s
+        start = time.monotonic()
+        until = start + settings.db_wake_s
         for attempt in itertools.count(1):
             cparams["connect_timeout"] = max(2, int(until - time.monotonic()))
             try:
-                return dialect.connect(*cargs, **cparams)
+                conn = dialect.connect(*cargs, **cparams)
+                request_log.add("db_connects", 1)
+                request_log.add("db_connect_ms", (time.monotonic() - start) * 1000)
+                return conn
             except dialect.loaded_dbapi.OperationalError as exc:
                 wait = min(1.5 * attempt, 4)
                 if time.monotonic() + wait + 2 > until:
+                    request_log.add("db_connect_ms", (time.monotonic() - start) * 1000)   # no db_connects: it never answered
                     log.error("database not reachable in %.0f s: %s", settings.db_wake_s, exc)
                     raise DatabaseAsleep from exc
                 log.warning("database not reachable yet (attempt %d), retrying in %.1fs", attempt, wait)
