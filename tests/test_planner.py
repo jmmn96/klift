@@ -45,6 +45,15 @@ def test_crossfit_most_days_means_easy_runs_only():
     assert all(r.planned_on.isoweekday() >= 6 for r in runs if r.run_kind == "long")
 
 
+def test_a_light_day_takes_any_run_and_a_free_day_goes_first():
+    def on(**kw):
+        return {r.run_kind: r.planned_on.isoweekday() for r in propose(wishes(crossfit_days=set(), **kw), MON) if r.planned_on < MON + timedelta(days=7)}
+    assert on(light_days={6})["long"] == 7 and on(light_days={6, 7})["long"] in (6, 7)
+    assert on(gym_days={6, 7}, light_days=set())["long"] == on(gym_days={6, 7}, light_days={6, 7})["long"]   # the gym that day counts, not the yoga
+    every = {1, 2, 3, 4, 5, 6, 7}
+    assert on(light_days=every) == on()                                     # nothing to choose between: as without them
+
+
 def test_grows_slowly_and_rests_every_fourth_week():
     w = weekly(propose(wishes(goal="half", runs_per_week=5, goal_on=MON + timedelta(weeks=14, days=6)), MON))
     assert w[0] <= 20_000 and all(m <= max(w[:i]) * 1.1 + 0.01 for i, m in enumerate(w) if i)

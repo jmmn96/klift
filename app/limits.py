@@ -6,7 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import Bodyweight, Exercise, LiftEntry, PlannedWorkout, Routine, Run, TrainingSession, Wod, WodResult
+from .models import Activity, Bodyweight, Exercise, LiftEntry, PlannedWorkout, Routine, Run, TrainingSession, Wod, WodResult
 
 # model: (its user column, the most rows, what the user calls it)
 CEILING = {
@@ -17,6 +17,7 @@ CEILING = {
     LiftEntry: ("user_id", 60_000, "lifts"),               # eight a day for 20 years
     WodResult: ("user_id", 20_000, "WOD results"),
     Run: ("user_id", 20_000, "runs"),
+    Activity: ("user_id", 20_000, "activities"),
     PlannedWorkout: ("user_id", 10_000, "planned workouts"),
     Bodyweight: ("user_id", 20_000, "weigh-ins"),
 }

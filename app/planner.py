@@ -17,6 +17,8 @@ The rules, on purpose simple and careful:
   lighter week or the weeks before the race, and not when CrossFit already takes the place of the hard run.
 - Days: the long run goes on a free day, at the weekend if it can. The hard run keeps away from the long run and
   from CrossFit. Easy runs take free days first, then gym days, then CrossFit days.
+- What goes for CrossFit goes for every day that leaves tired legs, such as HYROX. A light day, such as yoga, can have any run: only a
+  free day goes before it (ADR 0046).
 """
 from __future__ import annotations
 
@@ -63,13 +65,14 @@ class Run:
 @dataclass
 class Wishes:
     gym_days: set[int]        # 1 = Monday
-    crossfit_days: set[int]
+    crossfit_days: set[int]   # and other days that leave tired legs (ADR 0046)
     runs_per_week: int
     weekly_run_m: int | None
     longest_run_m: int | None
     goal: str = "none"
     goal_on: date | None = None
     paces: Paces | None = None
+    light_days: set[int] = field(default_factory=set)
 
 
 def _down(m: float) -> int:
@@ -85,22 +88,22 @@ def _apart(a: int, b: int) -> int:
 
 def days(w: Wishes, kinds: list[str]) -> dict[int, str]:
     """The best weekday for each run of a week. Small numbers: every way is tried, the lowest cost wins."""
-    return dict(_days(frozenset(w.crossfit_days), frozenset(w.gym_days), tuple(kinds)))
+    return dict(_days(frozenset(w.crossfit_days), frozenset(w.gym_days), frozenset(w.light_days), tuple(kinds)))
 
 
 @lru_cache(maxsize=256)
-def _days(crossfit_days: frozenset[int], gym_days: frozenset[int], kinds: tuple[str, ...]) -> tuple[tuple[int, str], ...]:
+def _days(crossfit_days: frozenset[int], gym_days: frozenset[int], light_days: frozenset[int], kinds: tuple[str, ...]) -> tuple[tuple[int, str], ...]:
     def cost(plan: dict[int, str]) -> tuple[int, tuple[int, ...]]:
         total = 0
         for day, kind in plan.items():
-            crossfit, gym = day in crossfit_days, day in gym_days
+            crossfit, gym, light = day in crossfit_days, day in gym_days, day in light_days
             if kind == "long":
-                total += 60 * crossfit + 40 * gym + (0 if day >= 6 else 25)
+                total += 60 * crossfit + 40 * gym + 8 * light + (0 if day >= 6 else 25)
                 total += 6 * ((day % 7) + 1 in crossfit_days)            # tired legs the day after
             elif kind == "easy":
-                total += 14 * crossfit + 5 * gym
+                total += 14 * crossfit + 5 * gym + 4 * light
             else:
-                total += 50 * crossfit + 15 * gym
+                total += 50 * crossfit + 15 * gym + 6 * light
                 total += 12 * sum(_apart(day, c) == 1 for c in crossfit_days)
         hard = [d for d, k in plan.items() if k != "easy"]
         total += sum(45 for i, a in enumerate(hard) for b in hard[i + 1:] if _apart(a, b) < 2)

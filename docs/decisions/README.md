@@ -50,6 +50,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0043](0043-privacy-notice-and-consent-before-storing.md) | Ask for age (16), country (UK, Spain) and consent before anything is stored; the API checks it | Accepted | 2026-12-24 |
 | [0044](0044-iphone-progress-shows-real-records-and-work-next-to-them.md) | On the iPhone, show how a real record moved in ten weeks, and the work (weight × reps) next to it on the lift's own screen | Proposed | 2026-12-24 |
 | [0045](0045-cloudwatch-and-a-request-log-no-prometheus-server.md) | Watch Klift with CloudWatch, PromQL and one log line per request; no Prometheus server | Proposed | 2026-12-24 |
+| [0046](0046-other-activities-count-as-training-days-and-for-the-planner.md) | Know more kinds of training, such as Pilates and HYROX: they make a trained day, and the run planner knows if they leave tired legs | Proposed | 2026-12-24 |
 
 ## When to write one
 
