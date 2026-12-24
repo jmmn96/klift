@@ -24,7 +24,7 @@ that a native iOS app can use it later with no changes.
   around your gym and CrossFit days by fixed, careful rules. Nothing is planned until you accept it (ADR 0033).
 - **Exercises**: look up any exercise without starting a lift: its moving drawing, muscles, last sets, real 1RM and
   3RM (ADR 0028).
-- **Exercise library**: 203 movements. Every snatch, clean and jerk variant (hang, high-hang,
+- **Exercise library**: 207 movements. Every snatch, clean and jerk variant (hang, high-hang,
   block, pause, deficit, power, muscle, split, tall, drop snatch), jerk balance, snatch balance,
   pulls, halting deadlifts, squats, CrossFit gymnastics, KB/DB work, single-arm and machine
   accessories, and the physio rehab moves.

@@ -204,6 +204,11 @@ EXERCISE_MUSCLES: dict[str, M] = {
     "Clamshell": m("glutes"),
     "Glute bridge": m("glutes", "hamstrings"),
     "Single-leg glute bridge": m("glutes", "hamstrings"),
+    # --- Leg machines ---------------------------------------------------------
+    "Leg press": m("quads glutes", "hamstrings adductors"),
+    "Leg extension": m("quads"),
+    "Leg curl": m("hamstrings", "calves"),
+    "Calf raise": m("calves"),
     # --- Press & push ---------------------------------------------------------
     "Bench press": BENCH,
     "Close-grip bench press": CLOSE_GRIP,
