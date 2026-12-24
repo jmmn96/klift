@@ -43,13 +43,17 @@ _UPSERT_EXERCISES = text("""
 """)
 
 _UPSERT_WODS = text("""
-    INSERT INTO wods (slug, name, category, score_type, description, time_cap_s)
-    SELECT w.slug, w.name, w.category, w.score_type, w.description, w.time_cap_s
+    INSERT INTO wods (slug, name, category, score_type, description, time_cap_s, primary_muscles, secondary_muscles)
+    SELECT w.slug, w.name, w.category, w.score_type, w.description, w.time_cap_s,
+           ARRAY(SELECT jsonb_array_elements_text(w.primary_muscles)),
+           ARRAY(SELECT jsonb_array_elements_text(w.secondary_muscles))
     FROM jsonb_to_recordset(CAST(:rows AS jsonb))
-         AS w(slug text, name text, category text, score_type text, description text, time_cap_s integer)
+         AS w(slug text, name text, category text, score_type text, description text, time_cap_s integer,
+              primary_muscles jsonb, secondary_muscles jsonb)
     ON CONFLICT (slug) WHERE owner_id IS NULL DO UPDATE
        SET name = EXCLUDED.name, category = EXCLUDED.category, score_type = EXCLUDED.score_type,
-           description = EXCLUDED.description, time_cap_s = EXCLUDED.time_cap_s
+           description = EXCLUDED.description, time_cap_s = EXCLUDED.time_cap_s,
+           primary_muscles = EXCLUDED.primary_muscles, secondary_muscles = EXCLUDED.secondary_muscles
 """)
 
 # Every lift and WOD result belongs to a session (ADR 0016). Idempotent: backfills existing rows

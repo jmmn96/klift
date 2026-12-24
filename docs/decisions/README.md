@@ -18,7 +18,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0011](0011-region-eu-north-1-free-plan.md) | Run in eu-north-1, the only region the AWS Free plan allows | Accepted | 2026-12-20 |
 | [0012](0012-aurora-backups-one-day-free-plan.md) | Keep 1 day of Aurora backups while on the Free plan | Superseded by 0013 | 2026-12-20 |
 | [0013](0013-aws-paid-plan-seven-day-backups.md) | Move the AWS account to the paid plan; keep 7 days of Aurora backups | Accepted | 2026-12-21 |
-| [0014](0014-muscle-targets-and-muscle-map.md) | Store target muscles per exercise; show a muscle map counted in working sets | Accepted | 2026-12-21 |
+| [0014](0014-muscle-targets-and-muscle-map.md) | Store target muscles per exercise; show a muscle map counted in working sets | Accepted; WODs count since 0048 | 2026-12-21 |
 | [0015](0015-csv-import-of-lifts.md) | Import old lifts from CSV in the export's format, all or nothing, with undo | Accepted | 2026-12-21 |
 | [0016](0016-sessions-as-the-unit-of-training.md) | Sessions are the unit of the log (lifts and WODs, start/finish); Details shows last sets and real 1RM/3RM | Accepted | 2026-12-21 |
 | [0017](0017-access-tokens-only-revoke-on-sign-out.md) | The API accepts only access tokens; sign-out revokes the refresh token; API docs only in dev | Accepted | 2026-12-21 |
@@ -52,6 +52,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0045](0045-cloudwatch-and-a-request-log-no-prometheus-server.md) | Watch Klift with CloudWatch, PromQL and one log line per request; no Prometheus server | Proposed | 2026-12-24 |
 | [0046](0046-other-activities-count-as-training-days-and-for-the-planner.md) | Know more kinds of training, such as Pilates and HYROX: they make a trained day, and the run planner knows if they leave tired legs | Accepted | 2026-12-24 |
 | [0047](0047-routines-made-by-fixed-rules.md) | Make a routine from muscles, time and equipment, by fixed rules on the phone; a weight follows last time only for about as many reps | Accepted | 2026-12-24 |
+| [0048](0048-wods-count-on-the-muscle-map.md) | Count a WOD as 3 to 6 sets, by its time and effort, for the muscles it works most, which follow from its movements; for your own WODs you choose them | Accepted | 2026-12-24 |
 
 ## When to write one
 

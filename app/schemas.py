@@ -37,7 +37,7 @@ class MusclesIn(BaseModel):
 
     @model_validator(mode="after")
     def _distinct(self):
-        p, s = self.primary_muscles, self.secondary_muscles
+        p, s = self.primary_muscles or [], self.secondary_muscles or []
         if len(set(p)) != len(p) or len(set(s)) != len(s):
             raise ValueError("a muscle is listed twice")
         if set(p) & set(s):
@@ -198,7 +198,7 @@ class ImportReport(BaseModel):
 
 
 # --- WODs ----------------------------------------------------------------------
-class WodIn(BaseModel):
+class WodIn(MusclesIn):
     name: Name
     score_type: ScoreType
     description: str = Field("", max_length=4000)
@@ -212,10 +212,15 @@ class WodOut(_Out):
     score_type: str
     description: str
     time_cap_s: int | None
+    primary_muscles: list[str]
+    secondary_muscles: list[str]
     custom: bool = False
 
 
-class WodResultIn(_InSession):
+class WodResultIn(_InSession, MusclesIn):
+    # Of a class WOD; a named WOD has its own. Nothing sent = an app that doesn't know them: they stay as they are.
+    primary_muscles: list[Muscle] | None = Field(None, max_length=6)
+    secondary_muscles: list[Muscle] | None = Field(None, max_length=6)
     wod_id: int | None = None
     title: str | None = Field(None, max_length=120)      # required when wod_id is empty
     description: str = Field("", max_length=4000)
@@ -248,6 +253,8 @@ class WodResultOut(_Out):
     scale: str
     rpe: float | None
     notes: str
+    primary_muscles: list[str]
+    secondary_muscles: list[str]
     score: str = ""                 # display string, e.g. "4:32", "12 + 7"
     created_at: datetime
     updated_at: datetime

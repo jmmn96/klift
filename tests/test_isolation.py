@@ -86,6 +86,7 @@ def cases(a: dict, mine: int) -> dict[tuple[str, str], list]:
         ("PUT", "/activities/{activity_id}"): [{"performed_on": DAY, "kind": "yoga"}],
         ("POST", "/exercises"): [{"name": "Bob lift 2"}],
         ("PUT", "/exercises/{exercise_id}/muscles"): [{"primary_muscles": []}],
+        ("PUT", "/wods/{wod_id}/muscles"): [{"primary_muscles": []}],
         ("PUT", "/exercises/{exercise_id}/rest"): [{"rest_s": 5}],
         ("POST", "/wods"): [{"name": "Bob wod", "score_type": "reps"}],
         ("PUT", "/bodyweight/{measured_on}"): [{"weight_kg": 60}],

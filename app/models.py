@@ -83,6 +83,8 @@ class Wod(Base):
     score_type: Mapped[str] = mapped_column(Text)
     description: Mapped[str] = mapped_column(Text)
     time_cap_s: Mapped[int | None] = mapped_column(Integer)
+    primary_muscles: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    secondary_muscles: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     owner_id: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -106,6 +108,9 @@ class WodResult(Base):
     scale: Mapped[str] = mapped_column(Text, default="rx")
     rpe: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
     notes: Mapped[str] = mapped_column(Text, default="")
+    # of a class WOD, typed in; a named one has its own
+    primary_muscles: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    secondary_muscles: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
