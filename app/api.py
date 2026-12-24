@@ -8,19 +8,19 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Response, status
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from . import importer, limits, mydata, pace, planner, scoring
+from . import consent, importer, limits, mydata, pace, planner, scoring
 from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
 from .db import get_session
 from .models import (Bodyweight, Exercise, ExerciseRest, LiftEntry, LiftSet, PlannedRunStep, PlannedWorkout, Routine, RoutineItem,
                      RoutineSet, Run, TrainingProfile, TrainingSession, UserSettings, Wod, WodResult)
-from .schemas import (Bests, BodyweightIn, BodyweightOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, GoalCheck, ImportIssue,
+from .schemas import (Bests, BodyweightIn, BodyweightOut, ConsentIn, ConsentOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, GoalCheck, ImportIssue,
                       ImportReport, Me, MusclesIn, PaceRange, PlannedBatch, PlannedIn, PlannedOut, ProfileIn, ProfileOut, Records, RepMax,
                       RestIn, RestOut, RoutineIn, RoutineOut, RunCreate, RunIn, RunOut, SessionCreate, SessionDetail, SessionIn,
                       SessionOut, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
@@ -36,7 +36,16 @@ def user_session(user: Me_, db: Annotated[Session, Depends(get_session)]) -> Ses
     return db
 
 
-Db = Annotated[Session, Depends(user_session)]
+def agreed_session(request: Request, user: Me_, db: Annotated[Session, Depends(user_session)]) -> Session:
+    """Refuses to store anything for someone who has not agreed to the privacy notice (ADR 0043). Reading and deleting
+    always work: what is there stays theirs."""
+    if settings.require_consent and request.method not in ("GET", "HEAD", "DELETE") and consent.agreed(db, user.id) is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, consent.FIRST)
+    return db
+
+
+Db = Annotated[Session, Depends(agreed_session)]
+DbToAgree = Annotated[Session, Depends(user_session)]   # only for the route that agrees
 From = Annotated[date | None, Query(alias="from")]
 To = Annotated[date | None, Query(alias="to")]
 Limit = Annotated[int, Query(ge=1, le=2000)]
@@ -99,6 +108,20 @@ def me(user: Me_):
     return Me(id=user.id, email=user.email, auth_mode=settings.auth_mode)
 
 
+def _consent(db: Session, user: User) -> ConsentOut:
+    agreed = consent.agreed(db, user.id)
+    return ConsentOut(version=consent.VERSION, agreed=agreed, needed=settings.require_consent and (agreed or 0) < consent.VERSION)
+
+
+@router.put("/consent", response_model=ConsentOut)
+def agree(body: ConsentIn, db: DbToAgree, user: Me_):
+    """Agree to the privacy notice (ADR 0043). DELETE /me/data takes it back, with everything stored."""
+    if body.version != consent.VERSION:
+        raise HTTPException(status.HTTP_409_CONFLICT, "The privacy notice has changed. Reload and read the new one")
+    consent.agree(db, user.id)
+    return _consent(db, user)
+
+
 @router.delete("/me/data", status_code=204)
 def delete_my_data(db: Db, user: Me_):
     """Deletes everything stored about the user, all or nothing. It can't be undone. The sign-in stays (ADR 0041)."""
@@ -114,6 +137,7 @@ def bootstrap(db: Db, user: Me_):
     days = [x.performed_on for x in [*entries, *results]]
     return {
         "me": me(user),
+        "consent": _consent(db, user),
         "settings": get_settings(db, user),
         "exercises": list_exercises(db, user),
         "wods": list_wods(db, user),

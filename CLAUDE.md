@@ -4,7 +4,7 @@ A training log app: Olympic weightlifting, strength work, CrossFit WODs and body
 It starts as a mobile-first website (installable on iPhone) and becomes an iPhone app later.
 README.md has the full detail. This file holds the status, the decisions and the next steps.
 
-## Status (21 Dec 2026)
+## Status (24 Dec 2026)
 
 - **Live** since 21 Dec in eu-north-1 (the URL is the `app_url` output in the deploy log).
   The first full deploy passed every stage: tests, image, Terraform (bootstrap 14 + app 34
@@ -20,19 +20,20 @@ README.md has the full detail. This file holds the status, the decisions and the
   Every merge to `main` deploys.
 - This Mac: Docker runs on Colima with no compose plugin (`docker compose` fails); system
   `python3` is 3.8, `python3.13` is in Homebrew.
-- Not verified yet: `docker compose up`, signing in to the live app, a database wake after a
-  long pause (F5: may take over 30 s).
+- Not verified yet: `docker compose up`, and a restore of the database (README, #97).
 
 ## Next steps, in order
 
-1. Sign in to the live app with the Cognito temporary password; confirm the `klift-alerts` email.
-2. Resume the repo review at finding F5, then walkthrough step 2 (data model). Open findings:
-   F5 (slow wake vs the 29–30 s timeouts), F6 (ADR 0001 omits DSQL/DynamoDB), F8 (no CI check
-   that migrations only add; no restore docs), F9 (make TOTP MFA required).
-3. `docker compose up --build`, then open http://localhost:8000 (AUTH_MODE=dev, no sign-in).
+Klift is being opened to other people, in the UK and Spain (#51). The owner decided on 24 Dec: 16 or older, and Sign in with Apple as the only
+way to sign up at first. **AWS settings (Terraform) change only after the owner says so**; merging code is fine.
+
+1. The AWS side for more users (#97), before anyone is invited.
+2. Delete the whole account, sign-in included (#95). Then the same in the iPhone app, which also has to ask for consent (klift-ios #42, #31).
+3. Sign in with Apple (#106).
+4. Open findings of the repo review: F6 (ADR 0001 omits DSQL/DynamoDB), F9 (make TOTP MFA required; Apple accounts don't use it). Then
+   walkthrough step 2 (data model).
+5. `docker compose up --build`, then open http://localhost:8000 (AUTH_MODE=dev, no sign-in).
    Needs `brew install docker-compose` (or the compose plugin) on this Mac.
-4. Run the tests locally: `createdb klift_test` and
-   `TEST_DATABASE_URL=postgresql://klift:klift@localhost:5432/klift_test pytest -q`.
 
 ## Decisions
 
@@ -124,6 +125,9 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   `UNDER` in `app/mydata.py`.
 - 0042: iPhone only: finishing and deleting a session show at once and are sent when the server answers; every other change still waits for the
   fresh log. A session with no new lift or WOD for 3 hours gets a question, and its suggested end is the last lift.
+- 0043: nothing is stored before someone agrees to `web/privacy.html` (16+, UK and Spain; `app/consent.py`, `consents`). When Klift stores something
+  new or shares it, change the notice in the same PR, in both languages; raise both versions if people must agree again. The notice is the
+  only file with personal data (the owner's name and contact address).
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

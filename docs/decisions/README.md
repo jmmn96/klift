@@ -47,6 +47,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0040](0040-ceiling-per-account.md) | Give each account a ceiling on what it can store, far above real use; names in any script | Accepted | 2026-12-23 |
 | [0041](0041-export-everything-delete-everything.md) | Let users export everything as one JSON file, and delete everything but the sign-in | Accepted | 2026-12-23 |
 | [0042](0042-iphone-finish-and-delete-at-once-ask-about-a-forgotten-session.md) | On the iPhone, finish and delete a session at once and send it later, and ask about a session with nothing new for 3 hours | Proposed | 2026-12-23 |
+| [0043](0043-privacy-notice-and-consent-before-storing.md) | Ask for age (16), country (UK, Spain) and consent before anything is stored; the API checks it | Accepted | 2026-12-24 |
 
 ## When to write one
 

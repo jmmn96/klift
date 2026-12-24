@@ -348,3 +348,11 @@ a.entry{color:inherit;text-decoration:none}
 .xmus{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;margin:16px 0}
 .xmus dt{color:var(--mute)}.xmus dd{margin:0}
 #x-one .btns{margin-top:12px}
+
+/* the privacy notice, and the screen that asks to agree (ADR 0043) */
+.agree{max-width:560px}.agree h2{margin-bottom:4px}.agree p{margin:0}.agree .chk{align-items:flex-start;padding-block:8px}
+.agree .chk input{flex:none;margin-top:2px}.agree a,.gate .mute a,.prose a{color:inherit}
+#agree:not([hidden])~nav.tabs,#gate:not([hidden])~nav.tabs{display:none}
+.prose{max-width:680px;overflow-wrap:anywhere}.prose h2{margin-bottom:8px}.prose h3{margin-top:28px}.prose p{margin:0 0 12px}
+.prose ul{margin:0 0 12px;padding-left:20px}.prose li{margin-bottom:6px}.prose section+section{margin-top:48px;border-top:1px solid var(--line);padding-top:32px}
+header h1 a{color:inherit;text-decoration:none}

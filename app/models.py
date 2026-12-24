@@ -118,6 +118,14 @@ class Bodyweight(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class Consent(Base):
+    """Agreed to a version of the privacy notice (ADR 0043). Version 0: used Klift before there was one."""
+    __tablename__ = "consents"
+    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    version: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    agreed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class UserSettings(Base):
     __tablename__ = "user_settings"
     user_id: Mapped[str] = mapped_column(Text, primary_key=True)

@@ -74,7 +74,7 @@ async function writeCopy() {
   if (uid && await saveLog(uid, snapshot()) && saving === mine && !sending) { saving = null; LS.del('klift.behind'); }
 }
 const dropCopy = () => { clearTimeout(saving); saving = uid = null; LS.del('klift.behind'); return clearLog(); };  // signed out: nothing stays here (ADR 0023)
-const snapshot = () => ({ me: S.me, settings: S.settings, exercises: S.ex, wods: S.wods, sessions: S.sessions, entries: S.entries, results: S.results, bodyweight: S.bw, bests: S.bests, routines: S.routines });
+const snapshot = () => ({ me: S.me, consent: S.consent, settings: S.settings, exercises: S.ex, wods: S.wods, sessions: S.sessions, entries: S.entries, results: S.results, bodyweight: S.bw, bests: S.bests, routines: S.routines });
 
 async function api(path, { method = 'GET', body, type } = {}) {
   if (path !== '/bootstrap') await ready;
@@ -1559,8 +1559,23 @@ function refresh() {
 function showGate() {
   dropCopy();
   $('#sync').hidden = $('#t-open').hidden = $('#set-open').hidden = true;
-  $('#boot').hidden = true; $('#app').hidden = true; $('#gate').hidden = false;
+  $('#boot').hidden = true; $('#app').hidden = true; $('#agree').hidden = true; $('#gate').hidden = false;
   $('#signin').onclick = () => auth.login();
+}
+/** Asks to agree to the privacy notice (ADR 0043). The API refuses to store anything for a new account before that. */
+function showAgree(version) {
+  const who = $('#ag-who'), health = $('#ag-health'), err = $('#ag-err');
+  $('#sync').hidden = $('#t-open').hidden = $('#set-open').hidden = true;
+  $('#boot').hidden = true; $('#app').hidden = true; $('#agree').hidden = false; scrollTo(0, 0);
+  $('#agree').oninput = () => { $('#ag-go').disabled = !(who.checked && health.checked); };
+  $('#ag-no').onclick = async () => { await dropCopy(); auth.mode === 'oidc' ? auth.logout() : location.reload(); };
+  $('#agree').onsubmit = async e => {
+    e.preventDefault(); busy('#ag-go', true); err.hidden = true;
+    try {
+      await api('/consent', { method: 'PUT', body: { version, old_enough: who.checked, in_offered_country: who.checked, health_data: health.checked } });
+      location.reload();
+    } catch (x) { err.textContent = x.message; err.hidden = false; busy('#ag-go', false); }
+  };
 }
 
 /** The copy is saved a moment after a change. If it misses the session or the lift that was open, wait for the
@@ -1576,12 +1591,12 @@ async function boot() {
   if (auth.mode === 'oidc' && !(await auth.token())) { showGate(); return; }
   uid = userOf(await auth.token());
   const copy = await readLog(uid), fresh = api('/bootstrap');
-  if (copy && !LS.get('klift.behind', false) && knowsOpen(copy)) {  // show the last saved log now; the fresh one replaces it when the database is awake
+  if (copy && !copy.consent?.needed && !LS.get('klift.behind', false) && knowsOpen(copy)) {  // show the last saved log now; the fresh one replaces it when the database is awake
     ready = fresh.then(() => {}, () => { throw new Error("Your log isn't up to date, so nothing can be saved. Reload to try again."); });
     ready.catch(() => {});
     stale = true; takeLog(copy); start();
     const note = setTimeout(() => { $('#sync').textContent = 'Showing your saved log while it updates…'; $('#sync').hidden = false; }, 400);
-    try { takeLog(await fresh); stale = false; $('#sync').hidden = true; renderWodPicker(); if (E.open && L.ex) L.ex = S.exId.get(L.ex.id) || L.ex; refresh(); if (current() === 'body') renderBody(); if (current() === 'routine' && !drafts()[R?.key]) openRoutine(); keepCopy(); }
+    try { takeLog(await fresh); stale = false; $('#sync').hidden = true; if (S.consent?.needed) { showAgree(S.consent.version); return; } renderWodPicker(); if (E.open && L.ex) L.ex = S.exId.get(L.ex.id) || L.ex; refresh(); if (current() === 'body') renderBody(); if (current() === 'routine' && !drafts()[R?.key]) openRoutine(); keepCopy(); }
     catch (e) { if (uid) { $('#sync').textContent = `Couldn't update: ${e.message}. This is your last saved log. Reload to try again.`; $('#sync').hidden = false; if (current() === 'routine' && !R) location.hash = 'train'; } }
     finally { clearTimeout(note); }
     return;
@@ -1590,6 +1605,7 @@ async function boot() {
   const slow = setTimeout(() => { $('#boot').textContent = 'Waking the database. The first load after a break takes up to 20 seconds…'; }, 2500);
   try { takeLog(await fresh); } catch (e) { $('#boot').textContent = 'Could not load your log: ' + e.message + '. Reload to try again.'; return; }
   finally { clearTimeout(slow); }
+  if (S.consent?.needed) { showAgree(S.consent.version); return; }
   start(); keepCopy();
 }
 /** Whose log this is, from the access token (the API checks the token; this only labels the copy). */
@@ -1598,7 +1614,7 @@ function userOf(t) {
   try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || null; } catch { return null; }
 }
 function takeLog(b) {
-  Object.assign(S, { ex: b.exercises, wods: b.wods, sessions: b.sessions, entries: b.entries, results: b.results, bw: b.bodyweight,
+  Object.assign(S, { consent: b.consent, ex: b.exercises, wods: b.wods, sessions: b.sessions, entries: b.entries, results: b.results, bw: b.bodyweight,
     bests: b.bests || {}, routines: b.routines || [], me: b.me, settings: b.settings, exId: new Map(b.exercises.map(e => [e.id, e])) });
   recCache.clear();
 }

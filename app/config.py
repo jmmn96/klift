@@ -41,6 +41,9 @@ class Settings:
     # "dev": every request is DEV_USER_ID (local only). "oidc": Bearer JWT from OIDC_ISSUER.
     auth_mode: str = field(default_factory=lambda: _env("AUTH_MODE", "dev"))
     dev_user_id: str = field(default_factory=lambda: _env("DEV_USER_ID", "dev-user"))
+    # Nothing is stored for a user who has not agreed to the privacy notice (ADR 0043). Off in dev, where there is one user.
+    require_consent: bool = field(default_factory=lambda: _env(
+        "REQUIRE_CONSENT", "true" if _env("AUTH_MODE", "dev") == "oidc" else "false").lower() in ("1", "true", "yes"))
     oidc_issuer: str = field(default_factory=lambda: _env("OIDC_ISSUER").rstrip("/"))
     oidc_client_id: str = field(default_factory=lambda: _env("OIDC_CLIENT_ID"))
     oidc_jwks_url: str = field(default_factory=lambda: _env("OIDC_JWKS_URL"))

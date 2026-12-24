@@ -307,6 +307,7 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
 | `DB_WAKE_S` | 22 | How long a request waits for a paused Aurora before it answers 503 with `Retry-After` |
 | `APP_DB_ROLE` | – | Migrate only: create and grant this least-privilege login role |
 | `AUTH_MODE` | dev | `dev` = one fixed user, local only. `oidc` = Bearer JWT required |
+| `REQUIRE_CONSENT` | true with `oidc`, false in dev | Nothing is stored for an account that has not agreed to the privacy notice (ADR 0043) |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | – | Cognito user pool issuer URL and app client id |
 | `OIDC_AUTHORIZE_URL`, `OIDC_TOKEN_URL`, `OIDC_REVOKE_URL`, `OIDC_LOGOUT_URL` | from discovery | Cognito hosted UI endpoints. Sign-out revokes the refresh token at `OIDC_REVOKE_URL` |
 | `OIDC_JWKS_JSON` | – | Static signing keys (no network needed). Otherwise fetched from the issuer |
@@ -355,6 +356,7 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
 | PUT, DELETE | `/bodyweight/{date}` | One weigh-in per day |
 | GET | `/export/lifts.csv` | All lift sets |
 | GET | `/export/all.json` | Everything stored about you, in one file |
+| PUT | `/consent` | Agree to the privacy notice. A new account can store nothing before that (403) |
 | DELETE | `/me/data` | Deletes everything stored about you, all or nothing. The sign-in stays |
 | POST | `/import/lifts.csv` | Add lifts from a CSV body (`Content-Type: text/csv`; `dry_run`, `create_missing`) |
 | DELETE | `/imports/{id}` | Undo one import |
