@@ -133,6 +133,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   ("Work per week") is only on the lift's own screen and is never called a record.
 - 0045: `app/request_log.py` writes one JSON line per request: route pattern, status, time, database wait. Never an id, address, user or value in it.
   Metric filters read the fields: add, never rename. The app makes no metrics itself, and monitoring never touches the database. No Prometheus server.
+- 0046: `activities` (Pilates, yoga, HYROX and others) make a trained day and count for nothing else. The app makes their id: `PUT /activities/{id}`.
+  `training_profiles.other_days` holds them per weekday; null in a PUT = an older app, so they stay. The planner only knows tired legs, lifting and light days.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

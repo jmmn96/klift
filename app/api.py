@@ -11,6 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import consent, importer, limits, mydata, pace, planner, scoring
@@ -18,9 +19,9 @@ from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
 from .db import get_session
-from .models import (Bodyweight, Exercise, ExerciseRest, LiftEntry, LiftSet, PlannedRunStep, PlannedWorkout, Routine, RoutineItem,
+from .models import (Activity, Bodyweight, Exercise, ExerciseRest, LiftEntry, LiftSet, PlannedRunStep, PlannedWorkout, Routine, RoutineItem,
                      RoutineSet, Run, TrainingProfile, TrainingSession, UserSettings, Wod, WodResult)
-from .schemas import (Bests, BodyweightIn, BodyweightOut, ConsentIn, ConsentOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, GoalCheck, ImportIssue,
+from .schemas import (ActivityIn, ActivityOut, Bests, BodyweightIn, BodyweightOut, ConsentIn, ConsentOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, GoalCheck, ImportIssue,
                       ImportReport, Me, MusclesIn, PaceRange, PlannedBatch, PlannedIn, PlannedOut, ProfileIn, ProfileOut, Records, RepMax,
                       RestIn, RestOut, RoutineIn, RoutineOut, RunCreate, RunIn, RunOut, SessionCreate, SessionDetail, SessionIn,
                       SessionOut, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
@@ -151,6 +152,7 @@ def bootstrap(db: Db, user: Me_):
         # hybrid training (ADR 0033): no profile = the app has not asked yet
         "profile": get_profile(db, user),
         "runs": list_runs(db, user, from_=since),
+        "activities": list_activities(db, user, from_=since),
         "planned": list_planned(db, user, from_=date.today() - timedelta(days=60)),
     }
 
@@ -661,7 +663,8 @@ def put_profile(body: ProfileIn, db: Db, user: Me_):
         row = TrainingProfile(user_id=user.id)
         db.add(row)
     for field, value in body.model_dump().items():
-        setattr(row, field, value)
+        if field != "other_days" or value is not None:        # an older app doesn't know them: they stay (ADR 0046)
+            setattr(row, field, value)
     row.updated_at = _now()
     db.commit()
     db.refresh(row)
@@ -719,6 +722,47 @@ def update_run(run_id: uuid.UUID, body: RunIn, db: Db, user: Me_):
 @router.delete("/runs/{run_id}", status_code=204)
 def delete_run(run_id: uuid.UUID, db: Db, user: Me_):
     db.delete(_get_run(db, user, run_id))
+    db.commit()
+    return Response(status_code=204)
+
+
+# --- other activities (ADR 0046) ---------------------------------------------------------------
+@router.get("/activities", response_model=list[ActivityOut])
+def list_activities(db: Db, user: Me_, from_: From = None, to: To = None, limit: Limit = 1000):
+    q = select(Activity).where(Activity.user_id == user.id)
+    if from_:
+        q = q.where(Activity.performed_on >= from_)
+    if to:
+        q = q.where(Activity.performed_on <= to)
+    return [ActivityOut.model_validate(a) for a in db.scalars(q.order_by(Activity.performed_on.desc(), Activity.created_at.desc()).limit(limit))]
+
+
+@router.put("/activities/{activity_id}", response_model=ActivityOut)
+def put_activity(activity_id: uuid.UUID, body: ActivityIn, db: Db, user: Me_):
+    """Makes it or replaces it. The app makes the id, so sending it again after a lost answer never makes a second one."""
+    a = db.scalar(select(Activity).where(Activity.id == activity_id, Activity.user_id == user.id))
+    if a is None:
+        limits.make_room(db, user.id, Activity)
+        a = Activity(id=activity_id, user_id=user.id)
+        db.add(a)
+    for field, value in body.model_dump().items():
+        setattr(a, field, value)
+    a.updated_at = _now()
+    try:
+        db.commit()
+    except IntegrityError:                                    # the id is someone else's, or was made at this very moment
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Try again") from None
+    db.refresh(a)
+    return a
+
+
+@router.delete("/activities/{activity_id}", status_code=204)
+def delete_activity(activity_id: uuid.UUID, db: Db, user: Me_):
+    a = db.scalar(select(Activity).where(Activity.id == activity_id, Activity.user_id == user.id))
+    if a is None:
+        raise _404("Activity")
+    db.delete(a)
     db.commit()
     return Response(status_code=204)
 
@@ -828,7 +872,9 @@ def _wishes(db: Session, user: User, start: date) -> tuple[planner.Wishes, GoalC
                       too_fast=bool(goal_time and estimate and pace.is_too_fast(goal_time, estimate)),
                       weekly_m=weekly or planner.START_WEEK_M, longest_m=longest, from_log=from_log,
                       paces={k: PaceRange(fast_s=v[0], slow_s=v[1]) for k, v in vars(paces).items() if v} if paces else {})
-    return planner.Wishes(set(row.gym_days), set(row.crossfit_days), row.runs_per_week, weekly, longest, row.goal, row.goal_on, paces), check
+    tired = set(row.crossfit_days) | {d["day"] for d in row.other_days if d["tired_legs"]}
+    light = {d["day"] for d in row.other_days if not d["tired_legs"]}
+    return planner.Wishes(set(row.gym_days), tired, row.runs_per_week, weekly, longest, row.goal, row.goal_on, paces, light), check
 
 
 Start = Annotated[date, Query()]

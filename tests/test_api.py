@@ -339,9 +339,9 @@ def test_bootstrap_returns_everything_in_one_call(client, as_user):
     b = client.get("/api/v1/bootstrap").json()
     assert b["consent"] == {"version": 1, "agreed": None, "needed": False}     # not asked in dev (ADR 0043)
     assert set(b) == {"me", "consent", "settings", "exercises", "wods", "sessions", "entries", "results", "bodyweight", "bests",
-                      "routines", "profile", "runs", "planned"}
+                      "routines", "profile", "runs", "activities", "planned"}
     assert b["bests"] == {} and b["routines"] == []
-    assert b["profile"] is None and b["runs"] == [] and b["planned"] == []
+    assert b["profile"] is None and b["runs"] == b["activities"] == b["planned"] == []
     assert b["settings"] == {"body_type": None, "rest_s": 120, "exercise_rest": {}}
     assert b["me"]["id"] == "booter" and len(b["exercises"]) >= 150 and len(b["wods"]) >= 18
     assert b["bodyweight"] == [{"measured_on": "2026-12-15", "weight_kg": 86.2}]

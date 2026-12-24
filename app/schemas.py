@@ -408,6 +408,55 @@ class RunOut(_Out):
     updated_at: datetime
 
 
+ActivityKind = Literal["hyrox", "pilates", "yoga", "cycling", "swimming", "other"]
+
+
+class ActivityIn(BaseModel):
+    """Training that is not lifting, a WOD or a run (ADR 0046)."""
+    performed_on: date
+    kind: ActivityKind
+    title: str = Field("", max_length=120)
+    duration_s: int | None = Field(None, ge=1, le=259_200)
+    rpe: float | None = Field(None, ge=1, le=10)
+    notes: str = Field("", max_length=2000)
+
+    @model_validator(mode="after")
+    def _has_a_name(self):
+        self.title, self.notes = " ".join(self.title.split()), self.notes.strip()
+        if self.kind == "other" and not self.title:
+            raise ValueError("something else needs a name")
+        return self
+
+
+class ActivityOut(_Out):
+    id: uuid.UUID
+    performed_on: date
+    kind: str
+    title: str
+    duration_s: int | None
+    rpe: float | None
+    notes: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class OtherDay(BaseModel):
+    """An activity on a day of the week, for the planner."""
+    day: Weekday
+    kind: ActivityKind
+    title: str = Field("", max_length=120)
+    tired_legs: bool = False         # asked for cycling and something else. For the others Klift knows it
+
+    @model_validator(mode="after")
+    def _makes_sense(self):
+        self.title = " ".join(self.title.split()) if self.kind == "other" else ""
+        if self.kind == "other" and not self.title:
+            raise ValueError("something else needs a name")
+        if self.kind not in ("cycling", "other"):
+            self.tired_legs = self.kind == "hyrox"
+        return self
+
+
 class _WithPace(BaseModel):
     """A pace range in seconds per kilometre: both ends or neither."""
     pace_fast_s: int | None = Field(None, ge=120, le=1200)
@@ -513,14 +562,21 @@ class ProfileIn(BaseModel):
     goal_on: date | None = None
     goal_time_s: int | None = Field(None, ge=600, le=43_200)
     watch: Literal["none", "garmin", "apple"] = "none"
+    other_days: list[OtherDay] | None = Field(None, max_length=28)    # null, as from an older app: they stay as they are
 
     @field_validator("gym_days", "crossfit_days")
     @classmethod
     def _once_each(cls, v: list[int]) -> list[int]:
         return sorted(set(v))
 
+    @field_validator("other_days")
+    @classmethod
+    def _each_once_a_day(cls, v: list[OtherDay] | None) -> list[OtherDay] | None:
+        return None if v is None else sorted({(d.day, d.kind, d.title.lower()): d for d in v}.values(), key=lambda d: (d.day, d.kind, d.title))
+
 
 class ProfileOut(_Out, ProfileIn):
+    other_days: list[OtherDay]
     updated_at: datetime
 
 
