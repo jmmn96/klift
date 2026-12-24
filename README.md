@@ -40,8 +40,8 @@ that a native iOS app can use it later with no changes.
 - **Body**: daily weigh-ins with a 7-day average and 4-week change, and a **muscle map**: a male
   or female body (your choice, saved to your account), front and back, coloured from white (grey in dark mode) to red
   by working sets per muscle over 7, 30 or 90 days. Full red is 15 sets a week or more. Tap a
-  muscle to see which lifts worked it. Every exercise lists its primary and secondary muscles;
-  you can set them on your own exercises.
+  muscle to see which lifts and WODs worked it. Every exercise and built-in WOD lists its primary and secondary muscles;
+  you can set them on your own exercises and WODs. A WOD counts as 3 to 6 sets, more when it is long or hard.
 - **History**: grouped by session (title, date, duration); filter, tap for details and edit, delete with undo.
 - **Settings**: account, CSV export of lifts, and **CSV import** of old lifts in the same format, with a preview, all-or-nothing import and undo (see below).
 
@@ -385,6 +385,7 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
 | GET, POST | `/entries` | Lift entries (`from`, `to`, `exercise_id`, `limit`). Send `session_id`, or `performed_on` for that day's latest session |
 | GET, PUT, DELETE | `/entries/{id}` | |
 | GET, POST | `/wods` | Benchmarks + your named WODs |
+| PUT | `/wods/{id}/muscles` | Primary and secondary muscles of your own WOD |
 | GET | `/wods/{id}/best` | Best result per scale |
 | GET, POST | `/wod-results` | Same `session_id` / `performed_on` rule as entries |
 | PUT, DELETE | `/wod-results/{id}` | |
@@ -484,7 +485,8 @@ Dependabot does this for you each week.
 - Warm-up sets are kept, but records ignore them.
 - Benchmark WOD loads are men's Rx, converted to kg.
 - Muscle work counts working sets of lifts: primary muscle +1 per set, secondary +0.5, a set on
-  one side (L or R) counts half, warm-ups and WODs don't count (ADR 0014).
+  one side (L or R) counts half, warm-ups don't count (ADR 0014). A WOD counts as 3 to 6 sets
+  (ADR 0048).
 
 ## Licence
 

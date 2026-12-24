@@ -10,6 +10,7 @@ from __future__ import annotations
 import unicodedata
 
 from .muscles import EXERCISE_MUSCLES
+from .wod_muscles import WOD_MUSCLES
 
 B, D, K, BW, M, C, MB = "barbell", "dumbbell", "kettlebell", "bodyweight", "machine", "cable", "medicine_ball"
 
@@ -446,6 +447,7 @@ _W: list[tuple[str, str, str, str, int | None]] = [
 ]
 
 WODS = [
-    {"slug": slugify(n), "name": n, "category": cat, "score_type": st, "description": d, "time_cap_s": cap}
+    {"slug": slugify(n), "name": n, "category": cat, "score_type": st, "description": d, "time_cap_s": cap,
+     "primary_muscles": WOD_MUSCLES[n][0], "secondary_muscles": WOD_MUSCLES[n][1]}
     for n, cat, st, d, cap in _W
 ]

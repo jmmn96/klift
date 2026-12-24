@@ -526,8 +526,20 @@ def create_wod(body: WodIn, db: Db, user: Me_):
         raise HTTPException(status.HTTP_409_CONFLICT, f"A WOD called '{name}' already exists")
     limits.make_room(db, user.id, Wod)
     w = Wod(slug=slug, name=name, category="custom", score_type=body.score_type,
-            description=body.description.strip(), time_cap_s=body.time_cap_s, owner_id=user.id)
+            description=body.description.strip(), time_cap_s=body.time_cap_s, owner_id=user.id,
+            primary_muscles=list(body.primary_muscles), secondary_muscles=list(body.secondary_muscles))
     db.add(w)
+    db.commit()
+    return wod_out(w)
+
+
+@router.put("/wods/{wod_id}/muscles", response_model=WodOut)
+def set_wod_muscles(wod_id: int, body: MusclesIn, db: Db, user: Me_):
+    """Only your own WODs: those of the built-in ones come from app/wod_muscles.py."""
+    w = db.scalar(select(Wod).where(Wod.id == wod_id, Wod.owner_id == user.id))
+    if not w:
+        raise _404("WOD of your own")
+    w.primary_muscles, w.secondary_muscles = list(body.primary_muscles), list(body.secondary_muscles)
     db.commit()
     return wod_out(w)
 
@@ -567,6 +579,10 @@ def _fill_result(r: WodResult, body: WodResultIn, db: Session, user: User) -> No
     r.time_s, r.rounds, r.reps, r.load_kg, r.amount = (
         body.time_s, body.rounds, body.reps, body.load_kg, body.amount)
     r.capped, r.scale, r.rpe, r.notes = data["capped"], body.scale, body.rpe, body.notes.strip()
+    if body.wod_id is not None:
+        r.primary_muscles, r.secondary_muscles = [], []
+    elif body.primary_muscles is not None or body.secondary_muscles is not None:
+        r.primary_muscles, r.secondary_muscles = body.primary_muscles or [], body.secondary_muscles or []
 
 
 def _get_result(db: Session, user: User, result_id: uuid.UUID) -> WodResult:
