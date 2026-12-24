@@ -6,7 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import ARRAY, Boolean, Date, DateTime, ForeignKey, Identity, Integer, Numeric, SmallInteger, String, Text, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -202,6 +202,21 @@ class Run(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class Activity(Base):
+    """Training that is not lifting, a WOD or a run, such as Pilates (ADR 0046). It makes a trained day, and counts for nothing else."""
+    __tablename__ = "activities"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)   # made by the app
+    user_id: Mapped[str] = mapped_column(Text)
+    performed_on: Mapped[date] = mapped_column(Date)
+    kind: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text, default="")
+    duration_s: Mapped[int | None] = mapped_column(Integer)
+    rpe: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class PlannedWorkout(Base):
     """Something on the schedule. Never training: nothing here counts in the log."""
     __tablename__ = "planned_workouts"
@@ -248,6 +263,7 @@ class TrainingProfile(Base):
     level: Mapped[str] = mapped_column(Text)
     gym_days: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger), default=list)
     crossfit_days: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger), default=list)
+    other_days: Mapped[list[dict]] = mapped_column(JSONB, default=list)   # schemas.OtherDay (ADR 0046)
     runs_per_week: Mapped[int] = mapped_column(SmallInteger, default=0)
     weekly_run_m: Mapped[int | None] = mapped_column(Integer)
     longest_run_m: Mapped[int | None] = mapped_column(Integer)

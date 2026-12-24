@@ -44,6 +44,8 @@ def fill(client) -> dict:
     routine = ok(client.post(f"{P}/routines", json={"name": MARK, "items": [{"exercise_id": ex, "sets": [{"reps": 2}]}]}))["id"]
     run = ok(client.post(f"{P}/runs", json={"performed_on": DAY, "distance_m": 5000, "duration_s": 1500, "notes": MARK,
                                             "source": "health", "external_id": "run-1"}))["id"]
+    activity = str(uuid.uuid4())
+    ok(client.put(f"{P}/activities/{activity}", json={"performed_on": DAY, "kind": "other", "title": MARK, "notes": MARK}))
     planned = ok(client.post(f"{P}/planned", json={"planned_on": "2026-12-28", "kind": "gym", "title": MARK, "routine_id": routine}))["id"]
     ok(client.post(f"{P}/planned", json={"planned_on": "2026-12-29", "kind": "run", "title": MARK, "source": "klift",
                                          "steps": [{"block": 1, "kind": "work", "distance_m": 1000}]}))
@@ -55,7 +57,7 @@ def fill(client) -> dict:
     imported = ok(client.post(f"{P}/import/lifts.csv?create_missing=true", headers=CSV,
                               content=f"date,exercise,weight_kg,reps\n2026-11-01,{MARK} imported,50,5\n"))["import_id"]
     return {"exercise_id": ex, "wod_id": wod, "session_id": ses, "entry_id": entry, "result_id": result, "routine_id": routine,
-            "run_id": run, "planned_id": planned, "import_id": imported, "measured_on": DAY}
+            "run_id": run, "activity_id": activity, "planned_id": planned, "import_id": imported, "measured_on": DAY}
 
 
 def cases(a: dict, mine: int) -> dict[tuple[str, str], list]:
@@ -81,6 +83,7 @@ def cases(a: dict, mine: int) -> dict[tuple[str, str], list]:
         ("PUT", "/sessions/{session_id}"): [{"performed_on": "2026-01-01", "title": "x"}],
         ("POST", "/runs"): [{"performed_on": DAY, "distance_m": 1, "duration_s": 1, "source": "health", "external_id": "run-1"}],
         ("PUT", "/runs/{run_id}"): [{"performed_on": DAY, "distance_m": 1, "duration_s": 1}],
+        ("PUT", "/activities/{activity_id}"): [{"performed_on": DAY, "kind": "yoga"}],
         ("POST", "/exercises"): [{"name": "Bob lift 2"}],
         ("PUT", "/exercises/{exercise_id}/muscles"): [{"primary_muscles": []}],
         ("PUT", "/exercises/{exercise_id}/rest"): [{"rest_s": 5}],

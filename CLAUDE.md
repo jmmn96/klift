@@ -128,6 +128,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0043: nothing is stored before someone agrees to `web/privacy.html` (16+, UK and Spain; `app/consent.py`, `consents`). When Klift stores something
   new or shares it, change the notice in the same PR, in both languages; raise both versions if people must agree again. The notice is the
   only file with personal data (the owner's name and contact address).
+- 0046: `activities` (Pilates, yoga, HYROX and others) make a trained day and count for nothing else. The app makes their id: `PUT /activities/{id}`.
+  `training_profiles.other_days` holds them per weekday; null in a PUT = an older app, so they stay. The planner only knows tired legs, lifting and light days.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
