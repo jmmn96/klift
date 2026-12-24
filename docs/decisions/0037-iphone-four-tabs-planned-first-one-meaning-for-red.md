@@ -1,6 +1,6 @@
 # 0037. On the iPhone, use four tabs, start from what is planned, and give red a fixed meaning
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-23
 - **Related:** [klift-ios #24](https://github.com/jmmn96/klift-ios/issues/24) (first of four steps). For the iPhone app this changes
   the tabs of [0028](0028-train-first-screen-and-exercises-tab.md) and [0029](0029-iphone-app-does-what-the-web-app-does.md) and the first screen of [0031](0031-iphone-log-one-set-at-a-time-start-from-the-body.md)

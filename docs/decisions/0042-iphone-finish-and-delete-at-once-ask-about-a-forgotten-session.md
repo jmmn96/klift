@@ -1,6 +1,6 @@
 # 0042. On the iPhone, finish and delete a session at once, and ask about a forgotten one
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-23
 - **Related:** [klift-ios #37](https://github.com/jmmn96/klift-ios/issues/37). For the iPhone app this makes an exception to
   [0023](0023-copy-of-the-log-on-the-device.md) and [0032](0032-iphone-drawings-from-the-web-app-and-a-copy-of-the-log.md): a change waits for the fresh log. [0001](0001-hosting-lambda-aurora-serverless.md): the database sleeps
