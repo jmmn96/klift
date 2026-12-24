@@ -1,0 +1,64 @@
+"""What "Make me a routine" can choose from (ADR 0047)."""
+import pytest
+
+from app.catalogue import EXERCISES
+from app.muscles import MUSCLE_KEYS
+from app.routine_groups import GROUPS, PICKS
+
+BY = {e["name"]: e for e in EXERCISES}
+HAS = {"none": {"none"}, "dumbbells": {"none", "dumbbells"}, "gym": {"none", "dumbbells", "gym"}}
+
+
+def test_every_exercise_is_real_and_works_the_group():
+    assert set(PICKS) == {n for *_, names in GROUPS for n in names}
+    for key, _, muscles, names in GROUPS:
+        assert set(muscles) <= set(MUSCLE_KEYS) and len(set(names)) == len(names), key
+        for n in names:
+            assert set(BY[n]["primary_muscles"]) & set(muscles), (key, n)
+        for muscle in muscles:
+            assert any(muscle in BY[n]["primary_muscles"] for n in names), (key, muscle)
+
+
+def test_no_olympic_lifts():
+    for n in PICKS:
+        assert BY[n]["category"] not in {"Snatch", "Clean", "Clean & jerk", "Pull"} and (BY[n]["category"] != "Jerk" or n == "Strict press"), n
+
+
+def test_what_it_needs_fits_the_equipment():
+    for n, p in PICKS.items():
+        assert p.setup == "gym" or BY[n]["equipment"] == {"none": "bodyweight", "dumbbells": "dumbbell"}[p.setup], n
+        assert p.reps in ((10, 12, 15) if p.setup == "none" else (10, 12)), n
+
+
+@pytest.mark.parametrize("simple", [False, True])
+def test_a_gym_has_enough_for_every_group(simple):
+    for key, _, _, names in GROUPS:
+        assert len({PICKS[n].pattern for n in names if PICKS[n].simple or not simple}) >= (2 if key == "core" else 3), key
+
+
+def test_groups_with_too_little():
+    """The app says so for these. Change this list only when the exercises change."""
+    def few(setup):
+        return {key for key, _, _, names in GROUPS if sum(PICKS[n].setup in HAS[setup] for n in names) < 2}
+    assert few("gym") == few("dumbbells") == set() and few("none") == {"back", "shoulders", "arms"}
+
+
+def test_dumbbells_or_one_side_at_a_time():
+    """Without a barbell every group still has enough. One-sided exercises are too few for some: the app says so."""
+    for key, _, muscles, names in GROUPS:
+        free = [n for n in names if BY[n]["equipment"] != "barbell"]
+        assert all(any(m in BY[n]["primary_muscles"] for n in free) for m in muscles) and len(free) >= 2, key
+
+    def few(setup, new=False):
+        return {key for key, _, _, names in GROUPS
+                if sum(BY[n]["unilateral"] and PICKS[n].setup in HAS[setup] and (PICKS[n].simple or not new) for n in names) < 2}
+    assert few("gym") == few("gym", new=True) == {"chest", "core"}
+    assert few("dumbbells") == few("dumbbells", new=True) == {"chest", "back", "shoulders", "core"}
+
+
+def test_bootstrap_sends_them(client):
+    b = client.get("/api/v1/bootstrap").json()
+    names, got = {e["id"]: e["name"] for e in b["exercises"]}, {g["key"]: g for g in b["routine_groups"]}
+    assert [g["name"] for g in b["routine_groups"]] == ["Glutes", "Legs", "Chest", "Back", "Shoulders", "Arms", "Core"]
+    assert [names[p["exercise_id"]] for p in got["glutes"]["picks"]] == GROUPS[0][3]
+    assert {k: v for k, v in got["glutes"]["picks"][0].items() if k != "exercise_id"} == {"pattern": "hip_thrust", "setup": "gym", "simple": True, "reps": 10}

@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import consent, importer, limits, mydata, pace, planner, scoring
+from . import consent, importer, limits, mydata, pace, planner, routine_groups, scoring
 from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
@@ -149,6 +149,9 @@ def bootstrap(db: Db, user: Me_):
         "bodyweight": [BodyweightOut.model_validate(r) for r in list_bodyweight(db, user, from_=since)],
         "bests": all_bests(db, user),
         "routines": list_routines(db, user),
+        # what "Make me a routine" chooses from (ADR 0047): the same for everybody
+        "routine_groups": routine_groups.groups({slug: id_ for slug, id_ in db.execute(
+            select(Exercise.slug, Exercise.id).where(Exercise.owner_id.is_(None)))}),
         # hybrid training (ADR 0033): no profile = the app has not asked yet
         "profile": get_profile(db, user),
         "runs": list_runs(db, user, from_=since),
