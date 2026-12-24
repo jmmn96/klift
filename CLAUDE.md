@@ -137,6 +137,9 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   `training_profiles.other_days` holds them per weekday; null in a PUT = an older app, so they stay. The planner only knows tired legs, lifting and light days.
 - 0047: "Make me a routine" (iPhone): fixed rules on the phone choose from `app/routine_groups.py` (a list by hand, sent by `/bootstrap`; never snatch, clean or jerk). At most
   10 sets for a chosen muscle, 11 for any. A routine's weight follows last time only when that set had at least the planned reps minus 2 (`web/routine.js` and `Plan.swift`).
+- 0048: a WOD counts as 3 sets for its primary muscles, 4 at RPE 8.5 or more, and 3 for every 30 minutes when that is more, up to 6; half of it for its
+  secondary ones (`wodSets` in `web/app.js`, `Log.sets(of:)` in `klift-ios`). Built-in WODs get their muscles from their movements in
+  `app/wod_muscles.py` (a new WOD needs a line there); your own have the ones you choose, a typed-in class WOD in its result. No muscles = not counted.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
@@ -154,7 +157,7 @@ plan is approved.
 
 Other fixed rules: kg everywhere; dumbbell weight is per hand, kettlebell per bell; records
 ignore warm-up sets; muscle work counts working sets (primary 1, secondary ½, an L or R set ½,
-no warm-ups, no WODs) and full red is 15 sets a week; Details 1RM/3RM = heaviest working set with
+no warm-ups; a WOD is 3 to 6 sets, ADR 0048) and full red is 15 sets a week; Details 1RM/3RM = heaviest working set with
 at least 1 or 3 reps (no formulas); every built-in exercise needs its muscles
 in `app/muscles.py`; the front end has no build step (plain JS modules); first load is one
 `/api/v1/bootstrap` call.

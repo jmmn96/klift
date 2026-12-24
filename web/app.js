@@ -59,7 +59,7 @@ const S = { ex: [], exId: new Map(), use: new Map(), sessions: [], cur: LS.get('
 // pre: a suggestion from last time (ADR 0021). It is saved only once it is ticked (done) or typed in (pre goes off).
 const blankSet = () => ({ w: '', r: '', rpe: '', side: null, wu: false, done: false, pre: false });
 let L = { id: null, sid: null, ex: null, sets: [blankSet()], notes: '' }, act = 0;
-let W = { id: null, sid: null, wodId: '', scale: 'rx', score: {}, back: 'session' };
+let W = { id: null, sid: null, wodId: '', scale: 'rx', score: {}, back: 'session', mus: { p: [], s: [] } };
 let MM = { mode: LS.get('klift.bodymode', 'weight'), days: 7, view: 'front', sel: null, edit: null };
 let recEx = null, recMode = 'lifts', baseAuto = true, chartR = [], chartB = { pts: [], avg: [] };
 
@@ -989,7 +989,9 @@ function renderWodForm() {
     $('#w-desc').textContent = w.description + (w.time_cap_s ? `\nTime cap: ${Math.round(w.time_cap_s / 60)} min` : '');
     const b = bests(w.id);
     $('#w-best').textContent = b.n ? `Your best: ${bestTxt(b)}. ${b.n} result${b.n > 1 ? 's' : ''} logged.` : 'First time logging this one.';
-  }
+    $('#w-mus-line').textContent = [['Primary', w.primary_muscles], ['Secondary', w.secondary_muscles]].filter(x => x[1]?.length).map(([k, l]) => `${k}: ${musNames(l)}`).join(' · ') || 'No muscles set, so it does not count on the muscle map.';
+    $('#w-mus-open').hidden = !w.custom; $('#w-mus').hidden = true;
+  } else musPicker($('#w-new-mus'), W.mus);
   $$('#w-scale button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === W.scale)));
   $('#w-del').hidden = !W.id; $('#w-h').textContent = W.id ? 'Edit result' : 'Log a WOD';
   $('#w-save').textContent = W.id ? 'Update result' : 'Save result';
@@ -1003,8 +1005,8 @@ function renderWodRecent() {
   $('#w-recent').innerHTML = [...g].map(([d, hs]) => `<div class="day"><h3>${esc(fd(d))}</h3>${hs.join('')}</div>`).join('') || '<p class="mute">No WODs logged yet</p>';
 }
 function resetWod() {
-  W = { id: null, sid: null, wodId: W.wodId, scale: 'rx', score: {}, back: 'session' };
-  $('#w-date').value = today(); $('#w-rpe').value = ''; $('#w-notes').value = '';
+  W = { id: null, sid: null, wodId: W.wodId, scale: 'rx', score: {}, back: 'session', mus: { p: [], s: [] } };
+  $('#w-new-mus-box').open = false; $('#w-date').value = today(); $('#w-rpe').value = ''; $('#w-notes').value = '';
   if (!W.wodId) { $('#w-title').value = ''; $('#w-text').value = ''; $('#w-keep').checked = false; }
   renderWodForm();
 }
@@ -1015,7 +1017,7 @@ async function saveWod() {
   if (inSes && inSes.performed_on === body.performed_on) body.session_id = inSes.id;
   if (w) body.wod_id = w.id;
   else {
-    Object.assign(body, { title: $('#w-title').value.trim(), description: $('#w-text').value.trim(), score_type: type });
+    Object.assign(body, { title: $('#w-title').value.trim(), description: $('#w-text').value.trim(), score_type: type, primary_muscles: W.mus.p, secondary_muscles: W.mus.s });
     if (!body.title) { toast('Give the WOD a title'); $('#w-title').focus(); return; }
   }
   if (type === 'time') {
@@ -1028,7 +1030,7 @@ async function saveWod() {
   busy('#w-save', true);
   try {
     if (!w && !W.id && $('#w-keep').checked) {
-      const nw = await api('/wods', { method: 'POST', body: { name: body.title, score_type: type, description: body.description } });
+      const nw = await api('/wods', { method: 'POST', body: { name: body.title, score_type: type, description: body.description, primary_muscles: W.mus.p, secondary_muscles: W.mus.s } });
       S.wods.push(nw); body.wod_id = nw.id; W.wodId = String(nw.id); renderWodPicker();
     }
     const was = !!W.id, best = body.wod_id && !was ? bests(body.wod_id).b[body.scale] : null, from = W.back;
@@ -1052,7 +1054,7 @@ function wodGain(n, o) {
   return k ? `+${kg(n[k] - o[k])}${n.score_type === 'load' ? ' kg' : ''}` : '';
 }
 const resultBody = r => ({ session_id: ses(r.session_id) ? r.session_id : null, performed_on: r.performed_on, wod_id: r.wod_id, title: r.title, description: r.description, score_type: r.score_type,
-  time_s: r.time_s, rounds: r.rounds, reps: r.reps, load_kg: r.load_kg, amount: r.amount, capped: r.capped, scale: r.scale, rpe: r.rpe, notes: r.notes });
+  time_s: r.time_s, rounds: r.rounds, reps: r.reps, load_kg: r.load_kg, amount: r.amount, capped: r.capped, scale: r.scale, rpe: r.rpe, notes: r.notes, primary_muscles: r.primary_muscles, secondary_muscles: r.secondary_muscles });
 async function deleteWod() {
   const r = S.results.find(x => x.id === W.id); if (!r) return;
   try {
@@ -1070,7 +1072,9 @@ function startWodIn(s, wodId) {  // no session: the API puts it in that day's se
 function editResult(r) {
   W = { id: r.id, sid: r.session_id, wodId: r.wod_id ? String(r.wod_id) : '', scale: r.scale,
     score: { min: r.time_s ? String(Math.floor(r.time_s / 60)) : '', sec: r.time_s ? String(r.time_s % 60) : '', capped: r.capped,
-      reps: r.reps ?? '', rounds: r.rounds ?? '', load: r.load_kg ?? '', amount: r.amount ?? '' }, back: current() === 'wod' ? 'session' : current() };
+      reps: r.reps ?? '', rounds: r.rounds ?? '', load: r.load_kg ?? '', amount: r.amount ?? '' }, back: current() === 'wod' ? 'session' : current(),
+    mus: { p: [...(r.primary_muscles || [])], s: [...(r.secondary_muscles || [])] } };
+  $('#w-new-mus-box').open = W.mus.p.length + W.mus.s.length > 0;
   $('#w-date').value = r.performed_on; $('#w-rpe').value = r.rpe ?? ''; $('#w-notes').value = r.notes || '';
   if (!r.wod_id) { $('#w-title').value = r.title; $('#w-text').value = r.description; $('#w-type').value = r.score_type; }
   renderWodForm();
@@ -1087,6 +1091,16 @@ function initWod() {
   $('#w-save').onclick = saveWod;
   $('#w-cancel').onclick = () => { const to = W.back; resetWod(); location.hash = to; };
   $('#w-del').onclick = deleteWod;
+  let mus;
+  $('#w-mus-open').onclick = () => { const w = curWod(); mus = { p: [...w.primary_muscles], s: [...w.secondary_muscles] }; musPicker($('#w-mus-pick'), mus); $('#w-mus').hidden = false; $('#w-mus-open').hidden = true; };
+  $('#w-mus-x').onclick = () => { $('#w-mus').hidden = true; $('#w-mus-open').hidden = false; };
+  $('#w-mus-save').onclick = async () => {
+    busy('#w-mus-save', true);
+    try {
+      upsert(S.wods, await api(`/wods/${curWod().id}/muscles`, { method: 'PUT', body: { primary_muscles: mus.p, secondary_muscles: mus.s } }));
+      renderWodForm(); toast('Muscles saved');
+    } catch (e) { toast(e.message); } finally { busy('#w-mus-save', false); }
+  };
   renderWodForm();
 }
 
@@ -1438,27 +1452,32 @@ function initBody() {
     } catch (err) { toast(err.message); }
   };
 }
-// ---------- MUSCLES (ADR 0014) ----------------------------------------------------------------
+// ---------- MUSCLES (ADR 0014, 0048) ----------------------------------------------------------------
 const WEEK_TARGET = 15; // working sets per muscle per week that count as full red
+/** The sets a WOD counts as (ADR 0048): 3, or 4 at RPE 8.5 or more; above that 3 for every 30 minutes, up to 6.
+ *  The time is the one it took, else the time cap of the named WOD. */
+const wodSets = (r, w) => Math.min(6, Math.max(r.rpe >= 8.5 ? 4 : 3, ((r.score_type === 'time' && !r.capped ? r.time_s : w?.time_cap_s) || 0) / 600));
 const n1 = v => String(Math.round(v * 10) / 10);
 /** Working sets per muscle over the last `days` days: warm-ups skipped, L/R sets count half,
- *  primary muscles +1 per set, secondary +0.5. Also returns the exercises behind each muscle. */
+ *  primary muscles +1 per set, secondary +0.5. Also returns the exercises and WODs behind each muscle. */
 function muscleSets(days) {
   const from = iso(daysAgo(days - 1)), tot = {}, by = {}, unmapped = new Set();
-  for (const e of S.entries) {
-    if (e.performed_on < from || e.performed_on > today()) continue;
-    const ex = S.exId.get(e.exercise.id) || e.exercise;
-    const n = e.sets.reduce((a, s) => a + (s.is_warmup ? 0 : s.side ? 0.5 : 1), 0);
-    if (!n) continue;
-    if (!ex.primary_muscles?.length && !ex.secondary_muscles?.length) { unmapped.add(ex.name); continue; }
-    for (const [list, w] of [[ex.primary_muscles, 1], [ex.secondary_muscles, 0.5]]) {
-      for (const m of list) {
+  const add = (name, x, n, wod) => {
+    if (!x.primary_muscles?.length && !x.secondary_muscles?.length) { unmapped.add(name); return; }
+    for (const [list, w] of [[x.primary_muscles, 1], [x.secondary_muscles, 0.5]]) {
+      for (const m of list || []) {
         tot[m] = (tot[m] || 0) + n * w;
-        const k = (by[m] ||= {}), x = (k[ex.name] ||= { sets: 0, role: w === 1 ? 'primary' : 'secondary' });
-        x.sets += n * w;
+        const k = (by[m] ||= {}), y = (k[wod ? `${name} (WOD)` : name] ||= { sets: 0, role: w === 1 ? 'primary' : 'secondary' });
+        y.sets += n * w;
       }
     }
+  };
+  const inTime = x => x.performed_on >= from && x.performed_on <= today();
+  for (const e of S.entries.filter(inTime)) {
+    const ex = S.exId.get(e.exercise.id) || e.exercise, n = e.sets.reduce((a, s) => a + (s.is_warmup ? 0 : s.side ? 0.5 : 1), 0);
+    if (n) add(ex.name, ex, n);
   }
+  for (const r of S.results.filter(inTime)) { const w = S.wods.find(x => x.id === r.wod_id); add(r.title, w || r, wodSets(r, w), true); } // a named WOD as it is now
   return { tot, by, unmapped: [...unmapped] };
 }
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -1487,13 +1506,13 @@ function renderMuscles() {
     const ex = Object.entries(by[MM.sel] || {}).sort((a, b) => b[1].sets - a[1].sets);
     d.innerHTML = `<h3>${esc(LABEL[MM.sel])}: ${n1(sets(MM.sel))} of ${Math.round(target)} sets</h3>` + (ex.length
       ? ex.map(([n, x]) => `<div class="entry"><b>${esc(n)}</b><span class="r">${n1(x.sets)}</span><span class="s">${x.role}</span></div>`).join('')
-      : `<p class="mute">No logged lift worked this muscle in the last ${MM.days} days</p>`);
+      : `<p class="mute">No logged lift or WOD worked this muscle in the last ${MM.days} days</p>`);
   }
   $('#m-list').innerHTML = [...MUSCLES].sort((a, b) => sets(b[0]) - sets(a[0])).map(([m, l]) => {
     const v = sets(m), pct = Math.min(100, v / target * 100);
     return `<button class="mrow${v ? '' : ' zero'}" data-m="${m}" aria-pressed="${MM.sel === m}"><span>${esc(l)}</span>` +
       `<span class="bar2"><i data-w="${pct.toFixed(1)}" data-c="${fill(m)}"></i></span><b>${n1(v)}</b></button>`;
-  }).join('') + (unmapped.length ? `<p class="mute">Not counted (no muscles set): ${esc(unmapped.join(', '))}. Pick the exercise when you add a lift to set them.</p>` : '');
+  }).join('') + (unmapped.length ? `<p class="mute">Not counted (no muscles set): ${esc(unmapped.join(', '))}. Pick the exercise or the WOD when you log it to set them.</p>` : '');
   $$('#m-list .bar2 i').forEach(i => { i.style.width = i.dataset.w + '%'; i.style.background = i.dataset.c; }); // CSSOM: allowed by the CSP
 }
 
