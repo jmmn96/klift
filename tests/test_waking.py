@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import pytest
 
-from app import db
+from app import db, migrate
 
 
 @pytest.fixture()
@@ -58,3 +58,45 @@ def test_answers_before_lambda_gives_up(monkeypatch, clock, client, hangs):
     assert r.json()["detail"] == "The database is waking up. Try again in a few seconds."
     assert clock.now <= 22
     assert client.get("/readyz").status_code == 503
+
+
+@pytest.fixture()
+def migrating(monkeypatch, clock):
+    """The engine of the migration, with the same clock. Everything after connecting is left out: other tests run it."""
+    monkeypatch.setattr(migrate, "time", clock)
+    engine = migrate.create_engine(db.settings.database_url, connect_args={"connect_timeout": 20})
+    yield engine
+    engine.dispose()
+
+
+@pytest.mark.parametrize("hangs", [True, False])
+def test_a_deploy_waits_for_the_database(monkeypatch, clock, migrating, hangs):
+    waits = asleep_until(monkeypatch, migrating, clock, 70, hangs)
+    migrate._wait_until_awake(migrating)
+    assert 70 <= clock.now < 80 and len(waits) > 2
+
+
+@pytest.mark.parametrize("hangs", [True, False])
+def test_a_deploy_gives_up_before_its_lambda_does(monkeypatch, clock, migrating, hangs):
+    asleep_until(monkeypatch, migrating, clock, 10_000, hangs)
+    with pytest.raises(migrate.OperationalError):
+        migrate._wait_until_awake(migrating)
+    assert 110 <= clock.now <= 145
+
+
+def test_a_wrong_password_fails_at_once(monkeypatch, clock, migrating):
+    def refuse(*_args, **_kw):
+        raise migrating.dialect.loaded_dbapi.OperationalError('FATAL:  password authentication failed for user "klift"')
+    monkeypatch.setattr(migrating.dialect, "connect", refuse)
+    with pytest.raises(migrate.OperationalError):
+        migrate._wait_until_awake(migrating)
+    assert clock.now == 0
+
+
+def test_the_migration_waits_before_it_starts(monkeypatch):
+    """`run` calls it first, so nothing is half done when the database doesn't answer."""
+    def asleep(_engine):
+        raise TimeoutError
+    monkeypatch.setattr(migrate, "_wait_until_awake", asleep)
+    with pytest.raises(TimeoutError):
+        migrate.run()

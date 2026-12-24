@@ -12,15 +12,18 @@ import logging
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
 
 from .catalogue import EXERCISES, WODS
 from .config import settings
 
 MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
 LOCK_KEY = 724_501  # arbitrary, constant for this app
+WAKE_S = 120  # how long to keep trying; the Lambda stops at 300 s
 log = logging.getLogger("klift.migrate")
 
 _UPSERT_EXERCISES = text("""
@@ -92,11 +95,26 @@ def _grant_app_role(conn, role: str) -> None:
     """)
 
 
+def _wait_until_awake(engine) -> None:
+    """A paused Aurora can need longer than one try, most of all after a long pause. Trying to connect is what wakes it."""
+    until = time.monotonic() + WAKE_S
+    while True:
+        try:
+            with engine.connect():
+                return
+        except OperationalError as exc:
+            if "password authentication failed" in str(exc.orig) or time.monotonic() + 3 >= until:
+                raise
+            log.warning("database not reachable yet (%s), trying again", type(exc.orig).__name__)
+            time.sleep(3)
+
+
 def run(database_url: str | None = None, app_role: str | None = None) -> list[str]:
     app_role = app_role if app_role is not None else os.environ.get("APP_DB_ROLE", "")
     engine = create_engine(database_url or settings.database_url, connect_args={"connect_timeout": 20})
     applied_now: list[str] = []
     try:
+        _wait_until_awake(engine)
         with engine.begin() as conn:
             conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": LOCK_KEY})
             conn.execute(text(
