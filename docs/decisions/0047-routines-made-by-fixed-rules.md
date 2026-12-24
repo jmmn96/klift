@@ -1,6 +1,6 @@
 # 0047. Make a routine from muscles, time and equipment, by fixed rules on the phone
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Related:** issue #122, klift-ios #51. Builds on [0024](0024-routines.md) (routines), [0014](0014-muscle-targets-and-muscle-map.md) (muscles),
   [0021](0021-suggested-sets-and-plans.md) (suggested sets), [0038](0038-check-in-rules-decide-on-device-model-reads.md) (rules decide)
