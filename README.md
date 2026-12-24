@@ -7,7 +7,7 @@ that a native iOS app can use it later with no changes.
 - **Train** (first screen): this week, one Start button, your latest record, and **Repeat** for
   earlier sessions, which lists their lifts as a plan (ADR 0021). While a session is open, **Continue** goes back to it (ADR 0028).
 - **Routines**: write a session beforehand (lifts with their sets, and WODs), then tap Start at the gym. Leave the
-  weight empty to use the one from last time. **Save as routine** makes one from a session (ADR 0024).
+  weight empty to use the one from last time, if you did about as many reps then (ADR 0047). **Save as routine** makes one from a session (ADR 0024).
 - **Session**: add lifts and WODs to it, then Finish. It records start, finish and duration; past
   sessions can be added without times. Tap a lift for its **Details**: the sets from last time, your real 1RM and 3RM (heaviest working set of at least
   1 or 3 reps, with its date).

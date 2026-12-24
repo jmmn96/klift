@@ -135,6 +135,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   Metric filters read the fields: add, never rename. The app makes no metrics itself, and monitoring never touches the database. No Prometheus server.
 - 0046: `activities` (Pilates, yoga, HYROX and others) make a trained day and count for nothing else. The app makes their id: `PUT /activities/{id}`.
   `training_profiles.other_days` holds them per weekday; null in a PUT = an older app, so they stay. The planner only knows tired legs, lifting and light days.
+- 0047: "Make me a routine" (iPhone): fixed rules on the phone choose from `app/routine_groups.py` (a list by hand, sent by `/bootstrap`; never snatch, clean or jerk). At most
+  10 sets for a chosen muscle, 11 for any. A routine's weight follows last time only when that set had at least the planned reps minus 2 (`web/routine.js` and `Plan.swift`).
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
