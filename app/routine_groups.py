@@ -38,6 +38,7 @@ PICKS: dict[str, Pick] = {
     "Step-up": Pick("step_up", "dumbbells", True, 10),
     "Leg extension": Pick("leg_extension", "gym", True, 12),
     "Leg curl": Pick("leg_curl", "gym", True, 12),
+    "Calf raise": Pick("calf_raise", "gym", True, 12),
     "Back extension": Pick("back_extension", "gym", True, 12),
     "Clamshell": Pick("abduction", "none", True, 15),
     "Fire hydrant": Pick("abduction", "none", True, 15),
@@ -89,7 +90,7 @@ GROUPS: list[tuple[str, str, list[str], list[str]]] = [
       "Goblet squat", "Single-leg glute bridge", "Glute bridge", "Air squat", "Clamshell", "Fire hydrant", "Single-leg RDL"]),
     ("legs", "Legs", ["quads", "hamstrings", "glutes"],
      ["Back squat", "Leg press", "Goblet squat", "Romanian deadlift", "DB Romanian deadlift", "Leg extension", "Leg curl",
-      "Bulgarian split squat", "Reverse lunge", "Step-up", "Single-leg RDL", "Hip thrust", "Air squat", "Single-leg glute bridge", "Glute bridge"]),
+      "Bulgarian split squat", "Reverse lunge", "Step-up", "Single-leg RDL", "Hip thrust", "Air squat", "Single-leg glute bridge", "Glute bridge", "Calf raise"]),
     ("chest", "Chest", ["chest"],
      ["Bench press", "DB bench press", "Incline DB press", "Machine chest press", "Push-up", "Close-grip push-up"]),
     ("back", "Back", ["lats", "upper_back", "rear_delts"],
@@ -104,11 +105,15 @@ GROUPS: list[tuple[str, str, list[str], list[str]]] = [
     ("core", "Core", ["abs"], ["Sit-up", "Hollow rock"]),
 ]
 
+# Muscles that get something once the group's own muscles had an exercise, at the end of the routine. Not in `muscles`: the app from
+# before this field would put them too early. It never chooses their exercises, because it looks for the muscles of the group.
+LAST: dict[str, list[str]] = {"legs": ["calves"]}
+
 
 def groups(ids: dict[str, int]) -> list[dict]:
     """The groups for the app, with the ids of the built-in exercises by slug. One that isn't in the database yet is left out."""
     out = []
     for key, name, muscles, names in GROUPS:
         picks = [{"exercise_id": ids[slugify(n)], **PICKS[n]._asdict()} for n in names if slugify(n) in ids]
-        out.append({"key": key, "name": name, "muscles": muscles, "picks": picks})
+        out.append({"key": key, "name": name, "muscles": muscles, "last": LAST.get(key, []), "picks": picks})
     return out
