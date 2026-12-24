@@ -128,6 +128,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0043: nothing is stored before someone agrees to `web/privacy.html` (16+, UK and Spain; `app/consent.py`, `consents`). When Klift stores something
   new or shares it, change the notice in the same PR, in both languages; raise both versions if people must agree again. The notice is the
   only file with personal data (the owner's name and contact address).
+- 0044: iPhone only: Progress compares the heaviest set with the best of at least as many reps ten weeks ago (real records, never estimates). Weight × reps
+  ("Work per week") is only on the lift's own screen and is never called a record.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
