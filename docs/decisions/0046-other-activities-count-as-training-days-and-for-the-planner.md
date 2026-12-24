@@ -1,6 +1,6 @@
 # 0046. Know more kinds of training than lifting, CrossFit and running
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Related:** #108. Builds on [0033](0033-hybrid-training-runs-schedule-and-a-rule-planner.md) (runs, schedule, planner), [0004](0004-deploy-order-migrate-before-rollout.md)
   (migrations only add), [0026](0026-iphone-app-in-swiftui.md) (installed apps lag behind), [0039](0039-row-level-security.md), [0040](0040-ceiling-per-account.md), [0041](0041-export-everything-delete-everything.md)

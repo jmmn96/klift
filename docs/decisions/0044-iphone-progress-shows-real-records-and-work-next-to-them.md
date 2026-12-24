@@ -1,6 +1,6 @@
 # 0044. On the iPhone, show how a real record moved, and the work next to it
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Related:** [klift-ios #41](https://github.com/jmmn96/klift-ios/issues/41) (step 4 of [0037](0037-iphone-four-tabs-planned-first-one-meaning-for-red.md)),
   [0005](0005-records-actual-rep-maxes.md) (real records, no estimates), [0022](0022-new-records-and-total.md)
