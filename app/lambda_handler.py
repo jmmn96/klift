@@ -9,7 +9,20 @@ import logging
 
 from mangum import Mangum
 
+from .request_log import line
+
 logging.getLogger().setLevel(logging.INFO)
+logging.getLogger("mangum").setLevel(logging.WARNING)  # it writes the full address of every request, with ids and dates
+
+
+class _Lines(logging.Handler):
+    """The bare message: Lambda puts a level and a time before a normal log line, and then it is no longer JSON."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        print(record.getMessage(), flush=True)
+
+
+line.handlers, line.propagate = [_Lines()], False
 
 
 def _api():

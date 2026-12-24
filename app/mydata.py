@@ -78,8 +78,23 @@ def export(db: Session, user_id: str) -> bytes:
     return json.dumps(doc, default=_plain, ensure_ascii=False, separators=(",", ":")).encode()
 
 
+def _ids(name: str, user_id: str):
+    """A query for the ids of the user's rows in a table, through its parents when it has no user of its own."""
+    t = _T[name]
+    if name in UNDER:
+        above, key, _ = UNDER[name]
+        return select(t.c.id).where(t.c[key].in_(_ids(above, user_id)))
+    return select(t.c.id).where(t.c.get("user_id", t.c.get("owner_id")) == user_id)
+
+
 def delete_all(db: Session, user_id: str) -> None:
-    """Every row of the user, what points at others first. The tables under them go along (ON DELETE CASCADE)."""
-    for t, who in reversed(owned()):
-        db.execute(delete(t).where(who == user_id))
+    """Every row of the user, what points at others first. The tables without a user are in it too: a routine and a WOD are
+    only linked through routine_items, and without that link the order would be a guess."""
+    who = {t.name: column for t, column in owned()}
+    for t in reversed(Base.metadata.sorted_tables):
+        if t.name in who:
+            db.execute(delete(t).where(who[t.name] == user_id))
+        else:
+            above, key, _ = UNDER[t.name]
+            db.execute(delete(t).where(t.c[key].in_(_ids(above, user_id))))
     db.commit()

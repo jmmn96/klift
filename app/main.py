@@ -17,6 +17,7 @@ from . import api
 from .auth import public_config
 from .config import settings
 from .db import DatabaseAsleep, engine
+from .request_log import RequestLog
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 log = logging.getLogger("klift")
@@ -25,7 +26,7 @@ log = logging.getLogger("klift")
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings.check()
-    log.info("starting; auth_mode=%s", settings.auth_mode)
+    log.debug("starting; auth_mode=%s", settings.auth_mode)  # in Lambda this runs around every request
     yield
     engine.dispose()
 
@@ -82,10 +83,13 @@ async def headers(request: Request, call_next):
     return response
 
 
+app.add_middleware(RequestLog)  # added last, so it is around the others
+
+
 @app.exception_handler(DataError)
-def cannot_store(request: Request, exc: DataError):
+def cannot_store(_: Request, exc: DataError):
     """Postgres refused a value: an id or a number out of range, or a zero byte in a text."""
-    log.warning("%s %s: value refused: %s", request.method, request.url.path, type(exc.orig).__name__)  # never the value itself
+    log.warning("value refused: %s", type(exc.orig).__name__)  # never the value itself; the request log has the route
     return JSONResponse({"detail": "Klift can't store or look up one of these values"}, status_code=422)
 
 

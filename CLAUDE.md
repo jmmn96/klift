@@ -28,6 +28,7 @@ Klift is being opened to other people, in the UK and Spain (#51). The owner deci
 way to sign up at first. **AWS settings (Terraform) change only after the owner says so**; merging code is fine.
 
 1. The AWS side for more users (#97), before anyone is invited.
+   Metrics, alarms and dashboards (#111): **the owner writes this Terraform himself**. Help when asked, don't write it.
 2. Delete the whole account, sign-in included (#95). Then the same in the iPhone app, which also has to ask for consent (klift-ios #42, #31).
 3. Sign in with Apple (#106).
 4. Open findings of the repo review: F6 (ADR 0001 omits DSQL/DynamoDB), F9 (make TOTP MFA required; Apple accounts don't use it). Then
@@ -128,6 +129,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0043: nothing is stored before someone agrees to `web/privacy.html` (16+, UK and Spain; `app/consent.py`, `consents`). When Klift stores something
   new or shares it, change the notice in the same PR, in both languages; raise both versions if people must agree again. The notice is the
   only file with personal data (the owner's name and contact address).
+- 0045: `app/request_log.py` writes one JSON line per request: route pattern, status, time, database wait. Never an id, address, user or value in it.
+  Metric filters read the fields: add, never rename. The app makes no metrics itself, and monitoring never touches the database. No Prometheus server.
 - 0046: `activities` (Pilates, yoga, HYROX and others) make a trained day and count for nothing else. The app makes their id: `PUT /activities/{id}`.
   `training_profiles.other_days` holds them per weekday; null in a PUT = an older app, so they stay. The planner only knows tired legs, lifting and light days.
 
