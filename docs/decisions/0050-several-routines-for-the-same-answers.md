@@ -1,6 +1,6 @@
 # 0050. Offer several routines for the same answers, always the same ones
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-25
 - **Related:** issues #136 and #138, klift-ios #64. Changes one rule of [0047](0047-routines-made-by-fixed-rules.md)
 
