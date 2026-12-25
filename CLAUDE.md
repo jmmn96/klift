@@ -143,6 +143,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0049: every built-in exercise has a drawing (`tests/test_moves.py` fails without one). Bodyweight, machine, cable and medicine ball exercises are in
   `web/gym.js`: key positions (`seq`: each says only what changes) and what belongs to it (`back`, `mid`, `front`). It uses `draw` of `lifter.js`. The owner
   accepted these 55 without checking them first: show a change before it merges.
+- 0050: "Other exercises" (iPhone) shows up to eight routines for the same answers: a fixed mix of `app/routine_groups.py`, never real chance, so tests cover them all. What is
+  saved under Routines goes last. An exercise added to the list goes at the end of its group: installed apps take the first.
 - 0051: a run counts for the quads and calves, half for the glutes and hamstrings: 1 set for every 30 minutes, up to 3; tempo, intervals, a race or RPE 8.5
   or more: 2, up to 4 (`runSets` in `web/app.js`, `Log.sets(of:)` in `klift-ios`). Other activities count for no muscle (0046).
 

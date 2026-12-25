@@ -114,6 +114,9 @@ const situp = gym(seq({ ...LAID, hx: 0, hy: 12, hold: .3 }, [.34, { torso: 166, 
 // a banana that rocks on its lower back. r: how far it has rocked towards the shoulders
 const rock = r => ({ hx: -r * .22, hy: 14 + Math.max(0, r) * .1, torso: 171 + r, ta: 15 + r, sa: 14 + r, fo: 46 + r, elbow: 163 + r, fore: 160 + r, hd: 160 + r, head: -70 - r });
 const hollowrock = gym(seq({ ...rock(0), hold: .5, name: 'Hollow' }, ...[1, 2, 3].flatMap(() => [[.34, rock(14)], [.42, rock(-9)]]), [.34, rock(0), .5]), 'Hollow', '-124 -84 242 88');
+// on the back: one arm and the other leg go out, just above the floor
+const BUG = { ...LAID, hx: 0, hy: 12, nx: undefined, head: -88, ta: 88, sa: 2, fo: 92, tb: 88, sb: 2, fb: 92, elbow: 90, fore: 90, hd: 90, elbow2: 90, fore2: 90 };
+const deadbug = gym(seq({ ...BUG, hold: .4 }, [.9, { elbow: 171, fore: 175, hd: 175, tb: 12, sb: 8, fb: 82 }, .35, 'Arm and leg out'], [.9, { ...BUG }, .2], [.9, { elbow2: 171, fore2: 175, ta: 12, sa: 8, fo: 82 }, .35], [.9, { ...BUG }, .4]), 'Arm and leg out', '-124 -88 236 92');
 // burpee: o is where the feet stand
 const burpee = (o, end) => { const at = k => ({ ...k, hx: k.hx + o, nx: k.nx + o }), DOWNH = at({ hx: -22, hy: 40, torso: 24, nx: 0, heel: 14, head: 30, nup: 0 }), PL = at({ hx: -29, hy: 47, torso: 17, nx: -119, heel: 62, head: 60, nup: 0 });
   return [{ ...at(STAND), px: 5 + o, py: 88, hd: -80, hold: .35 }, [.5, { ...DOWNH, px: 17 + o, py: 4, hd: 0 }, .05, 'Hands down'], [.16, at({ hx: -28, hy: 47, nx: -56, nup: 9, heel: 40 })], [.16, PL, .05], [.32, at({ hx: -21.6, hy: 14, torso: 1, nx: -119, head: 74 }), .1, 'Chest down'], [.36, PL], [.16, at({ hx: -28, hy: 52, nx: -56, nup: 9, heel: 40 })], [.18, { ...DOWNH, heel: 10 }], ...end]; };
@@ -143,6 +146,9 @@ const TOES = { dx: -27, dy: -50, torso: 126, ta: 100, sa: 97, fo: 128, head: 12 
 const toes = gym(seq({ ...HUNG, hold: .3 }, [.38, ARCH], [.36, { ...HOLLOW, torso: 112, ta: -30, sa: -52, fo: 0 }], [.26, TOES, .1, 'Toes to the bar'], [.36, { ...HOLLOW, dx: -10, ta: -60, sa: -64 }], [.34, ARCH], [.36, { ...HOLLOW, torso: 112, ta: -30, sa: -52, fo: 0 }], [.26, TOES, .1], [.36, { ...HOLLOW, dx: -10, ta: -60, sa: -64 }], [.4, { ...HANG, head: 0 }, .4]), 'Toes to the bar', '-84 -272 202 276', RIG(HB));
 const KNEES = { dx: -28, dy: -49, torso: 150, ta: 118, sa: -52, fo: 14, head: 14, flex: .3 };
 const knees = gym(seq({ ...HUNG, hold: .3 }, [.38, ARCH], [.36, { ...HOLLOW, torso: 112, ta: -20, sa: -96, fo: -30 }], [.26, KNEES, .1, 'Knees to the elbows'], [.36, { ...HOLLOW, dx: -10, ta: -60, sa: -84 }], [.34, ARCH], [.36, { ...HOLLOW, torso: 112, ta: -20, sa: -96, fo: -30 }], [.26, KNEES, .1], [.36, { ...HOLLOW, dx: -10, ta: -60, sa: -84 }], [.4, { ...HANG, head: 0 }, .4]), 'Knees to the elbows', '-84 -272 178 276', RIG(HB));
+// the same without a swing, and only until the thighs are past level
+const RAISED = { dx: -7, torso: 97, ta: 14, sa: -82, fo: -32 };
+const kneeraise = gym(seq({ ...HUNG, hold: .4 }, [.8, RAISED, .3, 'Knees up'], [1.1, HANG, .3], [.8, RAISED, .3], [1.1, HANG, .4]), 'Knees up', '-84 -272 168 276', RIG(HB));
 // muscle-up: over the bar, then a dip to straight arms
 const MB = 224, SUPPORT = { dx: -5, dy: 56, torso: 84, ta: -92, sa: -96, fo: -50, head: 0 };
 const barmu = gym(seq({ ...HUNG, py: MB, hold: .3 }, [.4, ARCH], [.44, { ...HOLLOW, dx: -24, dy: -51, torso: 118, ta: -44, sa: -46 }], [.24, { dx: -36, dy: -20, torso: 128, ta: -72, sa: -84, fo: -40 }], [.2, { dx: -20, dy: 6, torso: 96, ta: -84, sa: -110, head: 8 }], [.18, { dx: 12, dy: 24, torso: 58, ta: -106, sa: -128, head: 16 }, .1, 'Over the bar'], [.5, SUPPORT, .5, 'Support'],
@@ -207,6 +213,8 @@ const PUSH = { hx: -5, hy: 93, torso: 80, nx: 0, heel: 0, elbow: -98, fore: 44, 
 const pushdown = gym(twice(PUSH, { fore: -76 }, 'Elbows straight', .7, .9), 'Elbows straight', '-56 -218 142 222', tower(64, 204, 66, straightBar));
 const pushone = gym(twice({ ...PUSH, elbow2: -128, elen2: 24, fore2: -28, flen2: 20 }, { fore: -76 }, 'Elbow straight', .7, .9), 'Elbow straight', '-56 -218 142 222', tower(64, 204, 66, grip));
 const overheadext = gym(twice({ hx: -4, hy: 87, torso: 66, nx: -34, heel: 34, nup: 0, fx: 22, fheel: 0, fup: 0, elbow: 42, elen: 27, fore: 152, head: 16 }, { fore: 24, elbow: 34 }, 'Elbows straight', .8, 1), 'Elbows straight', '-112 -218 192 222', { ...tower(-94, 168, 88), mid: () => '', front: j => wire([[-78, 168], add(j.hand, 176, 9)]) + rod([add(j.hand, 176, 9), j.hand], 2.6, '#a48a63') });
+// kneeling with the rope beside the head: the elbows go to the knees
+const cablecrunch = gym(twice({ hx: -12, hy: 49, ta: -90, sa: 160, fo: -92, torso: 80, rx: 12, ry: 14, flex: .9, side: 1, head: 4 }, { hx: -27, hy: 46.5, ta: -70, torso: -8, rx: 17, ry: -11, head: 40 }, 'Elbows to the knees', .8, 1), 'Elbows to the knees', '-84 -218 180 222', tower(78, 190, 92, rope));
 // a lever that turns at the elbow: arm curl and triceps machines. rest: the angle of the cushion under the upper arms
 const lever = (rest, up) => ({ back: (j, p) => stack(74, 150, up(p)) + rod([[74, 3], [-30, 3]], 5, DARK) + chair([-14, 54]) + rod([[34, 3], [34, 66], add(j.elb, rest - 90, 12)], 5, DARK) + slab(add(add(j.sho, rest, 21), rest - 90, 12), rest, 34, 9), mid: (j, p) => rod([add(j.elb, rest - 90, 4), add(j.hand, p.fore, 3)], 3.4) + rod([add(j.hand, p.fore + 90, 6), add(j.hand, p.fore - 90, 6)], 3), front: j => dot(j.elb, 3.4) });
 const ARMS = { ...SIT, hx: -14, nx: 22 }, ARMBOX = '-60 -164 152 168';
@@ -267,8 +275,8 @@ const clamshell = turned(seq({ open: 8, hold: .4 }, [.8, { open: 66 }, .4, 'Knee
 }, { floor: false });
 
 export const LIFTS = {
-  airsquat, pistol, wallball, backext, calfraise, boxjump, boxover, doubleunder, hydrant, clamshell, cablelateral, glutebridge, bridgeone, pushup: pushup(22, .6), closepushup: pushup(13, 1), hspustrict, hspu, wallwalk, situp, hollowrock, burpee: burp, barburpee,
-  pullup, chinup, weightedpullup: weighted, kippingpullup: kipping, chesttobar: chest, butterflypullup: butterfly, toestobar: toes, kneestoelbows: knees, barmuscleup: barmu, ringmuscleup: ringmu, dip, ringdip, ropeclimb, ringrow,
-  legpress, legextension: legext, legcurl, chestpress, isochest, isoincline, latpulldown, latone, cablerow, facepull, cablecurl, behindcurl, pushdown, pushone, overheadext, preachermachine: preacher, curlmachine, tricepsmachine, ghdsitup: ghd,
+  airsquat, pistol, wallball, backext, calfraise, boxjump, boxover, doubleunder, hydrant, clamshell, cablelateral, glutebridge, bridgeone, pushup: pushup(22, .6), closepushup: pushup(13, 1), hspustrict, hspu, wallwalk, situp, hollowrock, deadbug, burpee: burp, barburpee,
+  pullup, chinup, weightedpullup: weighted, kippingpullup: kipping, chesttobar: chest, butterflypullup: butterfly, toestobar: toes, kneestoelbows: knees, kneeraise, barmuscleup: barmu, ringmuscleup: ringmu, dip, ringdip, ropeclimb, ringrow,
+  legpress, legextension: legext, legcurl, chestpress, isochest, isoincline, latpulldown, latone, cablerow, facepull, cablecurl, behindcurl, pushdown, pushone, overheadext, cablecrunch, preachermachine: preacher, curlmachine, tricepsmachine, ghdsitup: ghd,
 };
 export const play = (box, id) => show(box, LIFTS[id]);

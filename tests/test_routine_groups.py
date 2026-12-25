@@ -46,6 +46,13 @@ def test_a_gym_has_enough_for_every_group(simple):
         assert len({PICKS[n].pattern for n in names if PICKS[n].simple or not simple}) >= (2 if key == "core" else 3), key
 
 
+def test_there_is_something_to_vary_with():
+    """"Other exercises" needs more than one exercise for a kind of movement (ADR 0050). For the core each exercise is its own kind."""
+    for key, _, _, names in GROUPS:
+        alike = [sum(PICKS[n].pattern == p for n in names) for p in {PICKS[n].pattern for n in names}]
+        assert sum(a > 1 for a in alike) >= 2 or len(alike) >= 5, key
+
+
 def test_groups_with_too_little():
     """The app says so for these. Change this list only when the exercises change."""
     def few(setup):
