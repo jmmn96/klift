@@ -3,7 +3,7 @@ import pytest
 
 from app.catalogue import EXERCISES
 from app.muscles import MUSCLE_KEYS
-from app.routine_groups import GROUPS, PICKS
+from app.routine_groups import GROUPS, LAST, PICKS
 
 BY = {e["name"]: e for e in EXERCISES}
 HAS = {"none": {"none"}, "dumbbells": {"none", "dumbbells"}, "gym": {"none", "dumbbells", "gym"}}
@@ -14,9 +14,19 @@ def test_every_exercise_is_real_and_works_the_group():
     for key, _, muscles, names in GROUPS:
         assert set(muscles) <= set(MUSCLE_KEYS) and len(set(names)) == len(names), key
         for n in names:
-            assert set(BY[n]["primary_muscles"]) & set(muscles), (key, n)
-        for muscle in muscles:
+            assert set(BY[n]["primary_muscles"]) & {*muscles, *LAST.get(key, [])}, (key, n)
+        for muscle in [*muscles, *LAST.get(key, [])]:
             assert any(muscle in BY[n]["primary_muscles"] for n in names), (key, muscle)
+
+
+def test_what_goes_last_is_hidden_from_older_apps():
+    """The first app with this feature chooses by `muscles` alone. It must not find the calves there, or it does them before the hamstrings."""
+    for key, last in LAST.items():
+        _, _, muscles, names = next(g for g in GROUPS if g[0] == key)
+        assert last and not set(last) & set(muscles)
+        for n in names:
+            primary = set(BY[n]["primary_muscles"])
+            assert bool(primary & set(last)) != bool(primary & set(muscles)), n
 
 
 def test_no_olympic_lifts():
@@ -61,4 +71,5 @@ def test_bootstrap_sends_them(client):
     names, got = {e["id"]: e["name"] for e in b["exercises"]}, {g["key"]: g for g in b["routine_groups"]}
     assert [g["name"] for g in b["routine_groups"]] == ["Glutes", "Legs", "Chest", "Back", "Shoulders", "Arms", "Core"]
     assert [names[p["exercise_id"]] for p in got["glutes"]["picks"]] == GROUPS[0][3]
+    assert got["legs"]["last"] == ["calves"] and got["arms"]["last"] == []
     assert {k: v for k, v in got["glutes"]["picks"][0].items() if k != "exercise_id"} == {"pattern": "hip_thrust", "setup": "gym", "simple": True, "reps": 10}
