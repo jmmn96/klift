@@ -55,7 +55,7 @@ const busy = (sel, on) => { const b = $(sel); if (b) b.disabled = on; };
 // ---------- state ---------------------------------------------------------------
 let auth;
 const S = { ex: [], exId: new Map(), use: new Map(), sessions: [], cur: LS.get('klift.cur', null), entries: [], results: [], wods: [],
-  bw: [], bests: {}, routines: [], me: {}, settings: { body_type: null }, set: LS.get('klift.settings', { bar: '20', round: '1' }) };
+  bw: [], bests: {}, routines: [], runs: [], me: {}, settings: { body_type: null }, set: LS.get('klift.settings', { bar: '20', round: '1' }) };
 // pre: a suggestion from last time (ADR 0021). It is saved only once it is ticked (done) or typed in (pre goes off).
 const blankSet = () => ({ w: '', r: '', rpe: '', side: null, wu: false, done: false, pre: false });
 let L = { id: null, sid: null, ex: null, sets: [blankSet()], notes: '' }, act = 0;
@@ -75,7 +75,7 @@ async function writeCopy() {
   if (uid && await saveLog(uid, snapshot()) && saving === mine && !sending) { saving = null; LS.del('klift.behind'); }
 }
 const dropCopy = () => { clearTimeout(saving); saving = uid = null; LS.del('klift.behind'); return clearLog(); };  // signed out: nothing stays here (ADR 0023)
-const snapshot = () => ({ me: S.me, consent: S.consent, settings: S.settings, exercises: S.ex, wods: S.wods, sessions: S.sessions, entries: S.entries, results: S.results, bodyweight: S.bw, bests: S.bests, routines: S.routines });
+const snapshot = () => ({ me: S.me, consent: S.consent, settings: S.settings, exercises: S.ex, wods: S.wods, sessions: S.sessions, entries: S.entries, results: S.results, bodyweight: S.bw, bests: S.bests, routines: S.routines, runs: S.runs });
 
 async function api(path, { method = 'GET', body, type } = {}) {
   if (path !== '/bootstrap') await ready;
@@ -1452,14 +1452,18 @@ function initBody() {
     } catch (err) { toast(err.message); }
   };
 }
-// ---------- MUSCLES (ADR 0014, 0048) ----------------------------------------------------------------
+// ---------- MUSCLES (ADR 0014, 0048, 0051) ----------------------------------------------------------------
 const WEEK_TARGET = 15; // working sets per muscle per week that count as full red
 /** The sets a WOD counts as (ADR 0048): 3, or 4 at RPE 8.5 or more; above that 3 for every 30 minutes, up to 6.
  *  The time is the one it took, else the time cap of the named WOD. */
 const wodSets = (r, w) => Math.min(6, Math.max(r.rpe >= 8.5 ? 4 : 3, ((r.score_type === 'time' && !r.capped ? r.time_s : w?.time_cap_s) || 0) / 600));
+/** The sets a run counts as (ADR 0051): 1 for every 30 minutes, up to 3. A hard one (tempo, intervals, a race, RPE 8.5 or more) 2, up to 4. */
+const runSets = r => (['tempo', 'intervals', 'race'].includes(r.kind) || r.rpe >= 8.5 ? Math.min(4, r.duration_s / 900) : Math.min(3, r.duration_s / 1800));
+const RUN = { primary_muscles: ['quads', 'calves'], secondary_muscles: ['glutes', 'hamstrings'] }; // as in app/wod_muscles.py
+const RUN_NAME = { easy: 'Easy run', long: 'Long run', tempo: 'Tempo run', intervals: 'Intervals (run)', race: 'Race (run)' };
 const n1 = v => String(Math.round(v * 10) / 10);
 /** Working sets per muscle over the last `days` days: warm-ups skipped, L/R sets count half,
- *  primary muscles +1 per set, secondary +0.5. Also returns the exercises and WODs behind each muscle. */
+ *  primary muscles +1 per set, secondary +0.5. Also returns the exercises, WODs and runs behind each muscle. */
 function muscleSets(days) {
   const from = iso(daysAgo(days - 1)), tot = {}, by = {}, unmapped = new Set();
   const add = (name, x, n, wod) => {
@@ -1478,6 +1482,7 @@ function muscleSets(days) {
     if (n) add(ex.name, ex, n);
   }
   for (const r of S.results.filter(inTime)) { const w = S.wods.find(x => x.id === r.wod_id); add(r.title, w || r, wodSets(r, w), true); } // a named WOD as it is now
+  for (const r of S.runs.filter(inTime)) add(RUN_NAME[r.kind] || 'Run', RUN, runSets(r));
   return { tot, by, unmapped: [...unmapped] };
 }
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -1506,7 +1511,7 @@ function renderMuscles() {
     const ex = Object.entries(by[MM.sel] || {}).sort((a, b) => b[1].sets - a[1].sets);
     d.innerHTML = `<h3>${esc(LABEL[MM.sel])}: ${n1(sets(MM.sel))} of ${Math.round(target)} sets</h3>` + (ex.length
       ? ex.map(([n, x]) => `<div class="entry"><b>${esc(n)}</b><span class="r">${n1(x.sets)}</span><span class="s">${x.role}</span></div>`).join('')
-      : `<p class="mute">No logged lift or WOD worked this muscle in the last ${MM.days} days</p>`);
+      : `<p class="mute">No logged lift, WOD or run worked this muscle in the last ${MM.days} days</p>`);
   }
   $('#m-list').innerHTML = [...MUSCLES].sort((a, b) => sets(b[0]) - sets(a[0])).map(([m, l]) => {
     const v = sets(m), pct = Math.min(100, v / target * 100);
@@ -1648,7 +1653,7 @@ function userOf(t) {
   try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || null; } catch { return null; }
 }
 function takeLog(b) {
-  Object.assign(S, { consent: b.consent, ex: b.exercises, wods: b.wods, sessions: b.sessions, entries: b.entries, results: b.results, bw: b.bodyweight,
+  Object.assign(S, { consent: b.consent, ex: b.exercises, wods: b.wods, sessions: b.sessions, entries: b.entries, results: b.results, bw: b.bodyweight, runs: b.runs || [],
     bests: b.bests || {}, routines: b.routines || [], me: b.me, settings: b.settings, exId: new Map(b.exercises.map(e => [e.id, e])) });
   recCache.clear();
 }
