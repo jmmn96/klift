@@ -59,11 +59,31 @@ export const DRAWN = {
   'Turkish get-up': 'getup', 'KB reverse lunge with knee drive': 'kneedrive',
   'Reverse lunge with knee drive and side bend': 'kneedrivebend',
 };
-const files = new Map(), bad = new Set(), own = new Set(Object.values(DRAWN));
+/** Also drawn by Klift: bodyweight, machines, cables and the medicine ball: built-in name -> exercise in gym.js. */
+export const GYM = {
+  'Air squat': 'airsquat', 'Pistol squat': 'pistol', 'Wall ball': 'wallball', 'Back extension': 'backext', 'Fire hydrant': 'hydrant',
+  'Clamshell': 'clamshell', 'Glute bridge': 'glutebridge', 'Single-leg glute bridge': 'bridgeone',
+  'Leg press': 'legpress', 'Leg extension': 'legextension', 'Leg curl': 'legcurl', 'Calf raise': 'calfraise',
+  'Push-up': 'pushup', 'Close-grip push-up': 'closepushup', 'Handstand push-up': 'hspu', 'Strict handstand push-up': 'hspustrict',
+  'Dip': 'dip', 'Ring dip': 'ringdip', 'Machine chest press': 'chestpress', 'Iso-lateral chest press': 'isochest',
+  'Iso-lateral incline chest press': 'isoincline',
+  'Pull-up': 'pullup', 'Kipping pull-up': 'kippingpullup', 'Butterfly pull-up': 'butterflypullup', 'Chest-to-bar pull-up': 'chesttobar',
+  'Weighted pull-up': 'weightedpullup', 'Chin-up': 'chinup', 'Bar muscle-up': 'barmuscleup', 'Ring muscle-up': 'ringmuscleup',
+  'Rope climb': 'ropeclimb', 'Ring row': 'ringrow', 'Lat pulldown': 'latpulldown', 'Single-arm lat pulldown': 'latone',
+  'Seated cable row': 'cablerow', 'Face pull': 'facepull',
+  'Cable curl': 'cablecurl', 'Machine preacher curl': 'preachermachine', 'Machine curl': 'curlmachine',
+  'Behind-the-back cable curl': 'behindcurl', 'Triceps pushdown': 'pushdown', 'Single-arm triceps pushdown': 'pushone',
+  'Cable overhead triceps extension': 'overheadext', 'Machine triceps extension': 'tricepsmachine', 'Cable lateral raise': 'cablelateral',
+  'Toes-to-bar': 'toestobar', 'Knees-to-elbows': 'kneestoelbows', 'GHD sit-up': 'ghdsitup', 'Sit-up': 'situp', 'Hollow rock': 'hollowrock',
+  'Burpee': 'burpee', 'Bar-facing burpee': 'barburpee', 'Box jump': 'boxjump', 'Box jump-over': 'boxover', 'Double-under': 'doubleunder',
+  'Wall walk': 'wallwalk',
+};
+const files = new Map(), bad = new Set();
+const code = new Map([...Object.values(DRAWN).map(id => [id, './lifter.js']), ...Object.values(GYM).map(id => [id, './gym.js'])]);
 addEventListener('online', () => bad.clear());
 
 /** The drawing for an exercise, or null when there is none (or it could not be loaded). */
-export const moveOf = e => { const id = e && !e.custom && (MOVES[e.name] || DRAWN[e.name]); return id && !bad.has(id) ? id : null; };
+export const moveOf = e => { const id = e && !e.custom && (MOVES[e.name] || DRAWN[e.name] || GYM[e.name]); return id && !bad.has(id) ? id : null; };
 
 const load = async id => {
   const r = await fetch(`moves/${id}.svg`);
@@ -79,10 +99,10 @@ export async function drawMove(box, id, name, onFail) {
   box.dataset.id = id; box.replaceChildren(); box.classList.remove('still');
   box.setAttribute('aria-label', `${name}: how it is done. Pause or play`);
   try {
-    if (!files.has(id)) files.set(id, own.has(id) ? import('./lifter.js') : load(id));
+    if (!files.has(id)) files.set(id, code.has(id) ? import(code.get(id)) : load(id));
     const got = await files.get(id);
     if (box.dataset.id !== id) return;
-    if (own.has(id)) got.play(box, id); else box.replaceChildren(...got);
+    if (code.has(id)) got.play(box, id); else box.replaceChildren(...got);
   } catch {
     files.delete(id); bad.add(id);
     if (box.dataset.id === id) { delete box.dataset.id; onFail(); }

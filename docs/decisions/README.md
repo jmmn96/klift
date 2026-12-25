@@ -53,6 +53,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0046](0046-other-activities-count-as-training-days-and-for-the-planner.md) | Know more kinds of training, such as Pilates and HYROX: they make a trained day, and the run planner knows if they leave tired legs | Accepted | 2026-12-24 |
 | [0047](0047-routines-made-by-fixed-rules.md) | Make a routine from muscles, time and equipment, by fixed rules on the phone; a weight follows last time only for about as many reps | Accepted | 2026-12-24 |
 | [0048](0048-wods-count-on-the-muscle-map.md) | Count a WOD as 3 to 6 sets, by its time and effort, for the muscles it works most, which follow from its movements; for your own WODs you choose them | Accepted | 2026-12-24 |
+| [0049](0049-every-built-in-exercise-has-a-drawing.md) | Every built-in exercise has a moving drawing: bodyweight, machine and cable exercises are drawn by Klift too, with their equipment | Accepted | 2026-12-25 |
 
 ## When to write one
 

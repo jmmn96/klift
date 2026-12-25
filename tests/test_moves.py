@@ -5,8 +5,9 @@ from pathlib import Path
 from app.catalogue import EXERCISES
 
 WEB = Path(__file__).parent.parent / "web"
-MOVES = dict(re.findall(r"'([^']+)': '(\d{4})'", (WEB / "moves.js").read_text()))
-DRAWN = dict(re.findall(r"'([^']+)': '([a-z]+)'", (WEB / "moves.js").read_text()))
+LIST = (WEB / "moves.js").read_text()
+MOVES = dict(re.findall(r"'([^']+)': '(\d{4})'", LIST))
+DRAWN, GYM = (dict(re.findall(r"'([^']+)': '([a-z]+)'", LIST.split(f"export const {part} = {{")[1].split("};")[0])) for part in ("DRAWN", "GYM"))
 FILES = {p.stem: p.read_text() for p in (WEB / "moves").glob("*.svg")}
 
 
@@ -64,9 +65,19 @@ def test_lifts_klift_draws_itself():
     assert all(re.search(rf"\b{i}\b", lifts) for i in named)
 
 
-def test_every_free_weight_lift_has_a_drawing():
-    kit = {"barbell", "dumbbell", "kettlebell"}
-    assert {e["name"] for e in EXERCISES if e["equipment"] in kit} - set(MOVES) - set(DRAWN) == set()
+def test_exercises_without_a_bar_that_klift_draws_itself():
+    kit = {e["name"]: e["equipment"] for e in EXERCISES}
+    assert {kit.get(n) for n in GYM} == {"bodyweight", "machine", "cable", "medicine_ball"}
+    assert not set(GYM) & (set(DRAWN) | set(MOVES))
+    assert not set(GYM.values()) & set(DRAWN.values())
+    assert len(set(GYM.values())) == len(GYM)  # each one has its own drawing
+    lifts = (WEB / "gym.js").read_text().split("export const LIFTS = {")[1].split("};")[0]
+    assert set(re.findall(r"(\w+)(?:: [^,]+(?:\([^)]*\))?)?,", lifts)) == set(GYM.values())
+
+
+def test_every_built_in_exercise_has_a_drawing():
+    """A new exercise needs one: a file in moves/, or key positions in lifter.js or gym.js."""
+    assert {e["name"] for e in EXERCISES} - set(MOVES) - set(DRAWN) - set(GYM) == set()
 
 
 def test_files_and_list_match():
