@@ -140,6 +140,9 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0048: a WOD counts as 3 sets for its primary muscles, 4 at RPE 8.5 or more, and 3 for every 30 minutes when that is more, up to 6; half of it for its
   secondary ones (`wodSets` in `web/app.js`, `Log.sets(of:)` in `klift-ios`). Built-in WODs get their muscles from their movements in
   `app/wod_muscles.py` (a new WOD needs a line there); your own have the ones you choose, a typed-in class WOD in its result. No muscles = not counted.
+- 0049: every built-in exercise has a drawing (`tests/test_moves.py` fails without one). Bodyweight, machine, cable and medicine ball exercises are in
+  `web/gym.js`: key positions (`seq`: each says only what changes) and what belongs to it (`back`, `mid`, `front`). It uses `draw` of `lifter.js`. The owner
+  accepted these 55 without checking them first: show a change before it merges.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

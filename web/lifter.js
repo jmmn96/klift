@@ -2,20 +2,20 @@
 // The key positions at the end are the lift; everything above them only turns a position into a picture.
 // The owner checked every position by eye. Do not change one without showing it again.
 // Units are centimetres, y is up, the lifter looks to the right.
-const D = Math.PI / 180, INK = '#1c2027', SKIN = '#e7e9ee', SUIT = '#8a94a6', SHOE = '#5a6372';
-const LEN = { shin: 43, thigh: 43, torso: 50, arm: 57, ankle: 9 };  // arm: shorter than in real life because the wide grip points it away from us
-const add = (p, a, l) => [p[0] + Math.cos(a * D) * l, p[1] + Math.sin(a * D) * l];
-const n1 = v => Math.round(v * 10) / 10;
+export const D = Math.PI / 180, INK = '#1c2027', SKIN = '#e7e9ee', SUIT = '#8a94a6', SHOE = '#5a6372', FAR = '#c5cad3';
+export const LEN = { shin: 43, thigh: 43, torso: 50, arm: 57, ankle: 9 };  // arm: shorter than in real life because the wide grip points it away from us
+export const add = (p, a, l) => [p[0] + Math.cos(a * D) * l, p[1] + Math.sin(a * D) * l];
+export const n1 = v => Math.round(v * 10) / 10;
 // smooth closed line through points
 const loop = P => { let d = `M${n1(P[0][0])} ${n1(-P[0][1])}`; const n = P.length; for (let i = 0; i < n; i++) { const a = P[(i + n - 1) % n], b = P[i], c = P[(i + 1) % n], e = P[(i + 2) % n], k = 6; d += `C${n1(b[0] + (c[0] - a[0]) / k)} ${n1(-(b[1] + (c[1] - a[1]) / k))} ${n1(c[0] - (e[0] - b[0]) / k)} ${n1(-(c[1] - (e[1] - b[1]) / k))} ${n1(c[0])} ${n1(-c[1])}`; } return d + 'Z'; };
 // a limb from p to q: half widths along it, on the front and on the back of the body
-const limb = (p, q, front, back, s = 1) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], f = [-u[1] * s, u[0] * s], at = (t, o) => [p[0] + u[0] * L * t + f[0] * o, p[1] + u[1] * L * t + f[1] * o]; return loop([...front.map(([t, o]) => at(t, o)), ...back.slice().reverse().map(([t, o]) => at(t, -o))]); };
+export const limb = (p, q, front, back, s = 1) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], f = [-u[1] * s, u[0] * s], at = (t, o) => [p[0] + u[0] * L * t + f[0] * o, p[1] + u[1] * L * t + f[1] * o]; return loop([...front.map(([t, o]) => at(t, o)), ...back.slice().reverse().map(([t, o]) => at(t, -o))]); };
 const line = (p, q, t1, o1, t2, o2, t3, o3, s = 1) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], f = [-u[1] * s, u[0] * s], at = (t, o) => [n1(p[0] + u[0] * L * t + f[0] * o), n1(-(p[1] + u[1] * L * t + f[1] * o))]; return `M${at(t1, o1)}Q${at(t2, o2)} ${at(t3, o3)}`; };
-const place = (P, o, a) => P.map(([x, y]) => [o[0] + x * Math.cos(a * D) - y * Math.sin(a * D), o[1] + x * Math.sin(a * D) + y * Math.cos(a * D)]);
+export const place = (P, o, a) => P.map(([x, y]) => [o[0] + x * Math.cos(a * D) - y * Math.sin(a * D), o[1] + x * Math.sin(a * D) + y * Math.cos(a * D)]);
 
 // knee between hip and ankle, always bending forwards
-const kneeOf = (hip, ank, th, sh) => { const dx = ank[0] - hip[0], dy = ank[1] - hip[1], d = Math.min(Math.hypot(dx, dy), th + sh - .01), a = (th * th - sh * sh + d * d) / (2 * d), h = Math.sqrt(Math.max(0, th * th - a * a)), L = Math.hypot(dx, dy), u = [dx / L, dy / L]; return [hip[0] + u[0] * a - u[1] * h, hip[1] + u[1] * a + u[0] * h]; };
-const footAt = (x, heel, up) => { const ball = [13 + x, 2 + up]; return { ball, heel, ank: place([[-13, LEN.ankle - 2]], ball, -heel)[0] }; };
+export const kneeOf = (hip, ank, th, sh) => { const dx = ank[0] - hip[0], dy = ank[1] - hip[1], d = Math.min(Math.hypot(dx, dy), th + sh - .01), a = (th * th - sh * sh + d * d) / (2 * d), h = Math.sqrt(Math.max(0, th * th - a * a)), L = Math.hypot(dx, dy), u = [dx / L, dy / L]; return [hip[0] + u[0] * a - u[1] * h, hip[1] + u[1] * a + u[0] * h]; };
+export const footAt = (x, heel, up) => { const ball = [13 + x, 2 + up]; return { ball, heel, ank: place([[-13, LEN.ankle - 2]], ball, -heel)[0] }; };
 // the free arm, behind the body. ox, oy: the hand from the shoulder. ex, ey: the elbow, when it must be in one exact place
 const offArm = (sho, hand, side) => { const d = Math.hypot(hand[0] - sho[0], hand[1] - sho[1]) || 1, u = [(hand[0] - sho[0]) / d, (hand[1] - sho[1]) / d], o = Math.sqrt(Math.max(0, 30 * 30 - Math.min(d, 60) ** 2 / 4)) * side; return { hand, elb: [(sho[0] + hand[0]) / 2 + u[1] * o, (sho[1] + hand[1]) / 2 - u[0] * o] }; };
 /** Joints from a pose. Legs: shin/thigh angles (both legs together), or hip [x,y] with a foot x, heel and lift for each leg.
@@ -35,14 +35,16 @@ export function joints(p) {
   return { ball: near.ball, ank: near.ank, knee: near.knee, near, far, hip, top, sho, elb, hand, bar, over, d, off: p.ox === undefined ? null : p.ex === undefined ? offArm(sho, [sho[0] + p.ox, sho[1] + p.oy], p.os ?? 1) : { hand: [sho[0] + p.ox, sho[1] + p.oy], elb: [sho[0] + p.ex, sho[1] + p.ey] } };
 }
 const HEAD = [[-8.6, 3], [-7.2, 9], [-1.5, 12.2], [5, 11], [8.2, 6.4], [8.4, 2.4], [10.2, -1], [8.4, -2.6], [8.4, -6], [6.2, -9.6], [1, -9], [-3.4, -7.4], [-7.4, -3]];
-/** The picture of one position, as SVG. */
-export function draw(p) {
-  const j = joints(p), { hip, top, sho, elb, hand, bar } = j, chest = add(top, p.torso, (p.shrug || 0) * .75);
-  const part = (ds, fill) => { return ds.map(d => `<path d="${d}" fill="${fill}" stroke="${INK}" stroke-width="3.4" stroke-linejoin="round"/>`).join('') + ds.map(d => `<path d="${d}" fill="${fill}"/>`).join(''); };
+// parts that overlap get one outline together
+export const part = (ds, fill) => ds.map(d => `<path d="${d}" fill="${fill}" stroke="${INK}" stroke-width="3.4" stroke-linejoin="round"/>`).join('') + ds.map(d => `<path d="${d}" fill="${fill}"/>`).join('');
+/** The picture of one position, as SVG. kit (gym.js): the exercise is not a lift with a bar. Then it finds the joints itself, and
+ *  back, mid and front draw what belongs to it: behind the body, between the body and the near arm, and in front. */
+export function draw(p, kit) {
+  const j = (kit ? kit.joints : joints)(p), { hip, top, sho, elb, hand, bar } = j, chest = add(top, p.torso, (p.shrug || 0) * .75);
   const ink = (ds, w = 1.5) => `<path d="${ds.join('')}" fill="none" stroke="${INK}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
   const neckTop = add(top, p.torso * .5 + (90 - p.head) * .5 - 6, 12.5), hc = p.lie ? place([[2.8, 8]], neckTop, -p.head)[0] : [neckTop[0] + 2.8, neckTop[1] + 8];
   // the shoe bends at the ball of the foot: the toes stay on the floor
-  const shoeOf = f => [[-19.5, -2], [-20, 1.5], [-18.5, 7.5], [-14, 9.5], [-8, 8.5], [-2, 4.8], [4, 3], [8.4, 1], [8.2, -1.8], [-3, -2]].map(q => place([q], f.ball, q[0] < 0 ? -f.heel : f.heel > 60 ? -Math.min(f.heel, (f.heel - 60) * 3) : 0)[0]);  // off the floor the toes turn too
+  const shoeOf = f => [[-19.5, -2], [-20, 1.5], [-18.5, 7.5], [-14, 9.5], [-8, 8.5], [-2, 4.8], [4, 3], [8.4, 1], [8.2, -1.8], [-3, -2]].map(q => place([q], f.ball, f.free || q[0] < 0 ? -f.heel : f.heel > 60 ? -Math.min(f.heel, (f.heel - 60) * 3) : 0)[0]);  // off the floor the toes turn too
   const torsoF = [[-.06, 7], [.12, 9.4], [.35, 8.4], [.6, 10.2], [.82, 11], [1, 7.5], [1.06, 2]], torsoB = [[-.06, 7], [.12, 10], [.35, 8], [.6, 9.4], [.82, 10.2], [1, 7], [1.06, 2]];
   const thighF = [[-.1, 5], [.06, 9.5], [.3, 10.4], [.62, 8.8], [.9, 6.6], [1.04, 4.4]], thighB = [[-.12, 6], [-.02, 11.5], [.16, 11.4], [.42, 8.4], [.75, 6.2], [1.02, 4.4]];
   const shinF = [[-.08, 3.6], [.04, 6.2], [.3, 5.2], [.7, 3.8], [1, 3.6]], shinB = [[-.08, 3.8], [.06, 5.2], [.26, 7.6], [.5, 6.6], [.8, 3.9], [1, 3.8]];
@@ -54,11 +56,11 @@ export function draw(p) {
   const dumbbell = () => p.ang > 900 ? held(0, `<circle r="8.5" ${RED}/><circle r="3" fill="#dfe3e8" stroke="${INK}" stroke-width="1.2"/>`)
     : held(-p.ang, `<rect x="-9" y="-2" width="18" height="4" fill="#b9c0ca" stroke="${INK}" stroke-width="1.2"/><rect x="-17" y="-8" width="9" height="16" rx="2.5" ${RED}/><rect x="8" y="-8" width="9" height="16" rx="2.5" ${RED}/>`);
   const kettlebell = () => held(-p.ang - 90, `<path d="M-5.5 8Q-8 -2.5 0 -2.5Q8 -2.5 5.5 8" fill="none" stroke="${INK}" stroke-width="5.6"/><path d="M-5.5 8Q-8 -2.5 0 -2.5Q8 -2.5 5.5 8" fill="none" stroke="#b9c0ca" stroke-width="3"/><circle cy="15.5" r="10.5" ${RED}/>`);
-  const plate = !p.tool ? disc : p.tool === 1 ? dumbbell() : kettlebell();
+  const plate = kit ? '' : !p.tool ? disc : p.tool === 1 ? dumbbell() : kettlebell();
   const legOf = (f, skin, shoe) => part([limb(f.knee, f.ank, shinF, shinB)], skin) + part([loop(shoeOf(f))], shoe)
     + part([limb(hip, f.knee, thighF, thighB)], skin) + ink([line(f.knee, f.ank, .12, -3, .3, -4.4, .52, -2.6), line(hip, f.knee, .66, 2.5, .8, 4.4, .92, 2.6)]);
   const apart = j.far && Math.hypot(j.far.ank[0] - j.near.ank[0], j.far.ank[1] - j.near.ank[1]) > .4;
-  const behind = apart ? legOf(j.far, '#c5cad3', '#474f5c') + part([limb(hip, j.far.knee, cut(thighF, .56), cut(thighB, .56))], '#6f7888') : '';
+  const behind = apart ? legOf(j.far, FAR, '#474f5c') + part([limb(hip, j.far.knee, cut(thighF, .56), cut(thighB, .56))], '#6f7888') : '';
   const wood = (x, top, w, h, fill = '#2f353f') => `<rect x="${n1(x)}" y="${n1(-top)}" width="${n1(w)}" height="${n1(h)}" rx="2" fill="${fill}" stroke="#59616e" stroke-width="1.5"/>`;
   // block: under the plates, on legs when it is high. pin: holds the bar up from a post. deck: the lifter stands on it
   const blocks = !p.block ? '' : p.block < 60 ? wood(p.blockx - 27, p.block, 54, p.block) : wood(p.blockx - 24, p.block - 9, 7, p.block - 9) + wood(p.blockx + 17, p.block - 9, 7, p.block - 9) + wood(p.blockx - 27, p.block, 54, 9);
@@ -69,15 +71,16 @@ export function draw(p) {
   const steel = (d, w) => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${w + 2.4}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#b9c0ca" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
   const hex = p.hex ? steel(`M${n1(bar[0] - 37)} ${n1(-bar[1])}h74`, 2.6) : '', handles = p.gx === undefined ? '' : steel(`M${n1(bar[0])} ${n1(-bar[1])}Q${n1(sho[0] + 5)} ${n1(-sho[1] - 12)} ${n1(hand[0])} ${n1(-hand[1])}`, 2.6);
   const front = p.inside ? legOf(j.near, SKIN, SHOE) + part([limb(hip, j.near.knee, cut(thighF, .56), cut(thighB, .56))], SUIT) : '';
-  const free = j.off ? part([limb(j.off.elb, j.off.hand, fo, fo), limb(sho, j.off.elb, up, up)], '#c5cad3') : '';
+  const free = j.off ? part([limb(j.off.elb, j.off.hand, fo, fo), limb(sho, j.off.elb, up, up)], FAR) : '';
   // walk: marks on the floor that move past
   const marks = p.walk === undefined ? '' : [-2, -1, 0, 1, 2, 3].map(i => { const x = i * 46 - ((p.walk % 46) + 46) % 46; return x < -62 || x > 62 ? '' : `<path d="M${n1(x)} 3.5h16" stroke="#59616e" stroke-width="2"/>`; }).join('');
-  return deck[0] + marks + blocks + post + bench + free + behind + part([limb(sho, neckTop, [[-.2, 5.5], [.5, 5.4], [1.3, 5.2]], [[-.1, 6.6], [.35, 6], [1.3, 5]], -1), loop(place(HEAD, hc, -p.head))], SKIN)
+  const more = where => kit && kit[where] ? kit[where](j, p) : '', palm = (h, fill) => !kit ? '' : part([p.hd === undefined ? limb(add(h, 90, 3.4), add(h, -90, 3.4), [[0, 2.6], [.5, 4.4], [1, 2.6]], [[0, 2.6], [.5, 4.4], [1, 2.6]]) : limb(add(h, p.hd, -2), add(h, p.hd, 9), [[0, 2.6], [.5, 3], [1, 1.6]], [[0, 2.6], [.5, 2.6], [1, 1.4]])], fill);
+  return deck[0] + marks + blocks + post + bench + more('back') + (j.off ? palm(j.off.hand, FAR) : '') + free + behind + part([limb(sho, neckTop, [[-.2, 5.5], [.5, 5.4], [1.3, 5.2]], [[-.1, 6.6], [.35, 6], [1.3, 5]], -1), loop(place(HEAD, hc, -p.head))], SKIN)
     + legOf(j.near, SKIN, SHOE)
     + part([limb(hip, chest, torsoF, torsoB, -1), limb(hip, j.near.knee, cut(thighF, .56), cut(thighB, .56))], SUIT)
     + ink([line(hip, sho, .02, 6.5, -.02, 2, .06, -3, -1), line(hip, sho, .5, -3, .62, -5.5, .78, -5, -1)], 1.3)
-    + handles + part([limb(elb, hand, fo, fo), limb(sho, elb, up, up)], SKIN) + ink([line(sho, elb, .34, -4, .42, -.5, .36, 3.4), line(sho, elb, .55, 1.4, .72, 2, .9, .6)], 1.3)
-    + front + hex + plate + deck[1];
+    + handles + more('mid') + palm(hand, SKIN) + part([limb(elb, hand, fo, fo), limb(sho, elb, up, up)], SKIN) + ink([line(sho, elb, .34, -4, .42, -.5, .36, 3.4), line(sho, elb, .55, 1.4, .72, 2, .9, .6)], 1.3)
+    + front + hex + plate + more('front') + deck[1];
 }
 
 // ---- the snatch -----------------------------------------------------------------------------------------------
@@ -346,9 +349,9 @@ const GET = [G('Lying', { hx: 2, hy: 11, torso: 179.5, head: -84, fx: 84, ex: -1
   G('Hips up', { hx: 4, hy: 36, torso: 143, head: -30, fx: 60, fup: 4, ex: -11, ey: -31, ox: -21, oy: -61 }), G('Leg through', { hx: 1, hy: 36, torso: 135, head: -24, fx: -32, fheel: 58, fs: .66, ex: -12, ey: -34, ox: -23, oy: -66 }), G('Half kneeling', { hx: 4, hy: 52, torso: 90, fx: -44, fheel: 55, fs: .97, ex: -15, ey: -23, ox: -7, oy: -46 }), G('Standing', { hx: 45, hy: 94.6, torso: 90, fx: 44, ex: -3, ey: -29, ox: 7, oy: -55 })];
 const GETUP = (() => { const t = [0, .9, .7, .7, .8, .8, .9], back = GET.slice(0, -1).reverse().map((k, i) => [{ ...k, name: '' }, t[6 - i], i === 5 ? .1 : .12]); return steps([...GET.map((k, i) => [k, t[i], i === 0 ? .5 : i === 6 ? .8 : .22]), ...back]); })();
 /** A lift from its key positions: poseAt(t) stands still at the holds and moves through the others without stopping. */
-function lift(keys, still, box) {
+export function lift(keys, still, box, kit) {
   const names = [...new Set(keys.flatMap(k => Object.keys(k)))].filter(n => !['name', 'at', 'hold', 'bar'].includes(n)), base = { arm: LEN.arm };
-  const bars = keys.map(k => k.bar || joints(k).bar), get = i => [...names.map(n => keys[i][n] ?? base[n] ?? 0), ...bars[i]];
+  const bars = keys.map(k => k.bar || (kit ? [0, 0] : joints(k).bar)), get = i => [...names.map(n => keys[i][n] ?? base[n] ?? 0), ...bars[i]];
   const T = []; let shift = 0; for (const k of keys) { T.push({ k, a: k.at + shift, b: k.at + shift + (k.hold || 0) }); shift += k.hold || 0; }
   const length = T.at(-1).b, times = T.map(t => (t.a + t.b) / 2);
   const slope = (n, c) => { if (keys[n].hold) return 0; const p = get(n - 1)[c], q = get(n + 1)[c], m = get(n)[c], l = (m - p) / (T[n].a - T[n - 1].b), r = (q - m) / (T[n + 1].a - T[n].b); return l * r <= 0 ? 0 : 2 * l * r / (l + r); };
@@ -358,7 +361,7 @@ function lift(keys, still, box) {
     const v = a.map((x, c) => (2 * u3 - 3 * u2 + 1) * x + (u3 - 2 * u2 + u) * slope(i - 1, c) * h + (3 * u2 - 2 * u3) * b[c] + (u3 - u2) * slope(i, c) * h);
     return { ...Object.fromEntries(names.map((n, c) => [n, v[c]])), bar: v.slice(-2) };
   };
-  return { length, poseAt, box, still: times[keys.findIndex(k => k.name === still)] };
+  return { length, poseAt, box, kit, still: times[keys.findIndex(k => k.name === still)] };
 }
 const clean = lift(CLEAN, 'Catch', '-52 -190 104 194'), jerk = lift(JERK, 'Split', '-82 -236 150 240');
 // ---- front squat: the rack and the bottom of the clean. down: seconds to the bottom, wait: seconds there ----
@@ -434,13 +437,14 @@ function go(c) {
   requestAnimationFrame(tick);
 }
 /** Put a lift in the box. It plays whenever the box is on screen. */
-export function play(box, id) {
-  const { box: view, poseAt, length, still } = LIFTS[id], [x, , w] = view.split(' '), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+export const play = (box, id) => show(box, LIFTS[id]);
+export function show(box, { box: view, poseAt, length, still, kit }) {
+  const [x, , w] = view.split(' '), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', view); svg.setAttribute('class', 'fig');
-  const show = t => { svg.innerHTML = `<path d="M${x} 0h${w}" stroke="#7d8695" stroke-width="1.5"/>` + draw(poseAt(t)); };
+  const at = t => { svg.innerHTML = (kit?.floor === false ? '' : `<path d="M${x} 0h${w}" stroke="#7d8695" stroke-width="1.5"/>`) + (kit?.draw || draw)(poseAt(t), kit); };
   box.replaceChildren(svg); inBox.delete(box);
-  if (matchMedia('(prefers-reduced-motion:reduce)').matches) { show(still); return; }
-  const c = { box, svg, show, length, on: false };
-  inBox.set(box, c); show(0); watch.observe(box);
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) { at(still); return; }
+  const c = { box, svg, show: at, length, on: false };
+  inBox.set(box, c); at(0); watch.observe(box);
   if (visible(c)) go(c);
 }

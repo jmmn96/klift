@@ -22,8 +22,8 @@ that a native iOS app can use it later with no changes.
   and keeps the screen on while it runs (ADR 0019).
 - **Runs and a schedule** (API only for now, the iPhone app comes first): log runs, plan your week, and get runs proposed
   around your gym and CrossFit days by fixed, careful rules. Nothing is planned until you accept it (ADR 0033).
-- **Exercises**: look up any exercise without starting a lift: its moving drawing, muscles, last sets, real 1RM and
-  3RM (ADR 0028).
+- **Exercises**: look up any exercise without starting a lift: its moving drawing (every built-in one has it, ADR 0049), muscles, last
+  sets, real 1RM and 3RM (ADR 0028).
 - **Exercise library**: 207 movements. Every snatch, clean and jerk variant (hang, high-hang,
   block, pause, deficit, power, muscle, split, tall, drop snatch), jerk balance, snatch balance,
   pulls, halting deadlifts, squats, CrossFit gymnastics, KB/DB work, single-arm and machine
