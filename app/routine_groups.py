@@ -105,6 +105,9 @@ PICKS: dict[str, Pick] = {
     # --- core
     "Sit-up": Pick("sit_up", "none", True, 15),
     "Hollow rock": Pick("hollow", "none", True, 15),
+    "Dead bug": Pick("dead_bug", "none", True, 15),
+    "Cable crunch": Pick("cable_crunch", "gym", True, 12),
+    "Hanging knee raise": Pick("knee_raise", "gym", False, 12),
 }
 
 # (key, name, the muscles it is for, exercises: best first)
@@ -132,7 +135,7 @@ GROUPS: list[tuple[str, str, list[str], list[str]]] = [
       "Single-arm triceps pushdown", "1-arm overhead triceps extension", "DB kickback",
       "EZ-bar curl", "Cable curl", "Machine curl", "Cross-body hammer curl", "Reverse curl", "Behind-the-back cable curl", "DB preacher curl",
       "Concentration curl", "Machine triceps extension", "EZ-bar skull crusher"]),
-    ("core", "Core", ["abs"], ["Sit-up", "Hollow rock"]),
+    ("core", "Core", ["abs"], ["Sit-up", "Hollow rock", "Dead bug", "Cable crunch", "Hanging knee raise"]),
 ]
 
 # Muscles that get something once the group's own muscles had an exercise, at the end of the routine. Not in `muscles`: the app from

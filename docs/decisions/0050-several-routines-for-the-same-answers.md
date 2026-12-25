@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-25
-- **Related:** issue #136, klift-ios #64. Changes one rule of [0047](0047-routines-made-by-fixed-rules.md)
+- **Related:** issues #136 and #138, klift-ios #64. Changes one rule of [0047](0047-routines-made-by-fixed-rules.md)
 
 ## Context
 
@@ -24,7 +24,7 @@ come first more often. Alike exercises count as equally good, but one with weigh
 
 **What is saved under Routines goes last.** Someone who asks again wants something new; the old one is in the list.
 
-**77 exercises to choose from instead of 53**, all from the catalogue Klift has. The apps from before use the longer list by the rules they have.
+**80 exercises to choose from instead of 53.** 77 were in the catalogue already; the dead bug, cable crunch and hanging knee raise are new (#138). The apps from before use the longer list by the rules they have.
 
 ## Options considered
 
@@ -40,6 +40,6 @@ come first more often. Alike exercises count as equally good, but one with weigh
 
 - The weight of an exercise you never did stays empty, so more variety means choosing more weights.
 - Changing exercises often makes it harder to see progress in one. The saved routines are there for who wants that.
-- The core has two exercises, so there is nothing to vary. Back, shoulders and arms without equipment still have too few for a routine.
+- The plank is not there: it is done for time, and Klift counts reps. Back, shoulders and arms without equipment still have too few for a routine.
 - A change of the list changes the eight.
 - No migration, no new AWS resource and no extra cost.

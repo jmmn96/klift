@@ -47,10 +47,10 @@ def test_a_gym_has_enough_for_every_group(simple):
 
 
 def test_there_is_something_to_vary_with():
-    """"Other exercises" needs more than one exercise for a kind of movement (ADR 0050). The core has too little for now."""
+    """"Other exercises" needs more than one exercise for a kind of movement (ADR 0050). For the core each exercise is its own kind."""
     for key, _, _, names in GROUPS:
         alike = [sum(PICKS[n].pattern == p for n in names) for p in {PICKS[n].pattern for n in names}]
-        assert key == "core" or sum(a > 1 for a in alike) >= 2, key
+        assert sum(a > 1 for a in alike) >= 2 or len(alike) >= 5, key
 
 
 def test_groups_with_too_little():
