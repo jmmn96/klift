@@ -56,6 +56,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0049](0049-every-built-in-exercise-has-a-drawing.md) | Every built-in exercise has a moving drawing: bodyweight, machine and cable exercises are drawn by Klift too, with their equipment | Accepted | 2026-12-25 |
 | [0050](0050-several-routines-for-the-same-answers.md) | Offer up to eight routines for the same answers, always the same ones; what is saved goes last | Accepted | 2026-12-25 |
 | [0051](0051-runs-count-for-the-legs.md) | Count a run for the legs by its time: 1 set for every 30 minutes, 2 when it is hard, for less than a WOD | Accepted | 2026-12-25 |
+| [0052](0052-count-seconds-in-the-place-of-reps.md) | Count some exercises in seconds, such as the plank: the exercise says so, and the number stays in the place of the reps | Proposed | 2026-12-25 |
 
 ## When to write one
 

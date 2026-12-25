@@ -1,7 +1,7 @@
 // A copy of the log on this device, so the app opens at once while the database wakes (ADR 0023).
 // IndexedDB, not localStorage: a long log is larger than the 5 MB localStorage allows.
 // One copy at a time, stamped with the user it belongs to. Every failure means "no copy".
-const DB = 'klift', ST = 'log', KEY = 'copy', V = 8;
+const DB = 'klift', ST = 'log', KEY = 'copy', V = 9;
 
 const req = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 async function store(mode, fn) {

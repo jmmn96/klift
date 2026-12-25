@@ -235,7 +235,7 @@ def create_exercise(body: ExerciseIn, db: Db, user: Me_):
         raise HTTPException(status.HTTP_409_CONFLICT, f"'{clash.name}' already exists")
     limits.make_room(db, user.id, Exercise)
     ex = Exercise(slug=slug, name=body.name, category=body.category, equipment=body.equipment,
-                  unilateral=body.unilateral, aliases=[], owner_id=user.id,
+                  unilateral=body.unilateral, timed=body.timed, aliases=[], owner_id=user.id,
                   primary_muscles=list(body.primary_muscles), secondary_muscles=list(body.secondary_muscles))
     db.add(ex)
     db.commit()
@@ -300,7 +300,7 @@ def records(exercise_id: int, db: Db, user: Me_):
             top_weight_kg=max(float(s.weight_kg) for s in work),
             work_sets=len(work),
             total_reps=sum(s.reps for s in work),
-            volume_kg=round(sum(float(s.weight_kg) * s.reps for s in work), 1),
+            volume_kg=0 if ex.timed else round(sum(float(s.weight_kg) * s.reps for s in work), 1),
         ))
     return Records(exercise=ex_out(ex), rep_maxes=[best[k] for k in sorted(best)],
                    sessions=sessions, best_reps_bodyweight=best_bw_reps)
@@ -928,13 +928,13 @@ def export_lifts(db: Db, user: Me_):
         return t.astimezone(timezone.utc).isoformat(timespec="minutes") if t else ""
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["date", "exercise", "set", "weight_kg", "reps", "rpe", "side", "warmup", "notes",
+    w.writerow(["date", "exercise", "set", "weight_kg", "reps", "unit", "rpe", "side", "warmup", "notes",
                 "session", "session_start", "session_end"])
     for e in db.scalars(q):
         ses = sessions.get(e.session_id)
         where = [ses.title, utc(ses.started_at), utc(ses.ended_at)] if ses else ["", "", ""]
         for s in e.sets:
-            w.writerow([e.performed_on.isoformat(), e.exercise.name, s.position, float(s.weight_kg), s.reps,
+            w.writerow([e.performed_on.isoformat(), e.exercise.name, s.position, float(s.weight_kg), s.reps, "s" if e.exercise.timed else "",
                         "" if s.rpe is None else float(s.rpe), s.side or "", "y" if s.is_warmup else "",
                         e.notes if s.position == 1 else "", *where])
     return Response(buf.getvalue(), media_type="text/csv",
@@ -955,7 +955,7 @@ def export_all(db: Db, user: Me_, accept_encoding: Annotated[str, Header()] = ""
 MAX_REPORTED_ERRORS = 50
 CsvBody = Annotated[bytes, Body(media_type="text/csv",
                                 description="CSV in the export's format: date, exercise, weight_kg, reps "
-                                            "and optionally set, rpe, side, warmup, notes")]
+                                            "and optionally set, unit (s for seconds), rpe, side, warmup, notes")]
 
 
 def _exercise_keys(db: Session, user: User) -> dict[str, Exercise]:
@@ -1002,6 +1002,12 @@ def import_lifts(body: CsvBody, db: Db, user: Me_, dry_run: bool = False, create
         raise HTTPException(422, e.issue.message) from None
     keys = _exercise_keys(db, user)
     drafts, more = importer.group(rows, lambda r: keys[r.key].id if r.key in keys else ("new", r.key))
+    timed = {e.id: e.timed for e in keys.values()}
+    for d in drafts:  # 45 seconds must not become 45 reps, or the other way round (ADR 0052)
+        for r in d.rows:
+            if r.timed is not None and timed.get(d.ident, r.timed) != r.timed:
+                more.append(importer.Issue(r.line, "unit", f"Klift counts {d.exercise} in {'reps' if r.timed else 'seconds'}"))
+                break
     errors = sorted(errors + more, key=lambda i: i.row)
 
     logged, new = _logged(db, user, drafts), []
@@ -1043,6 +1049,7 @@ def import_lifts(body: CsvBody, db: Db, user: Me_, dry_run: bool = False, create
     for key, name in missing.items():
         sided = any(r.side for d in new if d.ident == ("new", key) for r in d.rows)
         created[key] = Exercise(slug=key, name=name, category="Imported", equipment="other", unilateral=sided,
+                                timed=any(r.timed for d in new if d.ident == ("new", key) for r in d.rows),
                                 aliases=[], primary_muscles=[], secondary_muscles=[], owner_id=user.id,
                                 import_id=import_id)
     db.add_all(created.values())

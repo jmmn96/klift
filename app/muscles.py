@@ -292,6 +292,7 @@ EXERCISE_MUSCLES: dict[str, M] = {
     "GHD sit-up": m("abs", "quads obliques"),
     "Sit-up": CORE,
     "Hollow rock": CORE,
+    "Plank": CORE,
     "Dead bug": CORE,
     "Hanging knee raise": m("abs", "obliques quads forearms"),
     "Cable crunch": CORE,

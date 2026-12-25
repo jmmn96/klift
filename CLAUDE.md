@@ -147,6 +147,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   saved under Routines goes last. An exercise added to the list goes at the end of its group: installed apps take the first.
 - 0051: a run counts for the quads and calves, half for the glutes and hamstrings: 1 set for every 30 minutes, up to 3; tempo, intervals, a race or RPE 8.5
   or more: 2, up to 4 (`runSets` in `web/app.js`, `Log.sets(of:)` in `klift-ios`). Other activities count for no muscle (0046).
+- 0052: `exercises.timed` = counted in seconds: they are in `reps` of its sets. It never changes for an exercise that exists (`TIMED` in `app/catalogue.py` is for new ones). Longest is the
+  record; no 1RM, no weight × seconds. CSV column `unit` (`s`). Show the number with `cnt`/`sec` in `web/app.js`, `Exercise.count` in `klift-ios`: never "reps" by hand.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

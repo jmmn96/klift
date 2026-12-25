@@ -5,6 +5,7 @@ One row per set and a header row; columns may come in any order:
 
     date, exercise, weight_kg, reps                       required
     set, rpe, side, warmup, notes                         optional
+    unit                                                  optional: s when `reps` holds seconds (ADR 0052)
     session, session_start, session_end                   optional (ADR 0016)
 
 Rows become lift entries in file order. A new entry starts when the date, the exercise or the
@@ -26,7 +27,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from .catalogue import slugify
 
 REQUIRED = ("date", "exercise", "weight_kg", "reps")
-OPTIONAL = ("set", "rpe", "side", "warmup", "notes", "session", "session_start", "session_end")
+OPTIONAL = ("set", "unit", "rpe", "side", "warmup", "notes", "session", "session_start", "session_end")
 COLUMNS = REQUIRED + OPTIONAL
 
 MAX_BYTES = 2_000_000   # well under Lambda's 6 MB request limit
@@ -38,6 +39,7 @@ MAX_NOTES = 2000
 
 _TRUE = {"y", "yes", "true", "1", "x"}
 _FALSE = {"", "n", "no", "false", "0"}
+_UNITS = {"": None, "reps": False, "rep": False, "s": True, "sec": True, "secs": True, "seconds": True}
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _CENT, _TENTH = Decimal("0.01"), Decimal("0.1")
 
@@ -66,6 +68,7 @@ class Row:
     session: str = ""                     # title
     session_start: datetime | None = None
     session_end: datetime | None = None
+    timed: bool | None = None             # None: the file doesn't say
 
     def signature(self) -> tuple:
         return set_signature(self.weight_kg, self.reps, self.rpe, self.side, self.is_warmup)
@@ -188,6 +191,10 @@ def _row(line: int, v: dict[str, str], today: date, issues: list[Issue]) -> Row 
     if reps is None or not 1 <= reps <= 1000:
         bad("reps", "Enter whole reps from 1 to 1000")
 
+    unit = v["unit"].lower()
+    if unit not in _UNITS:
+        bad("unit", "The unit must be s for seconds, or empty for reps")
+
     set_no = None
     if v["set"]:
         s = _decimal(v["set"])
@@ -240,7 +247,7 @@ def _row(line: int, v: dict[str, str], today: date, issues: list[Issue]) -> Row 
                weight_kg=weight.quantize(_CENT, ROUND_HALF_UP), reps=reps,
                rpe=None if rpe is None else rpe.quantize(_TENTH, ROUND_HALF_UP),
                side=side, is_warmup=wu in _TRUE, notes=notes, session=session,
-               session_start=times["session_start"], session_end=times["session_end"])
+               session_start=times["session_start"], session_end=times["session_end"], timed=_UNITS[unit])
 
 
 def parse(data: bytes, today: date) -> tuple[list[Row], list[Issue]]:
