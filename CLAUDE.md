@@ -143,6 +143,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0049: every built-in exercise has a drawing (`tests/test_moves.py` fails without one). Bodyweight, machine, cable and medicine ball exercises are in
   `web/gym.js`: key positions (`seq`: each says only what changes) and what belongs to it (`back`, `mid`, `front`). It uses `draw` of `lifter.js`. The owner
   accepted these 55 without checking them first: show a change before it merges.
+- 0051: a run counts for the quads and calves, half for the glutes and hamstrings: 1 set for every 30 minutes, up to 3; tempo, intervals, a race or RPE 8.5
+  or more: 2, up to 4 (`runSets` in `web/app.js`, `Log.sets(of:)` in `klift-ios`). Other activities count for no muscle (0046).
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
@@ -160,7 +162,7 @@ plan is approved.
 
 Other fixed rules: kg everywhere; dumbbell weight is per hand, kettlebell per bell; records
 ignore warm-up sets; muscle work counts working sets (primary 1, secondary ½, an L or R set ½,
-no warm-ups; a WOD is 3 to 6 sets, ADR 0048) and full red is 15 sets a week; Details 1RM/3RM = heaviest working set with
+no warm-ups; a WOD is 3 to 6 sets, ADR 0048; a run up to 4, ADR 0051) and full red is 15 sets a week; Details 1RM/3RM = heaviest working set with
 at least 1 or 3 reps (no formulas); every built-in exercise needs its muscles
 in `app/muscles.py`; the front end has no build step (plain JS modules); first load is one
 `/api/v1/bootstrap` call.
