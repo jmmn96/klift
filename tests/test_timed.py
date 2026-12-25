@@ -12,7 +12,7 @@ def imported(client, text, **q):
 
 
 def test_a_plank_is_logged_in_seconds_and_the_longest_is_the_best(client, as_user):
-    as_user("planker")
+    as_user("timed_planker")
     plank = ex(client, "Plank")
     assert plank["timed"] is True and ex(client, "Sit-up")["timed"] is False
     for day, sets in (("2026-12-01", [(0, 45), (0, 60)]), ("2026-12-08", [(0, 50), (10, 40)])):
@@ -24,7 +24,7 @@ def test_a_plank_is_logged_in_seconds_and_the_longest_is_the_best(client, as_use
 
 
 def test_your_own_exercise_can_be_in_seconds(client, as_user):
-    as_user("sitter")
+    as_user("timed_sitter")
     made = client.post(f"{P}/exercises", json={"name": "Wall sit", "equipment": "bodyweight", "timed": True})
     assert made.status_code == 201 and made.json()["timed"] is True and ex(client, "Wall sit")["timed"] is True
     old = client.post(f"{P}/exercises", json={"name": "Sled push"})       # an app from before doesn't send it
@@ -32,7 +32,7 @@ def test_your_own_exercise_can_be_in_seconds(client, as_user):
 
 
 def test_the_csv_says_what_is_in_seconds(client, as_user):
-    as_user("exporter")
+    as_user("timed_exporter")
     client.post(f"{P}/entries", json={"exercise_id": ex(client, "Plank")["id"], "performed_on": "2026-12-01", "sets": [{"reps": 45}]})
     client.post(f"{P}/entries", json={"exercise_id": ex(client, "Sit-up")["id"], "performed_on": "2026-12-01", "sets": [{"reps": 20}]})
     text = client.get(f"{P}/export/lifts.csv").text
@@ -44,7 +44,7 @@ def test_the_csv_says_what_is_in_seconds(client, as_user):
 
 
 def test_an_import_never_mixes_seconds_and_reps(client, as_user):
-    as_user("importer")
+    as_user("timed_importer")
     r = imported(client, HEAD + "2026-12-01,Plank,0,45,reps\n2026-12-01,Sit-up,0,20,s\n2026-12-01,Row,0,20,minutes\n", dry_run=True).json()
     assert [(e["row"], e["column"]) for e in r["errors"]] == [(2, "unit"), (3, "unit"), (4, "unit")]
     assert "seconds" in r["errors"][0]["message"] and "reps" in r["errors"][1]["message"]
