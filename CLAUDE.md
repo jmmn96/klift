@@ -147,6 +147,9 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   saved under Routines goes last. An exercise added to the list goes at the end of its group: installed apps take the first.
 - 0051: a run counts for the quads and calves, half for the glutes and hamstrings: 1 set for every 30 minutes, up to 3; tempo, intervals, a race or RPE 8.5
   or more: 2, up to 4 (`runSets` in `web/app.js`, `Log.sets(of:)` in `klift-ios`). Other activities count for no muscle (0046).
+- 0053: iPhone only: a Run tab for the levels `journal`, `runs` and `coach`. Races per city are a list by hand (`app/races.py`): a date only from the organiser or the city
+  council, never from a listing site; change `CHECKED_ON` after going through all of it. `GET /races` never touches the database. A race is a run of kind `race` with a
+  `title`; `/bootstrap` has `older_races` (before the 400 days of `runs`). Best times are real races within 3% of the distance, never worked out.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

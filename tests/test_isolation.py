@@ -42,7 +42,7 @@ def fill(client) -> dict:
                                                  "sets": [{"weight_kg": 77.25, "reps": 3}]}))["id"]
     result = ok(client.post(f"{P}/wod-results", json={"session_id": ses, "wod_id": wod, "time_s": 100, "notes": MARK}))["id"]
     routine = ok(client.post(f"{P}/routines", json={"name": MARK, "items": [{"exercise_id": ex, "sets": [{"reps": 2}]}, {"wod_id": wod}]}))["id"]
-    run = ok(client.post(f"{P}/runs", json={"performed_on": DAY, "distance_m": 5000, "duration_s": 1500, "notes": MARK,
+    run = ok(client.post(f"{P}/runs", json={"performed_on": DAY, "distance_m": 5000, "duration_s": 1500, "title": MARK, "notes": MARK,
                                             "source": "health", "external_id": "run-1"}))["id"]
     activity = str(uuid.uuid4())
     ok(client.put(f"{P}/activities/{activity}", json={"performed_on": DAY, "kind": "other", "title": MARK, "notes": MARK}))

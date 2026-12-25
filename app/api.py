@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import consent, importer, limits, mydata, pace, planner, routine_groups, scoring
+from . import consent, importer, limits, mydata, pace, planner, races, routine_groups, scoring
 from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
@@ -22,7 +22,7 @@ from .db import get_session
 from .models import (Activity, Bodyweight, Exercise, ExerciseRest, LiftEntry, LiftSet, PlannedRunStep, PlannedWorkout, Routine, RoutineItem,
                      RoutineSet, Run, TrainingProfile, TrainingSession, UserSettings, Wod, WodResult)
 from .schemas import (ActivityIn, ActivityOut, Bests, BodyweightIn, BodyweightOut, ConsentIn, ConsentOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, GoalCheck, ImportIssue,
-                      ImportReport, Me, MusclesIn, PaceRange, PlannedBatch, PlannedIn, PlannedOut, ProfileIn, ProfileOut, Records, RepMax,
+                      ImportReport, Me, MusclesIn, PaceRange, PlannedBatch, PlannedIn, PlannedOut, ProfileIn, ProfileOut, RaceCity, RaceList, RaceOut, Records, RepMax,
                       RestIn, RestOut, RoutineIn, RoutineOut, RunCreate, RunIn, RunOut, SessionCreate, SessionDetail, SessionIn,
                       SessionOut, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
                       WodResultOut)
@@ -155,6 +155,8 @@ def bootstrap(db: Db, user: Me_):
         # hybrid training (ADR 0033): no profile = the app has not asked yet
         "profile": get_profile(db, user),
         "runs": list_runs(db, user, from_=since),
+        # the races from before that, for the scoreboard: a race counts for ever (ADR 0053)
+        "older_races": _older_races(db, user, since),
         "activities": list_activities(db, user, from_=since),
         "planned": list_planned(db, user, from_=date.today() - timedelta(days=60)),
     }
@@ -707,11 +709,23 @@ def list_runs(db: Db, user: Me_, from_: From = None, to: To = None, limit: Limit
     return [RunOut.model_validate(r) for r in db.scalars(q.order_by(Run.performed_on.desc(), Run.created_at.desc()).limit(limit))]
 
 
+def _older_races(db: Session, user: User, before: date) -> list[RunOut]:
+    q = select(Run).where(Run.user_id == user.id, Run.kind == "race", Run.performed_on < before)
+    return [RunOut.model_validate(r) for r in db.scalars(q.order_by(Run.performed_on.desc(), Run.created_at.desc()).limit(1000))]
+
+
+@router.get("/races", response_model=RaceList)
+def list_races(_: Me_):
+    """Races per city, the same for everybody. It doesn't touch the database, so looking at them never wakes it (ADR 0053)."""
+    return RaceList(checked_on=races.CHECKED_ON, cities=[RaceCity(id=key, name=name, country=land) for key, (name, land) in races.CITIES.items()],
+                    races=[RaceOut.model_validate(r) for r in sorted(races.RACES, key=lambda r: (r.held_on, r.city, r.name))])
+
+
 @router.post("/runs", response_model=RunOut, status_code=201)
 def create_run(body: RunCreate, db: Db, user: Me_, response: Response):
     """A run from a watch that is here already comes back as it is, with 200: what the user changed stays."""
     limits.make_room(db, user.id, Run)
-    values = {**body.model_dump(), "notes": body.notes.strip()}
+    values = {**body.model_dump(), "notes": body.notes.strip(), "title": body.title or ""}
     if body.external_id is None:
         r = Run(user_id=user.id, **values)
         db.add(r)
@@ -731,7 +745,8 @@ def create_run(body: RunCreate, db: Db, user: Me_, response: Response):
 def update_run(run_id: uuid.UUID, body: RunIn, db: Db, user: Me_):
     r = _get_run(db, user, run_id)
     for field, value in body.model_dump().items():
-        setattr(r, field, value)
+        if field != "title" or value is not None:              # an older app doesn't know it: it stays (ADR 0053)
+            setattr(r, field, value)
     r.notes, r.updated_at = body.notes.strip(), _now()
     db.commit()
     db.refresh(r)
