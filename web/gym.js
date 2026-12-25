@@ -118,7 +118,7 @@ const hollowrock = gym(seq({ ...rock(0), hold: .5, name: 'Hollow' }, ...[1, 2, 3
 const BUG = { ...LAID, hx: 0, hy: 12, nx: undefined, head: -88, ta: 88, sa: 2, fo: 92, tb: 88, sb: 2, fb: 92, elbow: 90, fore: 90, hd: 90, elbow2: 90, fore2: 90 };
 const deadbug = gym(seq({ ...BUG, hold: .4 }, [.9, { elbow: 171, fore: 175, hd: 175, tb: 12, sb: 8, fb: 82 }, .35, 'Arm and leg out'], [.9, { ...BUG }, .2], [.9, { elbow2: 171, fore2: 175, ta: 12, sa: 8, fo: 82 }, .35], [.9, { ...BUG }, .4]), 'Arm and leg out', '-124 -88 236 92');
 // on the elbows, one straight line. It is a hold: only the breathing moves
-const HOLDS = a => ({ nx: -119, heel: 64, nup: 0, shin: a, thigh: a, torso: a }), LIE = { ...HOLDS(7), elbow: -90, fore: 0, hd: 0, head: 22 };
+const HOLDS = a => ({ nx: -119, heel: 64, nup: 0, shin: a, thigh: a, torso: a }), LIE = { ...HOLDS(7), elbow: -90, fore: 0, hd: 0, head: 88 };
 const plank = gym(seq({ ...LIE, hold: 1.2, name: 'Hold' }, [1.2, HOLDS(7.7), .3], [1.2, HOLDS(7), .3], [1.2, HOLDS(7.7), .3], [1.2, HOLDS(7), .6]), 'Hold', '-138 -84 226 88');
 // burpee: o is where the feet stand
 const burpee = (o, end) => { const at = k => ({ ...k, hx: k.hx + o, nx: k.nx + o }), DOWNH = at({ hx: -22, hy: 40, torso: 24, nx: 0, heel: 14, head: 30, nup: 0 }), PL = at({ hx: -29, hy: 47, torso: 17, nx: -119, heel: 62, head: 60, nup: 0 });
