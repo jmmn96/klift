@@ -91,6 +91,7 @@
         <div id="l-new" class="card row" hidden>
           <label>Equipment<select id="l-new-eq"><option value="barbell">Barbell</option><option value="dumbbell">Dumbbell</option><option value="kettlebell">Kettlebell</option><option value="bodyweight">Bodyweight</option><option value="machine">Machine</option><option value="cable">Cable</option><option value="medicine_ball">Medicine ball</option><option value="other">Other</option></select></label>
           <label class="chk"><input type="checkbox" id="l-new-uni">One side at a time</label>
+          <label class="chk"><input type="checkbox" id="l-new-timed">Counted in seconds, such as a plank</label>
           <div class="mus-pick full" id="l-new-mus"></div>
           <button id="l-new-go">Create exercise</button>
         </div>
@@ -202,13 +203,13 @@
     <p class="back"><a href="#records">‹ All lifts</a></p>
     <h2 id="r-title">Records</h2>
     <div class="kpis" id="r-kpis"></div>
-    <h3>Best weight by reps</h3><p class="mute">Heaviest working set you have logged for each rep count. No estimates.</p>
+    <h3 id="r-rm-h">Best weight by reps</h3><p class="mute">Heaviest working set you have logged for each rep count. No estimates.</p>
     <div class="scroll"><table id="r-rm"></table></div>
     <h3 id="r-chart-h">Top set by session</h3><svg class="chart" id="r-chart" role="img" aria-label="Top set by session"></svg>
-    <h3>Percentage table</h3>
+    <div id="r-pct"><h3>Percentage table</h3>
     <div class="row"><label>Base kg<input id="p-base" inputmode="decimal"></label>
       <label>Round to<select id="p-round"><option value="0.5">0.5 kg</option><option value="1" selected>1 kg</option><option value="2.5">2.5 kg</option></select></label></div>
-    <div class="scroll"><table id="p-table"></table></div>
+    <div class="scroll"><table id="p-table"></table></div></div>
   </div>
   <div id="r-wods" hidden><h2 class="pad">WOD bests</h2><div id="r-wlist"></div></div>
   <p id="r-empty" class="mute pad" hidden>Log a lift to see records here</p>
@@ -251,7 +252,7 @@
   <div class="row"><button id="h-csv">Export lifts (CSV)</button><button id="h-imp" aria-expanded="false" aria-controls="imp">Import lifts (CSV)</button></div>
   <div id="imp" class="card form imp" hidden>
     <h3>Import lifts from a CSV file</h3>
-    <p class="mute">One row per set, with a header row. Required columns: <code>date</code> (YYYY-MM-DD), <code>exercise</code>, <code>weight_kg</code>, <code>reps</code>. Optional: <code>set</code>, <code>rpe</code>, <code>side</code> (L or R), <code>warmup</code> (y), <code>notes</code>. Weights in kg: dumbbells per hand, kettlebells per bell, 0 for bodyweight. A Klift export imports as it is.</p>
+    <p class="mute">One row per set, with a header row. Required columns: <code>date</code> (YYYY-MM-DD), <code>exercise</code>, <code>weight_kg</code>, <code>reps</code>. Optional: <code>set</code>, <code>unit</code> (s when the reps are seconds), <code>rpe</code>, <code>side</code> (L or R), <code>warmup</code> (y), <code>notes</code>. Weights in kg: dumbbells per hand, kettlebells per bell, 0 for bodyweight. A Klift export imports as it is.</p>
     <div class="btns"><button class="ghost" id="imp-example">Download an example file</button></div>
     <label>CSV file<input type="file" id="imp-file" accept=".csv,text/csv"></label>
     <div id="imp-out" aria-live="polite"></div>

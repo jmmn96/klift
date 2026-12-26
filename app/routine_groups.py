@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Literal, NamedTuple
 
-from .catalogue import slugify
+from .catalogue import TIMED, slugify
 
 Setup = Literal["none", "dumbbells", "gym"]  # what it needs: nothing, dumbbells and a bench or step, or a gym
 
@@ -18,7 +18,7 @@ class Pick(NamedTuple):
     pattern: str   # two exercises with the same one are alike: the app takes another one first
     setup: Setup
     simple: bool   # suits someone new to lifting
-    reps: int
+    reps: int      # seconds for an exercise in catalogue.TIMED
 
 
 PICKS: dict[str, Pick] = {
@@ -105,6 +105,7 @@ PICKS: dict[str, Pick] = {
     # --- core
     "Sit-up": Pick("sit_up", "none", True, 15),
     "Hollow rock": Pick("hollow", "none", True, 15),
+    "Plank": Pick("plank", "none", True, 30),  # seconds
     "Dead bug": Pick("dead_bug", "none", True, 15),
     "Cable crunch": Pick("cable_crunch", "gym", True, 12),
     "Hanging knee raise": Pick("knee_raise", "gym", False, 12),
@@ -135,7 +136,7 @@ GROUPS: list[tuple[str, str, list[str], list[str]]] = [
       "Single-arm triceps pushdown", "1-arm overhead triceps extension", "DB kickback",
       "EZ-bar curl", "Cable curl", "Machine curl", "Cross-body hammer curl", "Reverse curl", "Behind-the-back cable curl", "DB preacher curl",
       "Concentration curl", "Machine triceps extension", "EZ-bar skull crusher"]),
-    ("core", "Core", ["abs"], ["Sit-up", "Hollow rock", "Dead bug", "Cable crunch", "Hanging knee raise"]),
+    ("core", "Core", ["abs"], ["Sit-up", "Hollow rock", "Dead bug", "Cable crunch", "Hanging knee raise", "Plank"]),
 ]
 
 # Muscles that get something once the group's own muscles had an exercise, at the end of the routine. Not in `muscles`: the app from
@@ -147,6 +148,6 @@ def groups(ids: dict[str, int]) -> list[dict]:
     """The groups for the app, with the ids of the built-in exercises by slug. One that isn't in the database yet is left out."""
     out = []
     for key, name, muscles, names in GROUPS:
-        picks = [{"exercise_id": ids[slugify(n)], **PICKS[n]._asdict()} for n in names if slugify(n) in ids]
-        out.append({"key": key, "name": name, "muscles": muscles, "last": LAST.get(key, []), "picks": picks})
+        picks, timed = ([{"exercise_id": ids[slugify(n)], **PICKS[n]._asdict()} for n in names if slugify(n) in ids and (n in TIMED) is t] for t in (False, True))
+        out.append({"key": key, "name": name, "muscles": muscles, "last": LAST.get(key, []), "picks": picks, "timed": timed})  # apart: older apps would say 30 reps
     return out

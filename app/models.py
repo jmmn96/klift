@@ -22,6 +22,7 @@ class Exercise(Base):
     category: Mapped[str] = mapped_column(Text)
     equipment: Mapped[str] = mapped_column(Text)
     unilateral: Mapped[bool] = mapped_column(Boolean, default=False)
+    timed: Mapped[bool] = mapped_column(Boolean, default=False)  # counted in seconds: they are in `reps` of its sets (ADR 0052)
     aliases: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     primary_muscles: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     secondary_muscles: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)

@@ -163,19 +163,21 @@ function setWeight(v) {
 const nudge = kgs => { const w = num(L.sets[act].w); setWeight(w == null ? (isBarbell(L.ex) ? +S.set.bar : 0) + Math.max(0, kgs) : w + kgs); };
 
 // ---------- summaries & list items ------------------------------------------------
-const setTxt = s => (s.weight_kg > 0 ? `${kg(s.weight_kg)}×${s.reps}` : `${s.reps} reps`) + (s.side ? ` ${s.side}` : '') + (s.rpe != null ? ` @${s.rpe}` : '');
-function summ(sets) {
+// "8 reps", or "45 s" for an exercise that is counted in seconds (ADR 0052). The number is in `reps` either way
+const cnt = (n, ex) => `${n} ${ex?.timed ? 's' : 'reps'}`, sec = ex => (ex?.timed ? ' s' : '');
+const setTxt = (s, ex) => (s.weight_kg > 0 ? `${kg(s.weight_kg)}×${s.reps}${sec(ex)}` : cnt(s.reps, ex)) + (s.side ? ` ${s.side}` : '') + (s.rpe != null ? ` @${s.rpe}` : '');
+function summ(sets, ex) {
   const work = sets.filter(s => !s.is_warmup), wu = sets.length - work.length, use = work.length ? work : sets;
   const parts = [];
   for (const s of use) {
-    const t = setTxt(s), last = parts[parts.length - 1];
+    const t = setTxt(s, ex), last = parts[parts.length - 1];
     if (last && last.t === t) last.n++; else parts.push({ t, n: 1 });
   }
   return parts.map(p => p.n > 1 ? `${p.t} ×${p.n}` : p.t).join(', ') + (wu && work.length ? ` · +${wu} warm-up` : '');
 }
 const topW = e => Math.max(0, ...e.sets.filter(s => !s.is_warmup).map(s => s.weight_kg));
 const wTxt = (ex, w) => (w > 0 ? stk(ex, w) + kg(w) + ' kg' : '');
-const entryItem = e => `<button class="entry" data-det="${esc(e.id)}" aria-expanded="false"><b>${esc(e.exercise.name)}</b><span class="r">${wTxt(e.exercise, topW(e))}</span><span class="s">${esc(summ(e.sets))}${e.notes ? ' · ' + esc(e.notes) : ''}</span></button>`;
+const entryItem = e => `<button class="entry" data-det="${esc(e.id)}" aria-expanded="false"><b>${esc(e.exercise.name)}</b><span class="r">${wTxt(e.exercise, topW(e))}</span><span class="s">${esc(summ(e.sets, e.exercise))}${e.notes ? ' · ' + esc(e.notes) : ''}</span></button>`;
 const resultItem = r => `<button class="entry" data-result="${esc(r.id)}"><b>${esc(r.title)}<span class="tag">${SCALE[r.scale]}</span></b><span class="r">${esc(r.score)}</span><span class="s">${esc(short(r.description))}${r.notes ? ' · ' + esc(r.notes) : ''}</span></button>`;
 
 // WOD ranking (mirror of app/scoring.py): smaller key = better
@@ -247,7 +249,7 @@ function renderStart() {
   const again = repeatable();
   $('#s-repeat').innerHTML = again.map(x => `<div class="rep"><span><b>${esc(sesTitle(x))}</b><span class="mute">${esc(liftsOf(x.id).map(e => e.exercise.name).join(', '))}</span></span><button data-again="${esc(x.id)}" aria-label="Repeat ${esc(sesTitle(x))}">Repeat</button></div>`).join('');
   const rec = latestRecord();
-  $('#s-rec').innerHTML = rec ? `<button class="best" data-lift="${rec.e.exercise.id}"><span class="mute">Latest record · ${esc(fd(rec.e.performed_on))}</span><span></span><b>${esc(rec.e.exercise.name)}</b><span class="r">${stk(rec.e.exercise, rec.set.weight_kg)}${kg(rec.set.weight_kg)} kg × ${rec.set.reps}</span></button>` : '';
+  $('#s-rec').innerHTML = rec ? `<button class="best" data-lift="${rec.e.exercise.id}"><span class="mute">Latest record · ${esc(fd(rec.e.performed_on))}</span><span></span><b>${esc(rec.e.exercise.name)}</b><span class="r">${stk(rec.e.exercise, rec.set.weight_kg)}${kg(rec.set.weight_kg)} kg × ${rec.set.reps}${sec(rec.e.exercise)}</span></button>` : '';
   $('#s-recent').innerHTML = [...S.sessions].sort(sesOrder).slice(0, 6).map(sesCard).join('') || '<p class="mute">No sessions yet. Start your first one.</p>';
 }
 /** The session to go back to: the open one while it runs or has a lift open, else today's unfinished one. */
@@ -299,7 +301,7 @@ function planned() {
 function renderPlan() {
   $('#s-plan').innerHTML = planned().map(x => {
     const last = x.ex && lastBefore(x.ex, curS()), name = x.wod ? S.wods.find(w => w.id === x.wod).name : S.exId.get(x.ex).name;
-    const sub = x.wod ? 'WOD' : x.lines?.length ? x.lines.map(lineTxt).join(', ') : last ? 'Last time: ' + summ(last.sets) : 'Planned';
+    const sub = x.wod ? 'WOD' : x.lines?.length ? x.lines.map(l => lineTxt(l, S.exId.get(x.ex))).join(', ') : last ? 'Last time: ' + summ(last.sets, last.exercise) : 'Planned';
     return `<div class="rep"><span><b>${esc(name)}</b><span class="mute">${esc(sub)}</span></span><span class="btns"><button data-plan="${x.i}" aria-label="Log ${esc(name)}">Log</button><button class="ghost" data-skip="${x.i}" aria-label="Skip ${esc(name)}">Skip</button></span></div>`;
   }).join('');
 }
@@ -397,11 +399,11 @@ function recordsOf(exId) {
 const lastBefore = (exId, s, notId) => S.entries
   .filter(e => e.exercise.id === exId && e.id !== notId && e.session_id !== s?.id && (!s || e.performed_on <= s.performed_on))
   .sort((a, b) => b.performed_on.localeCompare(a.performed_on) || b.created_at.localeCompare(a.created_at))[0];
-const setLine = x => `<li>${x.weight_kg > 0 ? `${kg(x.weight_kg)} kg × ${x.reps}` : `${x.reps} reps`}${x.side ? ` ${x.side}` : ''}${x.rpe != null ? ` @${x.rpe}` : ''}${x.is_warmup ? ' <span class="tag w">Warm-up</span>' : ''}</li>`;
+const setLine = (x, ex) => `<li>${x.weight_kg > 0 ? `${kg(x.weight_kg)} kg × ${x.reps}${sec(ex)}` : cnt(x.reps, ex)}${x.side ? ` ${x.side}` : ''}${x.rpe != null ? ` @${x.rpe}` : ''}${x.is_warmup ? ' <span class="tag w">Warm-up</span>' : ''}</li>`;
 async function showDetails(box, exId, s, notId, editable) {
   const last = lastBefore(exId, s, notId), ls = last && ses(last.session_id);
   box.innerHTML = '<h4>Last time</h4>' + (last
-    ? `<p class="mute">${esc(fd(last.performed_on))}${ls?.title ? ' · ' + esc(ls.title) : ''}</p><ol class="lsets">${last.sets.map(setLine).join('')}</ol>${last.notes ? `<p class="mute">${esc(last.notes)}</p>` : ''}`
+    ? `<p class="mute">${esc(fd(last.performed_on))}${ls?.title ? ' · ' + esc(ls.title) : ''}</p><ol class="lsets">${last.sets.map(x => setLine(x, last.exercise)).join('')}</ol>${last.notes ? `<p class="mute">${esc(last.notes)}</p>` : ''}`
     : '<p class="mute">Nothing logged before this</p>') +
     '<div class="kpis rm"><div><span class="mute">1RM</span><b>…</b></div><div><span class="mute">3RM</span><b>…</b></div></div>';
   if (editable) box.insertAdjacentHTML('afterbegin', `<div class="btns"><button data-entry="${esc(notId)}">Edit lift</button><a class="btn" href="#records/${exId}">Records</a></div>`);
@@ -414,7 +416,10 @@ async function showDetails(box, exId, s, notId, editable) {
       return `<div><span class="mute">${n}RM</span>` + (m ? `<b>${kg(m.weight_kg)} kg</b><span class="mute">${m.reps > n ? `${m.reps} reps · ` : ''}${esc(fd(m.performed_on))}</span>`
         : `<b>—</b><span class="mute">${rec.best_reps_bodyweight ? `Bodyweight: best ${rec.best_reps_bodyweight} reps` : 'No working set yet'}</span>`) + '</div>';
     };
-    rm.innerHTML = cell(1) + cell(3);
+    if (exOf(exId)?.timed) {  // no 1RM in seconds: the longest hold, and the heaviest one
+      const long = Math.max(rec.best_reps_bodyweight || 0, ...rec.rep_maxes.map(m => m.reps)), top = heaviest(rec.rep_maxes);
+      rm.innerHTML = `<div><span class="mute">Longest</span><b>${long ? `${long} s` : '—'}</b></div>` + (top ? `<div><span class="mute">Heaviest</span><b>${kg(top.weight_kg)} kg</b><span class="mute">${top.reps} s</span></div>` : '');
+    } else rm.innerHTML = cell(1) + cell(3);
   } catch (e) { rm.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 function toggleDetails(btn, box, exId, s, notId) {
@@ -457,10 +462,10 @@ function showRow() {
 }
 function renderSets() {
   const uni = !!L.ex?.unilateral, cls = 'set' + (uni ? ' uni' : '');
-  $('#l-sets').innerHTML = `<div class="${cls} head"><span>Done</span><span>kg</span><span>Reps</span><span>RPE</span>${uni ? '<span>Side</span>' : ''}<span>Warm</span><span></span></div>` +
+  $('#l-sets').innerHTML = `<div class="${cls} head"><span>Done</span><span>kg</span><span>${L.ex?.timed ? 'Sec' : 'Reps'}</span><span>RPE</span>${uni ? '<span>Side</span>' : ''}<span>Warm</span><span></span></div>` +
     L.sets.map((s, i) => `<div class="${cls}${s.pre && !s.done ? ' pre' : ''}${i === act ? ' act' : ''}" data-row="${i}"><button class="done" data-done="${i}" aria-pressed="${!!s.done}" aria-label="Set ${i + 1} done">${s.done ? CHECK : i + 1}</button>` +
       `<input data-i="${i}" data-k="w" inputmode="decimal" value="${esc(s.w)}" placeholder="kg" aria-label="Set ${i + 1} weight in kg">` +
-      `<input data-i="${i}" data-k="r" inputmode="numeric" value="${esc(s.r)}" placeholder="reps" aria-label="Set ${i + 1} reps">` +
+      `<input data-i="${i}" data-k="r" inputmode="numeric" value="${esc(s.r)}" placeholder="${L.ex?.timed ? 'sec' : 'reps'}" aria-label="Set ${i + 1} ${L.ex?.timed ? 'seconds' : 'reps'}">` +
       `<input data-i="${i}" data-k="rpe" inputmode="decimal" value="${esc(s.rpe)}" placeholder="RPE" aria-label="Set ${i + 1} RPE">` +
       (uni ? `<button class="tog" data-side="${i}" aria-pressed="${!!s.side}" aria-label="Set ${i + 1} side">${s.side || '–'}</button>` : '') +
       `<button class="tog" data-wu="${i}" aria-pressed="${!!s.wu}" aria-label="Set ${i + 1} is a warm-up">W</button>` +
@@ -472,7 +477,7 @@ function setAct(i) {
 }
 function renderLast() {
   const e = L.ex && lastBefore(L.ex.id, curS(), L.id), sug = L.sets.some(s => s.pre && !s.done);
-  $('#l-last').textContent = sug && L.src === 'plan' ? 'Faded sets are from your plan. Tick the ones you do.' : e ? (sug ? `Faded sets are from ${fd(e.performed_on)}. Tick the ones you do.` : `Last time (${fd(e.performed_on)}): ${summ(e.sets)}`)
+  $('#l-last').textContent = sug && L.src === 'plan' ? 'Faded sets are from your plan. Tick the ones you do.' : e ? (sug ? `Faded sets are from ${fd(e.performed_on)}. Tick the ones you do.` : `Last time (${fd(e.performed_on)}): ${summ(e.sets, e.exercise)}`)
     : L.ex ? `First time logging ${L.ex.name}` : '';
 }
 function renderMore(on) {
@@ -548,7 +553,7 @@ function exOptions(q, chosen = null) {
 let newEx = { name: '', then: null };
 function askNewEx(name, box, then) {
   newEx = { name, then }; newMus = { p: [], s: [] };
-  box.append($('#l-new')); musPicker($('#l-new-mus'), newMus); $('#l-new').hidden = false;
+  box.append($('#l-new')); musPicker($('#l-new-mus'), newMus); $('#l-new-timed').checked = false; $('#l-new').hidden = false;
 }
 function showList() {
   const h = exOptions($('#l-q').value.trim(), choice('#l-qm')), list = $('#l-list'); list.innerHTML = h; list.hidden = !h;
@@ -579,7 +584,7 @@ async function saveLift() {
   const bare = L.sets.findIndex(s => counts(s) && s.pre && s.w === '');
   if (bare >= 0 && STEP[L.ex.equipment]) { toast(`Add the weight for set ${bare + 1}`); $(`#l-sets [data-i="${bare}"][data-k="w"]`)?.focus(); return false; }
   const sets = setsOut(L.sets.filter(counts));
-  if (!sets.length) { toast(L.sets.some(s => !s.pre && s.w) || !L.sets.some(s => s.pre) ? 'Add reps to at least one set' : 'Tick the sets you did first'); return false; }
+  if (!sets.length) { toast(L.sets.some(s => !s.pre && s.w) || !L.sets.some(s => s.pre) ? `Add ${L.ex.timed ? 'the seconds' : 'reps'} to at least one set` : 'Tick the sets you did first'); return false; }
   if (sets.some(s => s.rpe != null && (s.rpe < 1 || s.rpe > 10))) { toast('RPE runs from 1 to 10'); return false; }
   const body = { session_id: L.sid, exercise_id: L.ex.id, notes: L.notes.trim(), sets };
   busy('#l-save', true);
@@ -613,9 +618,9 @@ async function shareRecord(c) {
 function celebrateLift(ex, { set, old, reps, oldReps }, day) {
   $('#toast').hidden = true;
   showRecord(set
-    ? { title: ex.name, day: fullDay(day), big: kg(set.weight_kg), unit: `kg × ${set.reps}`, gain: `+${kg(set.weight_kg - old.weight_kg)} kg`, when: fd(day),
-      old: `Old best: ${kg(old.weight_kg)} kg × ${old.reps}, ${fd(old.performed_on)}`, plates: isBarbell(ex) ? plates(set.weight_kg, +S.set.bar)?.out ?? null : null }
-    : { title: ex.name, day: fullDay(day), big: String(reps), unit: 'reps', gain: `+${reps - oldReps}`, when: fd(day), old: `Old best: ${oldReps} reps`, plates: null }, { onShare: shareRecord });
+    ? { title: ex.name, day: fullDay(day), big: kg(set.weight_kg), unit: `kg × ${set.reps}${sec(ex)}`, gain: `+${kg(set.weight_kg - old.weight_kg)} kg`, when: fd(day),
+      old: `Old best: ${kg(old.weight_kg)} kg × ${old.reps}${sec(ex)}, ${fd(old.performed_on)}`, plates: isBarbell(ex) ? plates(set.weight_kg, +S.set.bar)?.out ?? null : null }
+    : { title: ex.name, day: fullDay(day), big: String(reps), unit: ex.timed ? 's' : 'reps', gain: `+${reps - oldReps}${sec(ex)}`, when: fd(day), old: `Old best: ${cnt(oldReps, ex)}`, plates: null }, { onShare: shareRecord });
 }
 const entryBody = e => ({ session_id: e.session_id, performed_on: e.performed_on, exercise_id: e.exercise.id, notes: e.notes,
   sets: e.sets.map(({ weight_kg, reps, rpe, side, is_warmup }) => ({ weight_kg, reps, rpe, side, is_warmup })) });
@@ -693,7 +698,7 @@ function initLift() {
     const { name, then } = newEx; if (!name) return;
     busy('#l-new-go', true);
     try {
-      const ex = await api('/exercises', { method: 'POST', body: { name, category: 'Custom', equipment: $('#l-new-eq').value, unilateral: $('#l-new-uni').checked,
+      const ex = await api('/exercises', { method: 'POST', body: { name, category: 'Custom', equipment: $('#l-new-eq').value, unilateral: $('#l-new-uni').checked, timed: $('#l-new-timed').checked,
         primary_muscles: newMus.p, secondary_muscles: newMus.s } });
       newMus = { p: [], s: [] };
       S.ex.push(ex); S.exId.set(ex.id, ex); $('#l-new').hidden = true; then(ex); toast(`Created ${ex.name}`);
@@ -725,7 +730,7 @@ function initLift() {
       saveDraft(); renderSets(); renderLast(); drawBar();
       const r = s.done ? restFor(L.ex, s.wu) : 0;
       if (r) startTimer(r, `${s.wu ? 'Warm-up' : 'Set ' + (i + 1)} · ${L.ex?.name || 'Rest'}`);
-      if (s.done && !int(s.r)) { $(`#l-sets [data-i="${i}"][data-k="r"]`)?.focus(); toast('Add the reps for this set'); }
+      if (s.done && !int(s.r)) { $(`#l-sets [data-i="${i}"][data-k="r"]`)?.focus(); toast(`Add the ${L.ex?.timed ? 'seconds' : 'reps'} for this set`); }
       else $(`#l-sets [data-done="${i}"]`)?.focus();
     } else if (b.dataset.side) {
       const s = L.sets[+b.dataset.side]; s.side = s.side === null ? 'L' : s.side === 'L' ? 'R' : null;
@@ -857,15 +862,15 @@ function renderRtItems() {
     const name = esc(itemName(x)), move = many ? `<button class="ghost" data-up="${i}" aria-label="Move ${name} up"${i ? '' : ' disabled'}>↑</button><button class="ghost" data-down="${i}" aria-label="Move ${name} down"${i < R.items.length - 1 ? '' : ' disabled'}>↓</button>` : '';
     const f = (k, j, l, ph, mode, lab) => `<input data-n="${i}" data-j="${j}" data-f="${k}" inputmode="${mode}" value="${esc(l[k])}" placeholder="${ph}" aria-label="${name}, line ${j + 1}, ${lab}">`;
     const lines = x.wod ? `<p class="mute">${esc(short(S.wods.find(w => w.id === x.wod)?.description))}</p>` :
-      (x.lines.length ? '<div class="rset head"><span>Sets</span><span>Reps</span><span>kg</span><span>Warm</span><span></span></div>' : '<p class="mute">The sets from last time</p>') +
-      x.lines.map((l, j) => `<div class="rset">${f('n', j, l, '3', 'numeric', 'sets')}${f('r', j, l, '5', 'numeric', 'reps')}${f('w', j, l, 'last', 'decimal', 'weight in kg')}` +
+      (x.lines.length ? `<div class="rset head"><span>Sets</span><span>${S.exId.get(x.ex)?.timed ? 'Sec' : 'Reps'}</span><span>kg</span><span>Warm</span><span></span></div>` : '<p class="mute">The sets from last time</p>') +
+      x.lines.map((l, j) => `<div class="rset">${f('n', j, l, '3', 'numeric', 'sets')}${f('r', j, l, S.exId.get(x.ex)?.timed ? '30' : '5', 'numeric', S.exId.get(x.ex)?.timed ? 'seconds' : 'reps')}${f('w', j, l, 'last', 'decimal', 'weight in kg')}` +
         `<button class="tog" data-rwu="${i}.${j}" aria-pressed="${l.wu}" aria-label="${name}, line ${j + 1} is a warm-up">W</button><button class="x" data-rdel="${i}.${j}" aria-label="Remove line ${j + 1} of ${name}">×</button></div>`).join('') +
       `<div class="btns"><button data-more="${i}">+ Add sets</button></div>`;
     return `<div class="card ritem"><div class="rhead"><b>${name}${S.exId.get(x.ex)?.unilateral ? '<span class="tag">each side</span>' : ''}${x.wod ? '<span class="tag">WOD</span>' : ''}</b>${move}<button class="ghost" data-out="${i}" aria-label="Remove ${name}">×</button></div>${lines}</div>`;
   }).join('') || '<p class="mute">Add the lifts and WODs in the order you do them</p>';
 }
 function addToRoutine(x) {
-  if (x.ex) { const last = lastBefore(x.ex); x.lines = last ? linesOf(last.sets).map(lineIn) : [{ n: '3', r: '5', w: '', wu: false }]; }
+  if (x.ex) { const last = lastBefore(x.ex); x.lines = last ? linesOf(last.sets).map(lineIn) : [{ n: '3', r: S.exId.get(x.ex)?.timed ? '30' : '5', w: '', wu: false }]; }
   R.items.push(x); keepDraft(); renderRtItems();
   $('#rt-q').value = $('#rt-qm').value = ''; $('#rt-list').hidden = true; $('#rt-q').setAttribute('aria-expanded', 'false');
 }
@@ -888,7 +893,7 @@ function routineBody() {
     for (const [j, l] of x.lines.entries()) {
       const at = f => `#rt-items [data-n="${i}"][data-j="${j}"][data-f="${f}"]`, n = int(l.n), reps = int(l.r), w = num(l.w);
       if (!(n >= 1 && n <= 20)) return bad(`${itemName(x)}: sets run from 1 to 20`, at('n'));
-      if (!(reps >= 1 && reps <= 1000)) return bad(`${itemName(x)}: add the reps`, at('r'));
+      if (!(reps >= 1 && reps <= 1000)) return bad(`${itemName(x)}: add the ${S.exId.get(x.ex)?.timed ? 'seconds' : 'reps'}`, at('r'));
       if (l.w.trim() && (w == null || w < 0 || w > 1000)) return bad(`${itemName(x)}: check the weight`, at('w'));
       sets.push({ sets: n, reps, weight_kg: w || null, is_warmup: l.wu });
     }
@@ -1168,9 +1173,9 @@ function initData() {
 }
 
 // ---------- IMPORT (ADR 0015): preview first, then all or nothing, undo by import id ----------
-const EXAMPLE_CSV = 'date,exercise,set,weight_kg,reps,rpe,side,warmup,notes\n' +
-  '2025-03-04,Snatch,1,40,3,,,y,"Felt fast, good turnover"\n2025-03-04,Snatch,2,60,2,7,,,\n2025-03-04,Snatch,3,70,1,8.5,,,\n' +
-  '2025-03-04,Back squat,1,120,5,8,,,\n2025-03-06,DB curl,1,12,10,,L,,\n2025-03-06,DB curl,2,12,10,,R,,\n2025-03-06,Pull-up,1,0,8,,,,\n';
+const EXAMPLE_CSV = 'date,exercise,set,weight_kg,reps,unit,rpe,side,warmup,notes\n' +
+  '2025-03-04,Snatch,1,40,3,,,,y,"Felt fast, good turnover"\n2025-03-04,Snatch,2,60,2,,7,,,\n2025-03-04,Snatch,3,70,1,,8.5,,,\n' +
+  '2025-03-04,Back squat,1,120,5,,8,,,\n2025-03-06,DB curl,1,12,10,,,L,,\n2025-03-06,DB curl,2,12,10,,,R,,\n2025-03-06,Pull-up,1,0,8,,,,,\n2025-03-06,Plank,1,0,45,s,,,,\n';
 let IMP = { text: null, rep: null, err: '' };
 const plural = (n, w) => `${n.toLocaleString('en-GB')} ${w}${n === 1 ? '' : 's'}`;
 function openImport(on) {
@@ -1282,7 +1287,7 @@ function renderExList() {
   $('#x-cats').innerHTML = ['', ...cats].map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === X.cat}">${esc(c || 'All')}</button>`).join('');
   const row = e => {
     const m = heaviest(S.bests[e.id]?.rep_maxes || []);
-    return `<a class="entry" href="#exercises/${e.id}"><b>${esc(e.name)}</b><span class="r">${m ? `${kg(m.weight_kg)} kg × ${m.reps}` : ''}</span><span class="s">${esc(musNames(e.primary_muscles) || 'No muscles set')}</span></a>`;
+    return `<a class="entry" href="#exercises/${e.id}"><b>${esc(e.name)}</b><span class="r">${m ? `${kg(m.weight_kg)} kg × ${m.reps}${sec(e)}` : ''}</span><span class="s">${esc(musNames(e.primary_muscles) || 'No muscles set')}</span></a>`;
   };
   const found = q ? search(q, Infinity) : [], named = only ? [] : found;
   const by = c ? byMuscle(only && q ? found : S.ex, c, S.use, new Set(named.map(e => e.id))) : { main: [], also: [] };
@@ -1326,16 +1331,17 @@ async function renderRecords() {
   try { rec = await recordsOf(id); } catch (e) { toast(e.message); return; }
   if (rec.exercise.id !== recEx) return; // a newer selection is loading
   lastRec = rec;
-  const rm = rec.rep_maxes, one = rm.find(m => m.reps === 1), top = heaviest(rm);
+  const rm = rec.rep_maxes, timed = rec.exercise.timed, one = timed ? null : rm.find(m => m.reps === 1), top = heaviest(rm);
   $('#r-title').textContent = one ? `${rec.exercise.name}: best single ${kg(one.weight_kg)} kg`
-    : top ? `${rec.exercise.name}: best ${kg(top.weight_kg)} kg × ${top.reps}`
-    : rec.best_reps_bodyweight ? `${rec.exercise.name}: best set ${rec.best_reps_bodyweight} reps` : rec.exercise.name;
+    : top ? `${rec.exercise.name}: best ${kg(top.weight_kg)} kg × ${top.reps}${sec(rec.exercise)}`
+    : rec.best_reps_bodyweight ? `${rec.exercise.name}: best ${timed ? '' : 'set '}${cnt(rec.best_reps_bodyweight, rec.exercise)}` : rec.exercise.name;
+  $('#r-rm-h').textContent = timed ? 'Best weight by seconds' : 'Best weight by reps'; $('#r-pct').hidden = timed;  // a percentage of a hold says nothing
   const last = rec.sessions[rec.sessions.length - 1];
   $('#r-kpis').innerHTML = [['Sessions', rec.sessions.length], ['Last session', last ? fds(last.performed_on) : '—'],
     ['Last top set', last && last.top_weight_kg ? kg(last.top_weight_kg) + ' kg' : '—']]
     .map(([k, v]) => `<div><span class="mute">${k}</span><b>${esc(v)}</b></div>`).join('');
   $('#r-rm').innerHTML = rm.length
-    ? `<thead><tr><th>Reps</th><th>Best kg</th><th>Date</th><th>RPE</th></tr></thead><tbody>${rm.map(m => `<tr><td>${m.reps}</td><td><b>${stk(rec.exercise, m.weight_kg)}${kg(m.weight_kg)}</b></td><td>${esc(fds(m.performed_on))}</td><td>${m.rpe ?? '—'}</td></tr>`).join('')}</tbody>`
+    ? `<thead><tr><th>${timed ? 'Seconds' : 'Reps'}</th><th>Best kg</th><th>Date</th><th>RPE</th></tr></thead><tbody>${rm.map(m => `<tr><td>${m.reps}</td><td><b>${stk(rec.exercise, m.weight_kg)}${kg(m.weight_kg)}</b></td><td>${esc(fds(m.performed_on))}</td><td>${m.rpe ?? '—'}</td></tr>`).join('')}</tbody>`
     : '<tbody><tr><td class="mute">No weighted working sets yet</td></tr></tbody>';
   chartR = rec.sessions.filter(s => s.top_weight_kg > 0).map(s => ({ d: s.performed_on, v: s.top_weight_kg }));
   for (const el of [$('#r-chart-h'), $('#r-chart')]) el.toggleAttribute('hidden', !chartR.length);  // no weighted sets: no empty chart
@@ -1358,7 +1364,7 @@ function renderBoard() {
   const rows = ids.filter(id => !main.some((e, i) => e && best[i] && e.id === id)).sort((a, b) => (S.use.get(b) || 0) - (S.use.get(a) || 0) || exOf(a).name.localeCompare(exOf(b).name));
   $('#r-list').innerHTML = rows.map(id => {
     const ex = exOf(id), b = S.bests[id], m = heaviest(b.rep_maxes);
-    return `<a class="lrow" href="#records/${id}"><b>${esc(ex.name)}</b><span class="s">${m ? `${m.reps === 1 ? 'Single' : `${m.reps} reps`}, ${esc(fd(m.performed_on))}` : 'Bodyweight'}</span>${spark(Object.entries(tops[id] || {}).sort().slice(-12).map(x => x[1]))}<span class="r">${m ? stk(ex, m.weight_kg) + kg(m.weight_kg) + ' kg' : b.best_reps_bodyweight + ' reps'}</span></a>`;
+    return `<a class="lrow" href="#records/${id}"><b>${esc(ex.name)}</b><span class="s">${m ? `${m.reps === 1 && !ex.timed ? 'Single' : cnt(m.reps, ex)}, ${esc(fd(m.performed_on))}` : 'Bodyweight'}</span>${spark(Object.entries(tops[id] || {}).sort().slice(-12).map(x => x[1]))}<span class="r">${m ? stk(ex, m.weight_kg) + kg(m.weight_kg) + ' kg' : cnt(b.best_reps_bodyweight, ex)}</span></a>`;
   }).join('');
 }
 function spark(v) {

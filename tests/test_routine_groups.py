@@ -1,7 +1,7 @@
 """What "Make me a routine" can choose from (ADR 0047)."""
 import pytest
 
-from app.catalogue import EXERCISES
+from app.catalogue import EXERCISES, TIMED
 from app.muscles import MUSCLE_KEYS
 from app.routine_groups import GROUPS, LAST, PICKS
 
@@ -37,7 +37,7 @@ def test_no_olympic_lifts():
 def test_what_it_needs_fits_the_equipment():
     for n, p in PICKS.items():
         assert p.setup == "gym" or BY[n]["equipment"] == {"none": "bodyweight", "dumbbells": "dumbbell"}[p.setup], n
-        assert p.reps in ((10, 12, 15) if p.setup == "none" else (10, 12)), n
+        assert p.reps == 30 if n in TIMED else p.reps in ((10, 12, 15) if p.setup == "none" else (10, 12)), n
 
 
 @pytest.mark.parametrize("simple", [False, True])
@@ -78,5 +78,8 @@ def test_bootstrap_sends_them(client):
     names, got = {e["id"]: e["name"] for e in b["exercises"]}, {g["key"]: g for g in b["routine_groups"]}
     assert [g["name"] for g in b["routine_groups"]] == ["Glutes", "Legs", "Chest", "Back", "Shoulders", "Arms", "Core"]
     assert [names[p["exercise_id"]] for p in got["glutes"]["picks"]] == GROUPS[0][3]
+    # exercises in seconds are apart, or an app from before would say 3 x 30 reps (ADR 0052)
+    assert [names[p["exercise_id"]] for p in got["core"]["timed"]] == ["Plank"] and "Plank" not in [names[p["exercise_id"]] for p in got["core"]["picks"]]
+    assert {e["name"] for e in b["exercises"] if e["timed"]} == {"Plank"} and got["arms"]["timed"] == []
     assert got["legs"]["last"] == ["calves"] and got["arms"]["last"] == []
     assert {k: v for k, v in got["glutes"]["picks"][0].items() if k != "exercise_id"} == {"pattern": "hip_thrust", "setup": "gym", "simple": True, "reps": 10}

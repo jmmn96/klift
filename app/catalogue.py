@@ -242,6 +242,7 @@ _E: list[tuple[str, str, str, bool, list[str]]] = [
     ("GHD sit-up", "Gymnastics & core", BW, False, []),
     ("Sit-up", "Gymnastics & core", BW, False, ["abmat sit-up"]),
     ("Hollow rock", "Gymnastics & core", BW, False, []),
+    ("Plank", "Gymnastics & core", BW, False, ["front plank", "forearm plank", "elbow plank"]),
     ("Dead bug", "Gymnastics & core", BW, False, ["deadbug"]),
     ("Hanging knee raise", "Gymnastics & core", BW, False, ["knee raise", "hanging knee tuck"]),
     ("Cable crunch", "Gymnastics & core", C, False, ["kneeling cable crunch", "rope crunch"]),
@@ -253,12 +254,15 @@ _E: list[tuple[str, str, str, bool, list[str]]] = [
     ("Wall walk", "Gymnastics & core", BW, False, []),
 ]
 
+# Counted in seconds, not reps (ADR 0052). Only for a new exercise: the sets in the log of an old one are reps.
+TIMED = {"Plank"}
+
 _missing = [n for n, *_ in _E if n not in EXERCISE_MUSCLES]
 if _missing:  # every built-in exercise needs its muscles (ADR 0014)
     raise RuntimeError(f"no muscles in app/muscles.py for: {_missing}")
 
 EXERCISES = [
-    {"slug": slugify(n), "name": n, "category": c, "equipment": e, "unilateral": u, "aliases": a,
+    {"slug": slugify(n), "name": n, "category": c, "equipment": e, "unilateral": u, "timed": n in TIMED, "aliases": a,
      "primary_muscles": EXERCISE_MUSCLES[n][0], "secondary_muscles": EXERCISE_MUSCLES[n][1]}
     for n, c, e, u, a in _E
 ]

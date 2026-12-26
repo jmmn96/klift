@@ -75,7 +75,7 @@ export const GYM = {
   'Behind-the-back cable curl': 'behindcurl', 'Triceps pushdown': 'pushdown', 'Single-arm triceps pushdown': 'pushone',
   'Cable overhead triceps extension': 'overheadext', 'Machine triceps extension': 'tricepsmachine', 'Cable lateral raise': 'cablelateral',
   'Toes-to-bar': 'toestobar', 'Knees-to-elbows': 'kneestoelbows', 'GHD sit-up': 'ghdsitup', 'Sit-up': 'situp', 'Hollow rock': 'hollowrock',
-  'Dead bug': 'deadbug', 'Hanging knee raise': 'kneeraise', 'Cable crunch': 'cablecrunch',
+  'Plank': 'plank', 'Dead bug': 'deadbug', 'Hanging knee raise': 'kneeraise', 'Cable crunch': 'cablecrunch',
   'Burpee': 'burpee', 'Bar-facing burpee': 'barburpee', 'Box jump': 'boxjump', 'Box jump-over': 'boxover', 'Double-under': 'doubleunder',
   'Wall walk': 'wallwalk',
 };

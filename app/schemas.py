@@ -50,6 +50,7 @@ class ExerciseIn(MusclesIn):
     category: str = Field("Custom", min_length=1, max_length=40)
     equipment: Equipment = "barbell"
     unilateral: bool = False
+    timed: bool = False      # counted in seconds, not reps (ADR 0052). It can't change later: the sets in the log would mean something else
 
     @field_validator("category")
     @classmethod
@@ -66,6 +67,7 @@ class ExerciseOut(_Out):
     category: str
     equipment: str
     unilateral: bool
+    timed: bool = False
     aliases: list[str]
     primary_muscles: list[str]
     secondary_muscles: list[str]
@@ -75,7 +77,7 @@ class ExerciseOut(_Out):
 # --- Lifts ---------------------------------------------------------------------
 class SetIn(BaseModel):
     weight_kg: float = Field(0, ge=0, le=1000)
-    reps: int = Field(ge=1, le=1000)
+    reps: int = Field(ge=1, le=1000)     # seconds, for an exercise that is counted in seconds (ADR 0052)
     rpe: float | None = Field(None, ge=1, le=10)
     side: Literal["L", "R"] | None = None
     is_warmup: bool = False
