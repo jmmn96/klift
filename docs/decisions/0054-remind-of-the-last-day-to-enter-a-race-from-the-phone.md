@@ -1,6 +1,6 @@
 # 0054. Keep the last day to enter a race in the race list, and let the iPhone remind people a week before
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-26
 - **Related:** #151 and [klift-ios #77](https://github.com/jmmn96/klift-ios/issues/77). Builds on [0053](0053-iphone-run-tab-and-a-race-list-by-hand.md) (races are a list by hand),
   [0008](0008-deploy-from-main-iam-only-readyz.md) (Aurora has to be able to pause) and [0030](0030-iphone-rest-timer-and-lock-screen-logging.md) (local notifications)
