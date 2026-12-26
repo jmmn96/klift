@@ -1,6 +1,6 @@
 # 0055. Give a run from a watch its kind from its distance and pace
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-26
 - **Related:** issue #157; adds to ADR 0033 (runs) and 0035 (paces); ADR 0004, 0051
 
