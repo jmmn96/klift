@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from . import race_lists
 from .catalogue import slugify
 from .muscles import MUSCLE_KEYS
 
@@ -387,12 +388,26 @@ class RunIn(BaseModel):
     avg_hr: int | None = Field(None, ge=30, le=250)
     rpe: float | None = Field(None, ge=1, le=10)
     title: str | None = Field(None, max_length=120)   # the race it was. null, as from an older app: it stays as it is (ADR 0053)
+    race_key: str | None = Field(None, max_length=60) # which one of the race lists. "" = none, null = it stays (ADR 0057)
     notes: str = Field("", max_length=2000)
 
     @field_validator("title")
     @classmethod
     def _one_line(cls, v: str | None) -> str | None:
         return None if v is None else " ".join(v.split())
+
+    @field_validator("race_key")
+    @classmethod
+    def _a_race_of_the_lists(cls, v: str | None) -> str | None:
+        if v and v not in race_lists.EVENTS:
+            raise ValueError("Klift doesn't know this race")
+        return v
+
+    @model_validator(mode="after")
+    def _only_a_race_has_one(self):
+        if self.race_key and self.kind != "race":
+            raise ValueError("only a race can be in a race list")
+        return self
 
 
 class RunCreate(RunIn):
@@ -417,6 +432,7 @@ class RunOut(_Out):
     avg_hr: int | None
     rpe: float | None
     title: str
+    race_key: str                   # which race of the lists it was. Empty: none (ADR 0057)
     notes: str
     source: str
     external_id: str | None
@@ -445,10 +461,35 @@ class RaceOut(_Out):
     entries: Literal["open", "full", "later"] | None   # when the list was checked. null: not clear
 
 
+class SeriesRace(_Out):
+    key: str                        # what RunIn.race_key takes
+    name: str
+    city: str
+    country: str                    # ISO 3166
+    distance_m: int
+    url: str                        # the organiser's
+    held_on: date | None            # the next one. null: Klift hasn't read a day on the organiser's site
+    last_day: date | None           # when it is on more days than one
+    entries: Literal["open", "full", "later"] | None
+    counts_from: date | None        # a run before this day doesn't count here
+
+
+class RaceSeries(BaseModel):
+    """Races to complete, such as the SuperHalfs (ADR 0057)."""
+    id: str
+    name: str
+    organiser: str                  # empty: Klift chose the races
+    needed: int
+    url: str | None
+    note: str
+    races: list[SeriesRace]
+
+
 class RaceList(BaseModel):
     checked_on: date                # when Klift last looked at every organiser's site
     cities: list[RaceCity]
     races: list[RaceOut]
+    series: list[RaceSeries]
 
 
 ActivityKind = Literal["hyrox", "pilates", "yoga", "cycling", "swimming", "other"]
