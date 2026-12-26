@@ -62,6 +62,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0055](0055-the-kind-of-a-run-from-a-watch-comes-from-its-pace.md) | Give a run from a watch its kind (easy, tempo, long) from its distance and pace, next to your own runs; old runs change once |
 | [0056](0056-gym-days-repeat-every-week.md) | Gym days repeat every week, each with a routine, and one date can be different; Klift can make the routines for four weeks |
 | [0057](0057-lists-of-races-to-complete.md) | Lists of races to complete, such as the SuperHalfs: your own progress, from the runs in your log, and no ranking |
+| [0058](0058-suggest-the-next-small-step.md) | Suggest the next small step for a lift that was done before: weight when the step is small, else reps first; less after three misses |
 
 ## When to write one
 
