@@ -160,6 +160,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   different (changed, moved, skipped, done); the app works out the rest. `PUT /gym-week` saves all of it or nothing. Klift's routines for a week (iPhone, `GymWeekMaker.swift`) stay for four weeks.
 - 0057: lists of races to complete (SuperHalfs, European Marathon Classics, two of Klift's own) are in `app/race_lists.py`, under `series` in `GET /races`. `runs.race_key` = the race it was: add keys, never
   rename or remove. Only your own progress: no ranking between people. No logos. A date only from the organiser; a race that is in `app/races.py` too takes it from there.
+- 0058: iPhone only: a lift that was done before starts from the next small step (`NextStep.swift` in `klift-ios`), with "Same as last time" next to it. One step of at most 5% = more weight, else 1 rep, up to 2
+  more, then weight. Missed reps = the same again, three sessions in a row = about 10% less. Never for the Olympic lifts and pulls, a weight typed into a routine, exercises without weight or in seconds.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
