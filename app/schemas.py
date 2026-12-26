@@ -542,6 +542,8 @@ class PlannedIn(_WithPace):
     source: Literal["self", "klift", "ai"] = "self"
     status: Literal["planned", "done", "skipped"] = "planned"
     steps: list[RunStepIn] = Field(default_factory=list, max_length=40)
+    # the day of the weekly plan it takes the place of (ADR 0056). null in a PUT: it stays as it is, as from an older app
+    weekly_on: date | None = None
 
     @model_validator(mode="after")
     def _fits_its_kind(self):
@@ -549,6 +551,8 @@ class PlannedIn(_WithPace):
             raise ValueError("only a run has a distance, a time, a pace or steps")
         if self.kind != "gym" and self.routine_id:
             raise ValueError("only a gym day has a routine")
+        if self.kind not in ("gym", "crossfit") and self.weekly_on:
+            raise ValueError("only gym and CrossFit days repeat every week")
         return self
 
 
@@ -567,6 +571,7 @@ class PlannedOut(_Out):
     source: str
     status: str
     steps: list[RunStepOut]
+    weekly_on: date | None
     created_at: datetime
     updated_at: datetime
 
@@ -575,6 +580,13 @@ class PlannedBatch(BaseModel):
     """A proposal the user accepted. What Klift planned from `replace_from` on, and is not done, makes room for it."""
     workouts: list[PlannedIn] = Field(min_length=1, max_length=200)
     replace_from: date | None = None
+
+    @field_validator("workouts")
+    @classmethod
+    def _not_the_weekly_plan(cls, v: list[PlannedIn]) -> list[PlannedIn]:
+        if any(w.weekly_on for w in v):
+            raise ValueError("change the weekly plan one day at a time")
+        return v
 
 
 class PaceRange(_Out):
@@ -621,6 +633,50 @@ class ProfileIn(BaseModel):
 class ProfileOut(_Out, ProfileIn):
     other_days: list[OtherDay]
     updated_at: datetime
+
+
+class NewRoutine(RoutineIn):
+    """A routine that is made together with the week. The app makes the id, so sending the week again never makes a second one."""
+    id: uuid.UUID
+
+
+class GymDayIn(BaseModel):
+    weekday: Weekday
+    routine_id: uuid.UUID | None = None     # one you have
+    routine: NewRoutine | None = None       # or a new one. Neither: a gym day without a routine
+    source: Literal["self", "klift"] = "self"
+    starts_on: date
+
+    @model_validator(mode="after")
+    def _one_at_most(self):
+        if self.routine_id is not None and self.routine is not None:
+            raise ValueError("give a routine_id or a routine, not both")
+        return self
+
+
+class GymWeekIn(BaseModel):
+    """All gym days: a day that isn't here is no gym day (ADR 0056)."""
+    days: list[GymDayIn] = Field(max_length=7)
+
+    @field_validator("days")
+    @classmethod
+    def _each_day_once(cls, v: list[GymDayIn]) -> list[GymDayIn]:
+        if len({d.weekday for d in v}) < len(v):
+            raise ValueError("a day can be there once")
+        return sorted(v, key=lambda d: d.weekday)
+
+
+class GymDayOut(_Out):
+    weekday: int
+    routine_id: uuid.UUID | None
+    source: str
+    starts_on: date
+
+
+class GymWeekOut(BaseModel):
+    profile: ProfileOut
+    gym_week: list[GymDayOut]
+    routines: list[RoutineOut]              # all of them, with the new ones
 
 
 SessionDetail.model_rebuild()  # it refers to WodResultOut, defined after it

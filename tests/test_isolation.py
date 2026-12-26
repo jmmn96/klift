@@ -54,6 +54,7 @@ def fill(client) -> dict:
     ok(client.put(f"{P}/settings", json={"rest_s": 200}))
     ok(client.put(f"{P}/exercises/{ex}/rest", json={"rest_s": 99}))
     ok(client.put(f"{P}/profile", json={"level": "runs", "runs_per_week": 3, "gym_days": [1]}))
+    ok(client.put(f"{P}/gym-week", json={"days": [{"weekday": 1, "routine_id": routine, "starts_on": DAY}]}))
     imported = ok(client.post(f"{P}/import/lifts.csv?create_missing=true", headers=CSV,
                               content=f"date,exercise,weight_kg,reps\n2026-11-01,{MARK} imported,50,5\n"))["import_id"]
     return {"exercise_id": ex, "wod_id": wod, "session_id": ses, "entry_id": entry, "result_id": result, "routine_id": routine,
@@ -93,6 +94,8 @@ def cases(a: dict, mine: int) -> dict[tuple[str, str], list]:
         ("PUT", "/settings"): [{"rest_s": 1}],
         ("PUT", "/consent"): [AGREE],
         ("PUT", "/profile"): [{"level": "runs", "runs_per_week": 2}],
+        ("PUT", "/gym-week"): [{"days": [{"weekday": 1, "starts_on": DAY}]}, {"days": [{"weekday": 1, "starts_on": DAY, "routine_id": a["routine_id"]}]},
+                               {"days": [{"weekday": 1, "starts_on": DAY, "routine": {"id": a["routine_id"], "name": "x", "items": [{"exercise_id": mine}]}}]}],
         ("POST", "/import/lifts.csv"): ["date,exercise,weight_kg,reps\n2026-11-01,Bob lift,50,5\n"],
     }
 

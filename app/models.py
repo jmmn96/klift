@@ -242,6 +242,7 @@ class PlannedWorkout(Base):
     pace_slow_s: Mapped[int | None] = mapped_column(SmallInteger)
     source: Mapped[str] = mapped_column(Text, default="self")
     status: Mapped[str] = mapped_column(Text, default="planned")
+    weekly_on: Mapped[date | None] = mapped_column(Date)   # the day of the weekly plan it takes the place of (ADR 0056)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -262,6 +263,17 @@ class PlannedRunStep(Base):
     duration_s: Mapped[int | None] = mapped_column(Integer)
     pace_fast_s: Mapped[int | None] = mapped_column(SmallInteger)   # seconds per km
     pace_slow_s: Mapped[int | None] = mapped_column(SmallInteger)
+
+
+class GymDay(Base):
+    """What is done on a gym day, every week (ADR 0056). Which days are gym days is in TrainingProfile.gym_days."""
+    __tablename__ = "gym_days"
+    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    weekday: Mapped[int] = mapped_column(SmallInteger, primary_key=True)   # 1 = Monday
+    routine_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("routines.id", ondelete="SET NULL"))
+    source: Mapped[str] = mapped_column(Text, default="self")
+    starts_on: Mapped[date] = mapped_column(Date)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class TrainingProfile(Base):
