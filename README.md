@@ -381,7 +381,7 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
 | GET, POST | `/planned` | The schedule (`from`, `to`). A planned run can have `steps` |
 | PUT, DELETE | `/planned/{id}` | |
 | PUT | `/gym-week` | The gym days that repeat every week, each with a routine you have or a new one, all or nothing. `/bootstrap` has them as `gym_week`. One date that is different is a `/planned` row with `weekly_on` |
-| GET | `/races` | Races per city that someone can enter, the same for everybody (`app/races.py`). Doesn't touch the database |
+| GET | `/races` | Races per city that someone can enter (`app/races.py`), and lists of races to complete (`app/race_lists.py`), the same for everybody. Doesn't touch the database |
 | GET | `/plan/runs` | Proposed runs from `start` on, with paces when there is a goal time or enough runs. Saves nothing |
 | GET | `/plan/goal` | The paces for a plan from `start` on, what they and the distances are based on, and if the goal time is within reach |
 | POST | `/planned/batch` | Save an accepted proposal, all or nothing. `replace_from` clears what Klift planned from that day and isn't done |

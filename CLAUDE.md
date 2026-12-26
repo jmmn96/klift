@@ -158,6 +158,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   (no races) and 60 minutes; tempo = faster than halfway between the easy and tempo pace. `runs.kind_checked` = looked at: after that only the user changes it. Typed-in runs keep theirs.
 - 0056: `gym_days` = the routine of each gym weekday, every week; which days they are is in `training_profiles.gym_days`. A row in `planned_workouts` with `weekly_on` is one date that is
   different (changed, moved, skipped, done); the app works out the rest. `PUT /gym-week` saves all of it or nothing. Klift's routines for a week (iPhone, `GymWeekMaker.swift`) stay for four weeks.
+- 0057: lists of races to complete (SuperHalfs, European Marathon Classics, two of Klift's own) are in `app/race_lists.py`, under `series` in `GET /races`. `runs.race_key` = the race it was: add keys, never
+  rename or remove. Only your own progress: no ranking between people. No logos. A date only from the organiser; a race that is in `app/races.py` too takes it from there.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
