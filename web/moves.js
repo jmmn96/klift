@@ -103,7 +103,7 @@ export async function drawMove(box, id, name, onFail) {
     if (!files.has(id)) files.set(id, code.has(id) ? import(code.get(id)) : load(id));
     const got = await files.get(id);
     if (box.dataset.id !== id) return;
-    if (code.has(id)) got.play(box, id); else box.replaceChildren(...got);
+    if (code.has(id)) got.play(box, id); else box.replaceChildren(...got.map(n => n.cloneNode(true)));  // copies: two screens can show the same lift
   } catch {
     files.delete(id); bad.add(id);
     if (box.dataset.id === id) { delete box.dataset.id; onFail(); }

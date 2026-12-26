@@ -360,7 +360,7 @@ def test_bootstrap_bests_match_the_records_of_each_exercise(client, as_user):
     as_user("bests")
     log("2026-12-03", sn, (80, 1, False, 9), (70, 3))     # the same 80 kg again: the earlier date must win
     log("2026-12-01", sn, (80, 1), (90, 1, True), (75, 2))  # a warm-up never counts
-    log("2026-12-02", pu, (0, 9), (0, 12), (15, 5))
+    log("2026-12-02", pu, (0, 9), (0, 12), (0, 20, True), (15, 5))  # bodyweight warm-ups never count
     bests = client.get("/api/v1/bootstrap").json()["bests"]
     assert set(bests) == {str(sn), str(pu)}
     assert [(m["reps"], m["weight_kg"], m["performed_on"]) for m in bests[str(sn)]["rep_maxes"]] == [
