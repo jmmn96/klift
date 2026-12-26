@@ -18,6 +18,7 @@ from pathlib import Path
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import OperationalError
 
+from . import run_kinds
 from .catalogue import EXERCISES, WODS
 from .config import settings
 
@@ -134,6 +135,7 @@ def run(database_url: str | None = None, app_role: str | None = None) -> list[st
                 conn.execute(text("INSERT INTO schema_migrations (version) VALUES (:v)"), {"v": path.stem})
                 applied_now.append(path.stem)
             raw.execute(_ATTACH_ORPHANS)  # several statements, no params
+            log.info("runs with a new kind: %d", run_kinds.judge_unchecked(conn))
             conn.execute(_UPSERT_EXERCISES, {"rows": json.dumps(EXERCISES)})
             conn.execute(_UPSERT_WODS, {"rows": json.dumps(WODS)})
             if app_role:

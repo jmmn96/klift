@@ -202,6 +202,7 @@ class Run(Base):
     avg_hr: Mapped[int | None] = mapped_column(SmallInteger)
     rpe: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
     title: Mapped[str] = mapped_column(Text, default="")   # the race it was (ADR 0053)
+    kind_checked: Mapped[bool] = mapped_column(default=False)   # Klift or the user looked at its kind (ADR 0055)
     notes: Mapped[str] = mapped_column(Text, default="")
     source: Mapped[str] = mapped_column(Text, default="manual")
     external_id: Mapped[str | None] = mapped_column(Text)

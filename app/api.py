@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import consent, importer, limits, mydata, pace, planner, races, routine_groups, scoring
+from . import consent, importer, limits, mydata, pace, planner, races, routine_groups, run_kinds, scoring
 from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
@@ -725,7 +725,9 @@ def list_races(_: Me_):
 def create_run(body: RunCreate, db: Db, user: Me_, response: Response):
     """A run from a watch that is here already comes back as it is, with 200: what the user changed stays."""
     limits.make_room(db, user.id, Run)
-    values = {**body.model_dump(), "notes": body.notes.strip(), "title": body.title or ""}
+    values = {**body.model_dump(), "notes": body.notes.strip(), "title": body.title or "", "kind_checked": True}
+    if body.external_id is not None and body.kind == "easy":    # what the app sends when it doesn't know better (ADR 0055)
+        values["kind"] = run_kinds.judge(db, user.id, body.performed_on, body.distance_m, body.duration_s)
     if body.external_id is None:
         r = Run(user_id=user.id, **values)
         db.add(r)
@@ -747,7 +749,7 @@ def update_run(run_id: uuid.UUID, body: RunIn, db: Db, user: Me_):
     for field, value in body.model_dump().items():
         if field != "title" or value is not None:              # an older app doesn't know it: it stays (ADR 0053)
             setattr(r, field, value)
-    r.notes, r.updated_at = body.notes.strip(), _now()
+    r.notes, r.updated_at, r.kind_checked = body.notes.strip(), _now(), True    # someone looked at it: Klift leaves its kind alone
     db.commit()
     db.refresh(r)
     return r
@@ -895,13 +897,10 @@ def _wishes(db: Session, user: User, start: date) -> tuple[planner.Wishes, GoalC
         # the two biggest weeks: a light week or two says little about what someone is used to (ADR 0036)
         weekly, longest = round(sum(sorted(weeks)[-2:]) / 2), max((m for _, m in recent), default=None)
 
-    done = [pace.Done(*r) for r in db.execute(select(Run.distance_m, Run.duration_s, Run.kind).where(
-        Run.user_id == user.id, Run.performed_on >= until - timedelta(days=42), Run.performed_on < until))]
-    fit, is_race = pace.from_runs(done), row.goal in pace.RACE_M
+    fit, paces = run_kinds.fitness_and_paces(db, user.id, until, row.goal, row.goal_time_s)
+    is_race = row.goal in pace.RACE_M
     estimate = pace.estimate(fit, row.goal) if fit and is_race else None
     goal_time = row.goal_time_s if is_race else None
-    use = pace.fitness(pace.RACE_M[row.goal], goal_time) if goal_time else fit
-    paces = pace.paces(use, row.goal, goal_time) if use else None
     check = GoalCheck(based_on=None if not paces else "goal" if goal_time else "runs", goal_time_s=goal_time, estimate_s=estimate,
                       too_fast=bool(goal_time and estimate and pace.is_too_fast(goal_time, estimate)),
                       weekly_m=weekly or planner.START_WEEK_M, longest_m=longest, from_log=from_log,
