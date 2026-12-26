@@ -152,6 +152,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0053: iPhone only: a Run tab for the levels `journal`, `runs` and `coach`. Races per city are a list by hand (`app/races.py`): a date only from the organiser or the city
   council, never from a listing site; change `CHECKED_ON` after going through all of it. `GET /races` never touches the database. A race is a run of kind `race` with a
   `title`; `/bootstrap` has `older_races` (before the 400 days of `runs`). Best times are real races within 3% of the distance, never worked out.
+- 0054: `app/races.py` also has the last day to enter (`closes`, or the organiser's rule: `_rt`, `_up`) and `entries` (`open`, `full`, `later`). Only from the organiser, never a guess or
+  the day a price goes up. The iPhone reminds a week before with a local notification: which races someone follows never reaches the server. Look every week or so at the races that close within a month.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
