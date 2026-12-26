@@ -16,6 +16,8 @@ EASY_RANGE = (0.74, 0.66)
 TOO_FAST = 0.05          # a goal this much faster than the estimate gets a warning
 MARATHON_EXTRA = 1.05    # estimates from shorter runs are too fast for the marathon
 MIN_EASY_RUNS = 3        # fewer say too little
+LONG_PERCENT, LONG_S = 80, 3_600     # of your longest run, and at least this long
+LONG_UNKNOWN_S = 5_400   # without an earlier run to compare with
 
 Pace = tuple[int, int]
 
@@ -91,3 +93,13 @@ def paces(fit: float, goal: str = "none", goal_time_s: int | None = None) -> Pac
         race = about((goal_time_s or estimate(fit, goal)) / RACE_M[goal] * 1000, 0.01)
     return Paces(easy=(round(_pace(fit, EASY_RANGE[0])), round(_pace(fit, EASY_RANGE[1]))), tempo=about(_pace(fit, TEMPO), 0.02),
                  intervals=about(_pace(fit, INTERVALS), 0.02), race=race)
+
+
+def kind_of(distance_m: int, duration_s: int, paces: Paces | None, longest_m: int | None) -> str:
+    """What a run from a watch was: easy, tempo or long (ADR 0055). `longest_m` is the longest run of the weeks before it. A watch gives
+    one average, so intervals look like a tempo run at best."""
+    if duration_s >= LONG_S and distance_m * 100 >= longest_m * LONG_PERCENT if longest_m else duration_s >= LONG_UNKNOWN_S:
+        return "long"
+    if paces and duration_s / distance_m * 1000 < (paces.easy[0] + paces.tempo[1]) / 2:
+        return "tempo"
+    return "easy"

@@ -154,6 +154,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   `title`; `/bootstrap` has `older_races` (before the 400 days of `runs`). Best times are real races within 3% of the distance, never worked out.
 - 0054: `app/races.py` also has the last day to enter (`closes`, or the organiser's rule: `_rt`, `_up`) and `entries` (`open`, `full`, `later`). Only from the organiser, never a guess or
   the day a price goes up. The iPhone reminds a week before with a local notification: which races someone follows never reaches the server. Look every week or so at the races that close within a month.
+- 0055: a run from a watch that comes in as `easy` gets its kind from the server (`pace.kind_of`, `app/run_kinds.py`): long = at least 80% of the longest run of the six weeks before
+  (no races) and 60 minutes; tempo = faster than halfway between the easy and tempo pace. `runs.kind_checked` = looked at: after that only the user changes it. Typed-in runs keep theirs.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
