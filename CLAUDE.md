@@ -149,6 +149,9 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   or more: 2, up to 4 (`runSets` in `web/app.js`, `Log.sets(of:)` in `klift-ios`). Other activities count for no muscle (0046).
 - 0052: `exercises.timed` = counted in seconds: they are in `reps` of its sets. It never changes for an exercise that exists (`TIMED` in `app/catalogue.py` is for new ones). Longest is the
   record; no 1RM, no weight × seconds. CSV column `unit` (`s`). Show the number with `cnt`/`sec` in `web/app.js`, `Exercise.count` in `klift-ios`: never "reps" by hand.
+- 0053: iPhone only: a Run tab for the levels `journal`, `runs` and `coach`. Races per city are a list by hand (`app/races.py`): a date only from the organiser or the city
+  council, never from a listing site; change `CHECKED_ON` after going through all of it. `GET /races` never touches the database. A race is a run of kind `race` with a
+  `title`; `/bootstrap` has `older_races` (before the 400 days of `runs`). Best times are real races within 3% of the distance, never worked out.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

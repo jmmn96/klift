@@ -41,7 +41,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0034](0034-weekly-ceiling-for-planned-running.md) | Give planned running a weekly ceiling by goal and number of runs; who runs more stays there | Accepted | 2026-12-23 |
 | [0035](0035-training-paces-from-a-goal-time-or-real-runs.md) | Give planned runs a pace from a goal time or real runs, check the goal, add race pace; the long run grows by 7% from 10 km on | Accepted | 2026-12-23 |
 | [0036](0036-start-the-run-plan-from-normal-weeks.md) | Start the run plan from the two biggest of the last four weeks, not their average | Accepted | 2026-12-23 |
-| [0037](0037-iphone-four-tabs-planned-first-one-meaning-for-red.md) | On the iPhone: four tabs, Today starts from the plan, and red means "do this now" or work done on the body | Accepted | 2026-12-23 |
+| [0037](0037-iphone-four-tabs-planned-first-one-meaning-for-red.md) | On the iPhone: four tabs, Today starts from the plan, and red means "do this now" or work done on the body | Accepted; a fifth tab for runners by 0053 | 2026-12-23 |
 | [0038](0038-check-in-rules-decide-on-device-model-reads.md) | On the iPhone, change today's run to sleep, soreness and the gym: rules decide, an on-device model only reads your words, nothing leaves the phone | Accepted | 2026-12-23 |
 | [0039](0039-row-level-security.md) | Keep each user's rows apart in Postgres too, with row-level security; a test calls every route as another user | Accepted | 2026-12-23 |
 | [0040](0040-ceiling-per-account.md) | Give each account a ceiling on what it can store, far above real use; names in any script | Accepted | 2026-12-23 |
@@ -56,7 +56,8 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0049](0049-every-built-in-exercise-has-a-drawing.md) | Every built-in exercise has a moving drawing: bodyweight, machine and cable exercises are drawn by Klift too, with their equipment | Accepted | 2026-12-25 |
 | [0050](0050-several-routines-for-the-same-answers.md) | Offer up to eight routines for the same answers, always the same ones; what is saved goes last | Accepted | 2026-12-25 |
 | [0051](0051-runs-count-for-the-legs.md) | Count a run for the legs by its time: 1 set for every 30 minutes, 2 when it is hard, for less than a WOD | Accepted | 2026-12-25 |
-| [0052](0052-count-seconds-in-the-place-of-reps.md) | Count some exercises in seconds, such as the plank: the exercise says so, and the number stays in the place of the reps | Proposed | 2026-12-25 |
+| [0052](0052-count-seconds-in-the-place-of-reps.md) | Count some exercises in seconds, such as the plank: the exercise says so, and the number stays in the place of the reps | Accepted | 2026-12-26 |
+| [0053](0053-iphone-run-tab-and-a-race-list-by-hand.md) | On the iPhone, a Run tab for who runs with Klift; races per city are a list by hand with dates from the organisers, and a race is a run with a name | Accepted | 2026-12-25 |
 
 ## When to write one
 

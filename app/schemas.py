@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -386,7 +386,13 @@ class RunIn(BaseModel):
     ascent_m: int | None = Field(None, ge=0, le=20_000)
     avg_hr: int | None = Field(None, ge=30, le=250)
     rpe: float | None = Field(None, ge=1, le=10)
+    title: str | None = Field(None, max_length=120)   # the race it was. null, as from an older app: it stays as it is (ADR 0053)
     notes: str = Field("", max_length=2000)
+
+    @field_validator("title")
+    @classmethod
+    def _one_line(cls, v: str | None) -> str | None:
+        return None if v is None else " ".join(v.split())
 
 
 class RunCreate(RunIn):
@@ -410,11 +416,36 @@ class RunOut(_Out):
     ascent_m: int | None
     avg_hr: int | None
     rpe: float | None
+    title: str
     notes: str
     source: str
     external_id: str | None
     created_at: datetime
     updated_at: datetime
+
+
+class RaceCity(_Out):
+    id: str
+    name: str
+    country: str
+
+
+class RaceOut(_Out):
+    """A race someone can enter, from the list Klift keeps (ADR 0053)."""
+    id: str
+    city: str                       # RaceCity.id
+    held_on: date
+    starts_at: time | None          # there, not here
+    name: str
+    place: str
+    distances_m: list[int]
+    url: str                        # the organiser's
+
+
+class RaceList(BaseModel):
+    checked_on: date                # when Klift last looked at every organiser's site
+    cities: list[RaceCity]
+    races: list[RaceOut]
 
 
 ActivityKind = Literal["hyrox", "pilates", "yoga", "cycling", "swimming", "other"]

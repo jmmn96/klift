@@ -201,6 +201,7 @@ class Run(Base):
     ascent_m: Mapped[int | None] = mapped_column(Integer)
     avg_hr: Mapped[int | None] = mapped_column(SmallInteger)
     rpe: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
+    title: Mapped[str] = mapped_column(Text, default="")   # the race it was (ADR 0053)
     notes: Mapped[str] = mapped_column(Text, default="")
     source: Mapped[str] = mapped_column(Text, default="manual")
     external_id: Mapped[str | None] = mapped_column(Text)

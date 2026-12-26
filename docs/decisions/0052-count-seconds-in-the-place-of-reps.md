@@ -1,7 +1,7 @@
 # 0052. Count seconds in the place of reps, and let the exercise say so
 
-- **Status:** Proposed
-- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Date:** 2026-12-26
 - **Related:** issue #143, klift-ios #71. ADR [0005](0005-records-actual-rep-maxes.md) and [0022](0022-new-records-and-total.md) (records), [0015](0015-csv-import-of-lifts.md) (CSV),
   [0026](0026-iphone-app-in-swiftui.md) (installed apps lag behind), [0047](0047-routines-made-by-fixed-rules.md) and [0050](0050-several-routines-for-the-same-answers.md) (made routines)
 
@@ -40,4 +40,4 @@ percentages and no weight × seconds.
 - A set is 1000 seconds at most, about 16 minutes.
 - Farmer carry, and others that are sometimes done for time, stay in reps.
 - Klift doesn't count the seconds down yet. The timer does, by hand.
-- Migration 013 only adds a column. No new AWS resource and no extra cost.
+- Migration 014 only adds a column. No new AWS resource and no extra cost.

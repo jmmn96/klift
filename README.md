@@ -380,6 +380,7 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
 | PUT, DELETE | `/activities/{id}` | Makes or replaces one: the app makes the id |
 | GET, POST | `/planned` | The schedule (`from`, `to`). A planned run can have `steps` |
 | PUT, DELETE | `/planned/{id}` | |
+| GET | `/races` | Races per city that someone can enter, the same for everybody (`app/races.py`). Doesn't touch the database |
 | GET | `/plan/runs` | Proposed runs from `start` on, with paces when there is a goal time or enough runs. Saves nothing |
 | GET | `/plan/goal` | The paces for a plan from `start` on, what they and the distances are based on, and if the goal time is within reach |
 | POST | `/planned/batch` | Save an accepted proposal, all or nothing. `replace_from` clears what Klift planned from that day and isn't done |
