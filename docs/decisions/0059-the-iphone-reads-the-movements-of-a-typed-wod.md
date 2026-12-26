@@ -12,7 +12,8 @@ workout, so most typed WODs count for nothing. The owner asked on 26 December 20
 
 Klift has the answers to test this with: the text of 103 built-in WODs, with their movements listed by hand. On a Mac (macOS 27.3) the model found 301 of their 307
 movements and added one that wasn't there. We tuned the prompt on those texts and on 25 of our own. On 16 new texts it then found 42 of 44, but only 12 of 15 totals were right:
-it took weights ("100/70") for reps and "1k run" for one metre. So weights are left out and distances written in metres before the model sees the text.
+it took weights ("100/70") for reps and "1k run" for one metre. So weights are left out and distances written in metres before the model sees the text, and
+a scheme such as 21-15-9 is taken from the text itself. On 12 more new texts it found all 28 movements, and 15 of 18 totals.
 
 ## Decision
 
@@ -50,6 +51,6 @@ decide what Klift suggests.
 - WODs typed in before stay as they are. For one without muscles the editor has a button that reads it.
 - The model can miss a movement or a round, so the app shows what it read and says to check it. Apple can change it: `Scripts/wods.swift` in klift-ios measures it again.
 - The normal sets are our own judgement, not research. They are in `WodMoves.swift`, with tests.
-- A built-in WOD and the same one typed in can get different muscles, because only the second is weighed: for 32 of the 103 the primary muscles are not all the same. Weighing the
+- A built-in WOD and the same one typed in can get different muscles, because only the second is weighed: for 34 of the 103 the primary muscles are not all the same. Weighing the
   built-in ones too would change the map of past weeks, so that is a decision of its own.
 - No change to the API, the database or AWS, and no cost.
