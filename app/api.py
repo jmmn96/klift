@@ -176,7 +176,7 @@ def all_bests(db: Session, user: User) -> dict[int, Bests]:
         out[ex_id].rep_maxes.append(RepMax(reps=reps, weight_kg=float(weight), performed_on=day,
                                            rpe=float(rpe) if rpe is not None else None))
     unweighted = (mine.with_only_columns(LiftEntry.exercise_id, func.max(LiftSet.reps))
-                  .where(LiftSet.weight_kg == 0).group_by(LiftEntry.exercise_id))
+                  .where(LiftSet.weight_kg == 0, LiftSet.is_warmup.is_(False)).group_by(LiftEntry.exercise_id))
     for ex_id, reps in db.execute(unweighted):
         out[ex_id].best_reps_bodyweight = reps
     return dict(out)
@@ -283,11 +283,11 @@ def records(exercise_id: int, db: Db, user: Me_):
     for e in entries:
         by_day[e.performed_on].extend(e.sets)
         for s in e.sets:
+            if s.is_warmup:
+                continue
             w = float(s.weight_kg)
             if w == 0:
                 best_bw_reps = max(best_bw_reps or 0, s.reps)
-                continue
-            if s.is_warmup:
                 continue
             cur = best.get(s.reps)
             if cur is None or w > cur.weight_kg:  # entries are oldest first, so ties keep the first date

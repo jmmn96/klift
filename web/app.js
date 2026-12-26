@@ -1633,8 +1633,10 @@ async function boot() {
   let cfg;
   try { cfg = await (await fetch('/api/v1/config')).json(); } catch { $('#boot').textContent = 'Cannot reach the server. Check your connection and reload.'; return; }
   auth = await createAuth(cfg);
-  if (auth.mode === 'oidc' && !(await auth.token())) { showGate(); return; }
-  uid = userOf(await auth.token());
+  let t;
+  try { t = await auth.token(); } catch { $('#boot').textContent = 'Cannot reach the sign-in server. Check your connection and reload.'; return; }
+  if (auth.mode === 'oidc' && !t) { showGate(); return; }
+  uid = userOf(t);
   const copy = await readLog(uid), fresh = api('/bootstrap');
   if (copy && !copy.consent?.needed && !LS.get('klift.behind', false) && knowsOpen(copy)) {  // show the last saved log now; the fresh one replaces it when the database is awake
     ready = fresh.then(() => {}, () => { throw new Error("Your log isn't up to date, so nothing can be saved. Reload to try again."); });

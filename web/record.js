@@ -27,8 +27,8 @@ export function newRecord(sets, bests) {
 export function addToBests(bests, sets, day) {
   const b = { rep_maxes: [...(bests?.rep_maxes || [])], best_reps_bodyweight: bests?.best_reps_bodyweight ?? null };
   for (const s of sets) {
-    if (!(s.weight_kg > 0)) { b.best_reps_bodyweight = Math.max(b.best_reps_bodyweight || 0, s.reps); continue; }
     if (s.is_warmup) continue;
+    if (!(s.weight_kg > 0)) { b.best_reps_bodyweight = Math.max(b.best_reps_bodyweight || 0, s.reps); continue; }
     const i = b.rep_maxes.findIndex(m => m.reps === s.reps), m = { reps: s.reps, weight_kg: s.weight_kg, performed_on: day, rpe: s.rpe ?? null };
     if (i < 0) b.rep_maxes.push(m);
     else if (s.weight_kg > b.rep_maxes[i].weight_kg || (s.weight_kg === b.rep_maxes[i].weight_kg && day < b.rep_maxes[i].performed_on)) b.rep_maxes[i] = m;
