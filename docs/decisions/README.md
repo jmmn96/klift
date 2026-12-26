@@ -60,6 +60,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0053](0053-iphone-run-tab-and-a-race-list-by-hand.md) | On the iPhone, a Run tab for who runs with Klift; races per city are a list by hand with dates from the organisers, and a race is a run with a name | Accepted | 2026-12-25 |
 | [0054](0054-remind-of-the-last-day-to-enter-a-race-from-the-phone.md) | Keep the last day to enter a race in the race list; the iPhone reminds people a week before, unless the race is full | Accepted | 2026-12-26 |
 | [0055](0055-the-kind-of-a-run-from-a-watch-comes-from-its-pace.md) | Give a run from a watch its kind (easy, tempo, long) from its distance and pace, next to your own runs; old runs change once |
+| [0056](0056-gym-days-repeat-every-week.md) | Gym days repeat every week, each with a routine, and one date can be different; Klift can make the routines for four weeks |
 
 ## When to write one
 

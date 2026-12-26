@@ -19,9 +19,9 @@ from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
 from .db import get_session
-from .models import (Activity, Bodyweight, Exercise, ExerciseRest, LiftEntry, LiftSet, PlannedRunStep, PlannedWorkout, Routine, RoutineItem,
+from .models import (Activity, Bodyweight, Exercise, ExerciseRest, GymDay, LiftEntry, LiftSet, PlannedRunStep, PlannedWorkout, Routine, RoutineItem,
                      RoutineSet, Run, TrainingProfile, TrainingSession, UserSettings, Wod, WodResult)
-from .schemas import (ActivityIn, ActivityOut, Bests, BodyweightIn, BodyweightOut, ConsentIn, ConsentOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, GoalCheck, ImportIssue,
+from .schemas import (ActivityIn, ActivityOut, Bests, BodyweightIn, BodyweightOut, ConsentIn, ConsentOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, GoalCheck, GymDayOut, GymWeekIn, GymWeekOut, ImportIssue,
                       ImportReport, Me, MusclesIn, PaceRange, PlannedBatch, PlannedIn, PlannedOut, ProfileIn, ProfileOut, RaceCity, RaceList, RaceOut, Records, RepMax,
                       RestIn, RestOut, RoutineIn, RoutineOut, RunCreate, RunIn, RunOut, SessionCreate, SessionDetail, SessionIn,
                       SessionOut, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
@@ -159,6 +159,7 @@ def bootstrap(db: Db, user: Me_):
         "older_races": _older_races(db, user, since),
         "activities": list_activities(db, user, from_=since),
         "planned": list_planned(db, user, from_=date.today() - timedelta(days=60)),
+        "gym_week": _gym_week(db, user),
     }
 
 
@@ -813,10 +814,60 @@ def _get_planned(db: Session, user: User, planned_id: uuid.UUID) -> PlannedWorko
 def _apply_planned(db: Session, user: User, p: PlannedWorkout, body: PlannedIn) -> None:
     if body.routine_id is not None:
         _get_routine(db, user, body.routine_id)
-    for field, value in body.model_dump(exclude={"steps"}).items():
+    for field, value in body.model_dump(exclude={"steps", "weekly_on"}).items():
         setattr(p, field, value)
+    if body.weekly_on or body.kind not in ("gym", "crossfit"):   # else it stays: an older app doesn't know it (ADR 0056)
+        p.weekly_on = body.weekly_on
     p.title, p.notes = " ".join(body.title.split()), body.notes.strip()
     p.steps = [PlannedRunStep(position=i, **s.model_dump()) for i, s in enumerate(body.steps, 1)]
+
+
+def _gym_week(db: Session, user: User) -> list[GymDayOut]:
+    return [GymDayOut.model_validate(d) for d in db.scalars(select(GymDay).where(GymDay.user_id == user.id).order_by(GymDay.weekday))]
+
+
+@router.put("/gym-week", response_model=GymWeekOut)
+def put_gym_week(body: GymWeekIn, db: Db, user: Me_):
+    """All gym days with their routines, new ones too, all or nothing (ADR 0056). What you changed on one date stays."""
+    links: dict[int, uuid.UUID | None] = {}
+    for day in body.days:
+        links[day.weekday] = day.routine_id
+        if day.routine_id is not None:
+            _get_routine(db, user, day.routine_id)
+        elif day.routine is not None:
+            links[day.weekday] = day.routine.id
+            if db.scalar(select(Routine.id).where(Routine.id == day.routine.id, Routine.user_id == user.id)) is None:   # else it was saved before, by a request whose answer got lost
+                limits.make_room(db, user.id, Routine)
+                r = Routine(id=day.routine.id, user_id=user.id)
+                _apply_routine(db, user, r, day.routine)
+                db.add(r)
+                _flush(db)
+    profile = db.get(TrainingProfile, user.id)
+    if profile is None:                                       # only lifting so far, and the app hasn't asked about runs
+        profile = TrainingProfile(user_id=user.id, level="lifts")
+        db.add(profile)
+    profile.gym_days, profile.updated_at = [d.weekday for d in body.days], _now()
+    old = {d.weekday: d for d in db.scalars(select(GymDay).where(GymDay.user_id == user.id))}
+    for weekday in old.keys() - links.keys():
+        db.delete(old[weekday])
+    for day in body.days:
+        row = old.get(day.weekday)
+        if row is None:
+            row = GymDay(user_id=user.id, weekday=day.weekday)
+            db.add(row)
+        row.routine_id, row.source, row.starts_on, row.updated_at = links[day.weekday], day.source, day.starts_on, _now()
+    _flush(db)
+    db.commit()
+    db.refresh(profile)
+    return GymWeekOut(profile=ProfileOut.model_validate(profile), gym_week=_gym_week(db, user), routines=list_routines(db, user))
+
+
+def _flush(db: Session) -> None:
+    try:
+        db.flush()
+    except IntegrityError:                                    # the id is someone else's, or two devices at the same moment
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Try again") from None
 
 
 @router.get("/planned", response_model=list[PlannedOut])
@@ -830,12 +881,23 @@ def list_planned(db: Db, user: Me_, from_: From = None, to: To = None):
 
 
 @router.post("/planned", response_model=PlannedOut, status_code=201)
-def create_planned(body: PlannedIn, db: Db, user: Me_):
-    limits.make_room(db, user.id, PlannedWorkout)
-    p = PlannedWorkout(user_id=user.id)
+def create_planned(body: PlannedIn, db: Db, user: Me_, response: Response):
+    """One that takes the place of a day of the weekly plan is there once: sending it again changes it, with 200 (ADR 0056)."""
+    p = None
+    if body.weekly_on:
+        p = db.scalar(select(PlannedWorkout).where(PlannedWorkout.user_id == user.id, PlannedWorkout.kind == body.kind, PlannedWorkout.weekly_on == body.weekly_on))
+    if p is None:
+        limits.make_room(db, user.id, PlannedWorkout)
+        p = PlannedWorkout(user_id=user.id)
+    else:
+        response.status_code, p.updated_at = 200, _now()
     _apply_planned(db, user, p, body)
     db.add(p)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:                                    # the same day from two devices at this very moment
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Try again") from None
     db.refresh(p)
     return p
 
@@ -847,7 +909,7 @@ def accept_plan(body: PlannedBatch, db: Db, user: Me_):
     if body.replace_from:
         db.execute(delete(PlannedWorkout).where(
             PlannedWorkout.user_id == user.id, PlannedWorkout.planned_on >= body.replace_from,
-            PlannedWorkout.source != "self", PlannedWorkout.status == "planned").execution_options(synchronize_session=False))
+            PlannedWorkout.source != "self", PlannedWorkout.status == "planned", PlannedWorkout.weekly_on.is_(None)).execution_options(synchronize_session=False))
     limits.make_room(db, user.id, PlannedWorkout, len(body.workouts))
     made = []
     for one in body.workouts:
