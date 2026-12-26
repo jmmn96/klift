@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from . import race_lists
 from .catalogue import slugify
 from .muscles import MUSCLE_KEYS
 
@@ -387,12 +388,26 @@ class RunIn(BaseModel):
     avg_hr: int | None = Field(None, ge=30, le=250)
     rpe: float | None = Field(None, ge=1, le=10)
     title: str | None = Field(None, max_length=120)   # the race it was. null, as from an older app: it stays as it is (ADR 0053)
+    race_key: str | None = Field(None, max_length=60) # which one of the race lists. "" = none, null = it stays (ADR 0057)
     notes: str = Field("", max_length=2000)
 
     @field_validator("title")
     @classmethod
     def _one_line(cls, v: str | None) -> str | None:
         return None if v is None else " ".join(v.split())
+
+    @field_validator("race_key")
+    @classmethod
+    def _a_race_of_the_lists(cls, v: str | None) -> str | None:
+        if v and v not in race_lists.EVENTS:
+            raise ValueError("Klift doesn't know this race")
+        return v
+
+    @model_validator(mode="after")
+    def _only_a_race_has_one(self):
+        if self.race_key and self.kind != "race":
+            raise ValueError("only a race can be in a race list")
+        return self
 
 
 class RunCreate(RunIn):
@@ -417,6 +432,7 @@ class RunOut(_Out):
     avg_hr: int | None
     rpe: float | None
     title: str
+    race_key: str                   # which race of the lists it was. Empty: none (ADR 0057)
     notes: str
     source: str
     external_id: str | None
@@ -445,10 +461,35 @@ class RaceOut(_Out):
     entries: Literal["open", "full", "later"] | None   # when the list was checked. null: not clear
 
 
+class SeriesRace(_Out):
+    key: str                        # what RunIn.race_key takes
+    name: str
+    city: str
+    country: str                    # ISO 3166
+    distance_m: int
+    url: str                        # the organiser's
+    held_on: date | None            # the next one. null: Klift hasn't read a day on the organiser's site
+    last_day: date | None           # when it is on more days than one
+    entries: Literal["open", "full", "later"] | None
+    counts_from: date | None        # a run before this day doesn't count here
+
+
+class RaceSeries(BaseModel):
+    """Races to complete, such as the SuperHalfs (ADR 0057)."""
+    id: str
+    name: str
+    organiser: str                  # empty: Klift chose the races
+    needed: int
+    url: str | None
+    note: str
+    races: list[SeriesRace]
+
+
 class RaceList(BaseModel):
     checked_on: date                # when Klift last looked at every organiser's site
     cities: list[RaceCity]
     races: list[RaceOut]
+    series: list[RaceSeries]
 
 
 ActivityKind = Literal["hyrox", "pilates", "yoga", "cycling", "swimming", "other"]
@@ -542,6 +583,8 @@ class PlannedIn(_WithPace):
     source: Literal["self", "klift", "ai"] = "self"
     status: Literal["planned", "done", "skipped"] = "planned"
     steps: list[RunStepIn] = Field(default_factory=list, max_length=40)
+    # the day of the weekly plan it takes the place of (ADR 0056). null in a PUT: it stays as it is, as from an older app
+    weekly_on: date | None = None
 
     @model_validator(mode="after")
     def _fits_its_kind(self):
@@ -549,6 +592,8 @@ class PlannedIn(_WithPace):
             raise ValueError("only a run has a distance, a time, a pace or steps")
         if self.kind != "gym" and self.routine_id:
             raise ValueError("only a gym day has a routine")
+        if self.kind not in ("gym", "crossfit") and self.weekly_on:
+            raise ValueError("only gym and CrossFit days repeat every week")
         return self
 
 
@@ -567,6 +612,7 @@ class PlannedOut(_Out):
     source: str
     status: str
     steps: list[RunStepOut]
+    weekly_on: date | None
     created_at: datetime
     updated_at: datetime
 
@@ -575,6 +621,13 @@ class PlannedBatch(BaseModel):
     """A proposal the user accepted. What Klift planned from `replace_from` on, and is not done, makes room for it."""
     workouts: list[PlannedIn] = Field(min_length=1, max_length=200)
     replace_from: date | None = None
+
+    @field_validator("workouts")
+    @classmethod
+    def _not_the_weekly_plan(cls, v: list[PlannedIn]) -> list[PlannedIn]:
+        if any(w.weekly_on for w in v):
+            raise ValueError("change the weekly plan one day at a time")
+        return v
 
 
 class PaceRange(_Out):
@@ -621,6 +674,50 @@ class ProfileIn(BaseModel):
 class ProfileOut(_Out, ProfileIn):
     other_days: list[OtherDay]
     updated_at: datetime
+
+
+class NewRoutine(RoutineIn):
+    """A routine that is made together with the week. The app makes the id, so sending the week again never makes a second one."""
+    id: uuid.UUID
+
+
+class GymDayIn(BaseModel):
+    weekday: Weekday
+    routine_id: uuid.UUID | None = None     # one you have
+    routine: NewRoutine | None = None       # or a new one. Neither: a gym day without a routine
+    source: Literal["self", "klift"] = "self"
+    starts_on: date
+
+    @model_validator(mode="after")
+    def _one_at_most(self):
+        if self.routine_id is not None and self.routine is not None:
+            raise ValueError("give a routine_id or a routine, not both")
+        return self
+
+
+class GymWeekIn(BaseModel):
+    """All gym days: a day that isn't here is no gym day (ADR 0056)."""
+    days: list[GymDayIn] = Field(max_length=7)
+
+    @field_validator("days")
+    @classmethod
+    def _each_day_once(cls, v: list[GymDayIn]) -> list[GymDayIn]:
+        if len({d.weekday for d in v}) < len(v):
+            raise ValueError("a day can be there once")
+        return sorted(v, key=lambda d: d.weekday)
+
+
+class GymDayOut(_Out):
+    weekday: int
+    routine_id: uuid.UUID | None
+    source: str
+    starts_on: date
+
+
+class GymWeekOut(BaseModel):
+    profile: ProfileOut
+    gym_week: list[GymDayOut]
+    routines: list[RoutineOut]              # all of them, with the new ones
 
 
 SessionDetail.model_rebuild()  # it refers to WodResultOut, defined after it
