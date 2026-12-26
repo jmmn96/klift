@@ -58,6 +58,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0051](0051-runs-count-for-the-legs.md) | Count a run for the legs by its time: 1 set for every 30 minutes, 2 when it is hard, for less than a WOD | Accepted | 2026-12-25 |
 | [0052](0052-count-seconds-in-the-place-of-reps.md) | Count some exercises in seconds, such as the plank: the exercise says so, and the number stays in the place of the reps | Accepted | 2026-12-26 |
 | [0053](0053-iphone-run-tab-and-a-race-list-by-hand.md) | On the iPhone, a Run tab for who runs with Klift; races per city are a list by hand with dates from the organisers, and a race is a run with a name | Accepted | 2026-12-25 |
+| [0054](0054-remind-of-the-last-day-to-enter-a-race-from-the-phone.md) | Keep the last day to enter a race in the race list; the iPhone reminds people a week before, unless the race is full | Accepted | 2026-12-26 |
 
 ## When to write one
 

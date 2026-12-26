@@ -1,4 +1,4 @@
-"""Races per city, the name of a race you ran, and every race in the log (ADR 0053)."""
+"""Races per city and when their entries close (ADR 0054), the name of a race you ran, and every race in the log (ADR 0053)."""
 from __future__ import annotations
 
 from datetime import date, timedelta
@@ -26,6 +26,29 @@ def test_a_race_is_complete(race):
     assert races.CHECKED_ON <= race.held_on <= races.CHECKED_ON + timedelta(days=550)   # a later one is a typing mistake
 
 
+@pytest.mark.parametrize("race", [r for r in races.RACES if r.closes_on], ids=lambda r: r.id)
+def test_entries_close_before_the_race_or_on_the_day(race):
+    assert race.held_on - timedelta(days=120) <= race.closes_on <= race.held_on   # an earlier one is a typing mistake
+    assert race.entries != "later" or race.closes_on > races.CHECKED_ON
+
+
+@pytest.mark.parametrize("day, closes", [
+    ("2027-01-23", "2027-01-21"), ("2027-01-24", "2027-01-21"),   # Saturday, Sunday
+    ("2027-01-27", "2027-01-21"), ("2027-01-28", "2027-01-21"),   # Wednesday; Thursday: never the day itself
+    ("2027-01-29", "2027-01-28"),                                 # Friday
+])
+def test_runthrough_closes_on_the_thursday_before(day, closes):
+    race = races._rt("london", day, "Park 5K", "Park", (5_000,), "park-5k")
+    assert race.closes_on.isoformat() == closes and race.closes_usually and race.entries == "open"
+    assert race.url == "https://www.runthrough.co.uk/event/park-5k"
+
+
+def test_a_race_without_a_day_from_the_organiser_has_none():
+    by_name = {r.name: r for r in races.RACES}
+    assert by_name["Edinburgh Marathon"].closes_on is None and by_name["Edinburgh Marathon"].entries == "open"   # until it is full
+    assert by_name["Hackney Half"].entries == "full" and by_name["Leeds Half Marathon"].entries == "later"
+
+
 def test_ids_are_unique():
     ids = [r.id for r in races.RACES]
     assert len(set(ids)) == len(ids)
@@ -47,7 +70,9 @@ def test_the_list_needs_no_database(client):
     assert [x["held_on"] for x in body["races"]] == sorted(x["held_on"] for x in body["races"])
     double = [x for x in body["races"] if x["name"].startswith("London Marathon")]
     assert [x["held_on"] for x in double] == ["2027-04-24", "2027-04-25"] and double[0]["distances_m"] == [42_195]
-    assert next(x for x in body["races"] if x["name"] == "Medio Maratón de Madrid")["starts_at"] == "09:00:00"
+    madrid = next(x for x in body["races"] if x["name"] == "Medio Maratón de Madrid")
+    assert madrid["starts_at"] == "09:00:00" and (madrid["closes_on"], madrid["closes_usually"], madrid["entries"]) == ("2027-02-15", False, "open")
+    assert {x["entries"] for x in body["races"]} <= {"open", "full", "later", None}
 
 
 def test_a_run_has_the_name_of_its_race(client, as_user):

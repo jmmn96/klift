@@ -440,6 +440,9 @@ class RaceOut(_Out):
     place: str
     distances_m: list[int]
     url: str                        # the organiser's
+    closes_on: date | None          # the last day to enter. null: the organiser doesn't say it (ADR 0054)
+    closes_usually: bool            # their usual rule, not a day they gave for this race
+    entries: Literal["open", "full", "later"] | None   # when the list was checked. null: not clear
 
 
 class RaceList(BaseModel):
