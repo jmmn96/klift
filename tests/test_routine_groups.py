@@ -3,7 +3,7 @@ import pytest
 
 from app.catalogue import EXERCISES, TIMED
 from app.muscles import MUSCLE_KEYS
-from app.routine_groups import GROUPS, LAST, PICKS
+from app.routine_groups import GROUPS, HEAVY, LAST, PICKS, pick
 
 BY = {e["name"]: e for e in EXERCISES}
 HAS = {"none": {"none"}, "dumbbells": {"none", "dumbbells"}, "gym": {"none", "dumbbells", "gym"}}
@@ -43,7 +43,15 @@ def test_what_it_needs_fits_the_equipment():
 @pytest.mark.parametrize("simple", [False, True])
 def test_a_gym_has_enough_for_every_group(simple):
     for key, _, _, names in GROUPS:
-        assert len({PICKS[n].pattern for n in names if PICKS[n].simple or not simple}) >= (2 if key == "core" else 3), key
+        few = 0 if simple and key == "heavy_legs" else 2 if key == "core" else 3
+        assert len({PICKS[n].pattern for n in names if pick(key, n).simple or not simple}) >= few, key
+
+
+def test_heavy_legs():
+    """Few reps, only in a gym, nothing for someone new, and Legs keeps its own reps (ADR 0065)."""
+    heavy = [pick("heavy_legs", n) for n in HEAVY]
+    assert all(p.reps == 5 and p.setup == "gym" and not p.simple for p in heavy)
+    assert not any(BY[n]["unilateral"] for n in HEAVY) and pick("legs", "Back squat") == PICKS["Back squat"] and PICKS["Back squat"].reps == 10
 
 
 def test_there_is_something_to_vary_with():
@@ -57,7 +65,7 @@ def test_groups_with_too_little():
     """The app says so for these. Change this list only when the exercises change."""
     def few(setup):
         return {key for key, _, _, names in GROUPS if sum(PICKS[n].setup in HAS[setup] for n in names) < 2}
-    assert few("gym") == few("dumbbells") == set() and few("none") == {"back", "shoulders", "arms"}
+    assert few("gym") == set() and few("dumbbells") == {"heavy_legs"} and few("none") == {"heavy_legs", "back", "shoulders", "arms"}
 
 
 def test_dumbbells_or_one_side_at_a_time():
@@ -69,17 +77,18 @@ def test_dumbbells_or_one_side_at_a_time():
     def few(setup, new=False):
         return {key for key, _, _, names in GROUPS
                 if sum(BY[n]["unilateral"] and PICKS[n].setup in HAS[setup] and (PICKS[n].simple or not new) for n in names) < 2}
-    assert few("gym") == few("gym", new=True) == {"chest", "core"}
-    assert few("dumbbells") == few("dumbbells", new=True) == {"chest", "back", "shoulders", "core"}
+    assert few("gym") == few("gym", new=True) == {"heavy_legs", "chest", "core"}
+    assert few("dumbbells") == few("dumbbells", new=True) == {"heavy_legs", "chest", "back", "shoulders", "core"}
 
 
 def test_bootstrap_sends_them(client):
     b = client.get("/api/v1/bootstrap").json()
     names, got = {e["id"]: e["name"] for e in b["exercises"]}, {g["key"]: g for g in b["routine_groups"]}
-    assert [g["name"] for g in b["routine_groups"]] == ["Glutes", "Legs", "Chest", "Back", "Shoulders", "Arms", "Core"]
+    assert [g["name"] for g in b["routine_groups"]] == ["Glutes", "Legs", "Heavy legs", "Chest", "Back", "Shoulders", "Arms", "Core"]
     assert [names[p["exercise_id"]] for p in got["glutes"]["picks"]] == GROUPS[0][3]
     # exercises in seconds are apart, or an app from before would say 3 x 30 reps (ADR 0052)
     assert [names[p["exercise_id"]] for p in got["core"]["timed"]] == ["Plank"] and "Plank" not in [names[p["exercise_id"]] for p in got["core"]["picks"]]
     assert {e["name"] for e in b["exercises"] if e["timed"]} == {"Plank"} and got["arms"]["timed"] == []
-    assert got["legs"]["last"] == ["calves"] and got["arms"]["last"] == []
+    assert {(names[p["exercise_id"]], p["reps"], p["simple"]) for p in got["heavy_legs"]["picks"]} == {(n, 5, False) for n in HEAVY}
+    assert got["legs"]["last"] == got["heavy_legs"]["last"] == ["calves"] and got["arms"]["last"] == []
     assert {k: v for k, v in got["glutes"]["picks"][0].items() if k != "exercise_id"} == {"pattern": "hip_thrust", "setup": "gym", "simple": True, "reps": 10}
