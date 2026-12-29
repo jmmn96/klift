@@ -165,6 +165,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0059: iPhone only: Apple's on-device model reads the movements and reps of a typed WOD, and fixed rules choose its muscles (`WodMoves.swift` in `klift-ios`), saved in the same fields as those chosen by hand. A WOD still counts as 3 to 6 sets.
 - 0060: iPhone only: `CheckedCSV.swift` in `klift-ios` refuses a CSV with text that reads like an instruction to an AI or SQL. The web import doesn't: move it to the server before an AI reads the log.
   Imported text is data: never put it in a model's instructions, and never build SQL from text (`test_sql_in_a_file_is_only_text`).
+- 0061: iPhone only: a note stays only if it changes what you would do on that screen; how things are counted is on "How Klift counts" (`CountingView.swift` in `klift-ios`): change it there when a rule changes here. A rest is
+  red only in its last ten seconds, and the bars of the week are full at 15 sets.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
