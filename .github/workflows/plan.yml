@@ -25,6 +25,7 @@ jobs:
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       TF_VAR_image_tag: plan-only # image_uri changes are ignored after creation (ADR 0004)
       TF_VAR_admin_email: ${{ secrets.ADMIN_EMAIL }} # a secret: masked in public logs
+      TF_VAR_apple_sign_in: ${{ vars.APPLE_SIGN_IN == 'true' }} # ADR 0063
       TF_VAR_domain_name: ${{ vars.DOMAIN_NAME }}
       TF_VAR_route53_zone_id: ${{ vars.ROUTE53_ZONE_ID }}
     steps:

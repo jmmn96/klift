@@ -1,4 +1,4 @@
-import { createAuth } from './auth.js';
+import { claims, createAuth, withApple } from './auth.js';
 import { drawBody, MUSCLES, LABEL } from './body.js';
 import { initTimer, start as startTimer, fmt } from './timer.js';
 import { pcls, plates, barHtml, samePlates, stack } from './plates.js';
@@ -1155,6 +1155,34 @@ function openDelete(on) {
   $('#d-word').value = ''; $('#d-go').disabled = true;
   if (on) $('#d-word').focus();
 }
+/** The whole account (ADR 0062). Typed DELETE, then a new sign-in, and only then anything is deleted: `finishLeaving`. */
+function openLeave(on) {
+  $('#x-del').hidden = !on; $('#x-open').setAttribute('aria-expanded', String(on));
+  $('#x-word').value = ''; $('#x-go').disabled = true;
+  if (on) $('#x-word').focus();
+}
+async function startLeaving() {
+  busy('#x-go', true);
+  try { await auth.startLeaving(); } catch (e) { toast(e.message); busy('#x-go', false); }
+}
+/** The rows first, then the sign-in. If the second fails the sign-in is still there, so it can be tried again. */
+async function finishLeaving() {
+  const box = $('#leaving'), err = $('#lv-err'), go = $('#lv-go');
+  $('#boot').hidden = true; box.hidden = false;
+  err.hidden = go.hidden = true;
+  try {
+    await api('/me', { method: 'DELETE' });
+    try { await auth.deleteSignIn(); } catch { throw new Error("Your data is deleted, but your sign-in and email address aren't yet."); }
+  } catch (e) {
+    err.textContent = e.message; err.hidden = go.hidden = false;
+    go.onclick = finishLeaving; go.focus();
+    return;
+  }
+  await dropCopy();
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('klift.') && k !== 'klift.tokens') localStorage.removeItem(k); } catch { /* private mode */ }
+  try { sessionStorage.setItem('klift.gone', auth.withApple ? 'apple' : 'email'); } catch { /* private mode */ }
+  auth.logout();  // forgets the tokens, and Cognito's cookie
+}
 async function deleteAll() {
   busy('#d-go', true);
   try { await api('/me/data', { method: 'DELETE' }); } catch (e) { toast(e.message); busy('#d-go', false); return; }
@@ -1170,6 +1198,11 @@ function initData() {
   $('#d-cancel').onclick = () => openDelete(false);
   $('#d-word').oninput = e => { $('#d-go').disabled = e.target.value.trim().toUpperCase() !== 'DELETE'; };
   $('#d-go').onclick = deleteAll;
+  $('#x-open').hidden = !auth.canLeave;
+  $('#x-open').onclick = () => openLeave($('#x-del').hidden);
+  $('#x-cancel').onclick = () => openLeave(false);
+  $('#x-word').oninput = e => { $('#x-go').disabled = e.target.value.trim().toUpperCase() !== 'DELETE'; };
+  $('#x-go').onclick = startLeaving;
 }
 
 // ---------- IMPORT (ADR 0015): preview first, then all or nothing, undo by import id ----------
@@ -1601,17 +1634,24 @@ function refresh() {
   if (v === 'records') renderRecords();
   if (v === 'body' && MM.mode === 'muscles') renderMuscles();
 }
-function showGate() {
+function showGate(note = '') {
   dropCopy();
   $('#sync').hidden = $('#t-open').hidden = $('#set-open').hidden = true;
   $('#boot').hidden = true; $('#app').hidden = true; $('#agree').hidden = true; $('#gate').hidden = false;
   $('#signin').onclick = () => auth.login();
+  $('#gate-note').textContent = note; $('#gate-note').hidden = !note;
+  let gone = null;  // the account was deleted here a moment ago (ADR 0062)
+  try { gone = sessionStorage.getItem('klift.gone'); sessionStorage.removeItem('klift.gone'); } catch { /* private mode */ }
+  $('#gone').hidden = !gone; $('#gone-apple').hidden = gone !== 'apple';
 }
 /** Asks to agree to the privacy notice (ADR 0043). The API refuses to store anything for a new account before that. */
 function showAgree(version) {
   const who = $('#ag-who'), health = $('#ag-health'), err = $('#ag-err');
   $('#sync').hidden = $('#t-open').hidden = $('#set-open').hidden = true;
   $('#boot').hidden = true; $('#app').hidden = true; $('#agree').hidden = false; scrollTo(0, 0);
+  $('#ag-new').hidden = !(S.consent?.agreed == null && auth.withApple);
+  $('#ag-leave').hidden = !(S.consent?.agreed == null && auth.canLeave);  // nothing is stored yet, so there is nothing to type DELETE for
+  $('#ag-leave').onclick = () => auth.startLeaving().catch(x => { err.textContent = x.message; err.hidden = false; });
   $('#agree').oninput = () => { $('#ag-go').disabled = !(who.checked && health.checked); };
   $('#ag-no').onclick = async () => { await dropCopy(); auth.mode === 'oidc' ? auth.logout() : location.reload(); };
   $('#agree').onsubmit = async e => {
@@ -1635,7 +1675,13 @@ async function boot() {
   auth = await createAuth(cfg);
   let t;
   try { t = await auth.token(); } catch { $('#boot').textContent = 'Cannot reach the sign-in server. Check your connection and reload.'; return; }
-  if (auth.mode === 'oidc' && !t) { showGate(); return; }
+  if (auth.mode === 'oidc' && !t) { showGate(auth.leaving ? 'You were signed out. Sign in and try again. Nothing was deleted.' : ''); return; }
+  auth.withApple = !!t && withApple(t);
+  if (auth.leaving) {
+    const no = auth.whyNot(t);
+    if (!no) { finishLeaving(); return; }
+    toast(no);
+  }
   uid = userOf(t);
   const copy = await readLog(uid), fresh = api('/bootstrap');
   if (copy && !copy.consent?.needed && !LS.get('klift.behind', false) && knowsOpen(copy)) {  // show the last saved log now; the fresh one replaces it when the database is awake
@@ -1657,8 +1703,7 @@ async function boot() {
 }
 /** Whose log this is, from the access token (the API checks the token; this only labels the copy). */
 function userOf(t) {
-  if (!t) return 'dev';
-  try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || null; } catch { return null; }
+  return t ? claims(t).sub || null : 'dev';
 }
 function takeLog(b) {
   Object.assign(S, { consent: b.consent, ex: b.exercises, wods: b.wods, sessions: b.sessions, entries: b.entries, results: b.results, bw: b.bodyweight, runs: b.runs || [],
@@ -1669,7 +1714,8 @@ function start() {
   // reopen the session you had open, else today's unfinished one
   if (!ses(S.cur)) S.cur = unfinished()?.id ?? null;
   LS.set('klift.cur', S.cur);
-  $('#who').textContent = S.me.email ? `Signed in as ${S.me.email}` : 'No sign-in in this local copy';
+  // Cognito's access tokens don't say the email address
+  $('#who').textContent = S.me.email ? `Signed in as ${S.me.email}` : auth.mode !== 'oidc' ? 'No sign-in in this local copy' : auth.withApple ? 'Signed in with Apple' : 'Signed in with your email address';
   $('#signout').hidden = auth.mode !== 'oidc';
   $('#signout').onclick = async () => { await dropCopy(); auth.logout(); };
   $('#boot').hidden = true; $('#app').hidden = false; $('#set-open').hidden = false;

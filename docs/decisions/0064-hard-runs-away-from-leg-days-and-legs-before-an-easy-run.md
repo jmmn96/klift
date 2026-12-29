@@ -1,4 +1,4 @@
-# 0063. Plan hard runs away from leg days, and lift first on a day with an easy run
+# 0064. Plan hard runs away from leg days, and lift first on a day with an easy run
 
 - **Status:** Accepted
 - **Date:** 2026-12-29

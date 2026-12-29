@@ -22,19 +22,27 @@
   <a class="ibtn" id="set-open" href="#settings" aria-label="Settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></a></div></div></header>
 <p id="sync" class="sync" role="status" hidden></p>
 
-<div id="gate" class="gate" hidden><h2>Sign in to your log</h2><p class="mute">Your lifts, WODs and weigh-ins are private to your account.</p><button class="go" id="signin">Sign in</button>
+<div id="gate" class="gate" hidden><h2>Sign in to your log</h2><p id="gone" role="status" hidden>Your account is deleted. <span id="gone-apple" hidden>Apple still has Klift on its list of apps you sign in to. <a href="https://support.apple.com/102571" target="_blank" rel="noopener">How to remove it</a>.</span></p>
+  <p class="err" id="gate-note" role="alert" hidden></p><p class="mute">Your lifts, WODs and weigh-ins are private to your account.</p><button class="go" id="signin">Sign in</button>
   <p class="mute">For people of 16 or older in the UK and Spain. <a href="/privacy.html">Privacy notice</a></p></div>
 
 <!-- PRIVACY NOTICE (ADR 0043): before the first log opens, and again when the notice changes -->
 <form id="agree" class="wrap pad form agree" hidden>
   <h2>Before you start</h2>
+  <p id="ag-new" hidden>This is a new, empty account for your Apple Account. If you already use Klift with an email address and a password, tap "Not now" and sign in with those.</p>
   <p>Klift keeps what you log: lifts, WODs, runs, plans, weigh-ins, and heart rate if you add it. Other users never see it. You can export or delete all of it at any time.</p>
   <p><a href="/privacy.html" target="_blank" rel="noopener">Read the privacy notice</a> (<a href="/privacy.html#es" target="_blank" rel="noopener" lang="es">en español</a>)</p>
   <label class="chk"><input type="checkbox" id="ag-who">I am 16 or older, and I live in the United Kingdom or Spain</label>
   <label class="chk"><input type="checkbox" id="ag-health">I agree that Klift stores my training, bodyweight and heart rate. They can say something about my health</label>
   <p class="err" id="ag-err" role="alert" hidden></p>
-  <div class="btns"><button class="go" id="ag-go" disabled>Agree and open my log</button><button type="button" class="ghost" id="ag-no">Not now</button></div>
+  <div class="btns"><button class="go" id="ag-go" disabled>Agree and open my log</button><button type="button" class="ghost" id="ag-no">Not now</button><button type="button" class="ghost" id="ag-leave" hidden>Delete this account</button></div>
 </form>
+<div id="leaving" class="wrap pad" hidden>
+  <h2>Deleting your account</h2>
+  <p class="mute">Don't close this page yet.</p>
+  <p class="err" id="lv-err" role="alert" hidden></p>
+  <div class="btns"><button class="go" id="lv-go" hidden>Try again</button></div>
+</div>
 <p id="boot" class="wrap pad mute">Loading your log…</p>
 
 <main id="app" hidden>
@@ -274,7 +282,14 @@
   <h3>Account</h3>
   <p class="mute" id="who"></p>
   <p class="mute">A copy of your log is kept on this device so it opens at once. Signing out deletes the copy.</p>
-  <div class="btns"><button id="signout" hidden>Sign out</button></div>
+  <div class="btns"><button id="signout" hidden>Sign out</button><button class="ghost" id="x-open" aria-expanded="false" aria-controls="x-del" hidden>Delete my account</button></div>
+  <div id="x-del" class="card form apart" hidden>
+    <h3>Delete my account</h3>
+    <p>This deletes everything Klift stores about you, and your sign-in and email address, for all your devices. It can't be undone. Export first if you may want it back.</p>
+    <p class="mute">You sign in once more to show that it's you. Nothing is deleted before that. Backups still hold your data for up to 7 days.</p>
+    <label>Type DELETE to confirm<input id="x-word" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <div class="btns"><button id="x-go" disabled>Sign in and delete</button><button class="ghost" id="x-cancel">Cancel</button></div>
+  </div>
   <h3>Credits</h3>
   <p class="mute">Klift draws the lifts that move smoothly itself. The drawings with two poses are adapted from <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a> by Greg Priday (one through <a href="https://github.com/SalvadorRomeroB/zekt-exercise-illustrations" target="_blank" rel="noopener">Zekt</a>): background removed, figure filled, two poses combined. They are under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</p>
 </div></section>

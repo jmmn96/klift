@@ -20,7 +20,7 @@ The rules, on purpose simple and careful:
 - What goes for CrossFit goes for every day that leaves tired legs, such as HYROX. A light day, such as yoga, can have any run: only a
   free day goes before it (ADR 0046).
 - A gym day with work for the legs is worse for a hard run than another gym day, and so is the day after it. The long run keeps away from
-  them too, but the weekend counts for more. Easy runs don't mind (ADR 0063).
+  them too, but the weekend counts for more. Easy runs don't mind (ADR 0064).
 """
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ class Wishes:
     goal_on: date | None = None
     paces: Paces | None = None
     light_days: set[int] = field(default_factory=set)
-    leg_days: set[int] = field(default_factory=set)   # gym days with work for the legs (ADR 0063)
+    leg_days: set[int] = field(default_factory=set)   # gym days with work for the legs (ADR 0064)
 
 
 def _down(m: float) -> int:

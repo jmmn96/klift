@@ -111,7 +111,7 @@ PICKS: dict[str, Pick] = {
     "Hanging knee raise": Pick("knee_raise", "gym", False, 12),
 }
 
-# "Heavy legs", for people who run too (ADR 0064): 80% of a maximum or more, or what you can lift 7 times at most. 5 reps with 2 left is that.
+# "Heavy legs", for people who run too (ADR 0065): 80% of a maximum or more, or what you can lift 7 times at most. 5 reps with 2 left is that.
 # Lifts that are steady with much weight, on two legs.
 HEAVY_REPS = 5
 HEAVY = ["Back squat", "Romanian deadlift", "Hip thrust", "Leg press", "Leg curl", "Calf raise", "Front squat", "Box squat", "Safety bar squat", "Stiff-leg deadlift"]

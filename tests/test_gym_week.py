@@ -61,7 +61,7 @@ def test_the_rest_of_the_profile_stays_and_an_older_app_keeps_the_routines(clien
 
 
 def test_the_run_plan_knows_the_leg_days(client, as_user):
-    """ADR 0063: a gym day is a leg day by what its routine has."""
+    """ADR 0064: a gym day is a leg day by what its routine has."""
     as_user("gym_legs")
     ids = {e["name"]: e["id"] for e in client.get(f"{P}/exercises").json()}
     wods = {w["name"]: w["id"] for w in client.get(f"{P}/bootstrap").json()["wods"]}

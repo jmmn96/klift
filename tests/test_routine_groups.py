@@ -48,7 +48,7 @@ def test_a_gym_has_enough_for_every_group(simple):
 
 
 def test_heavy_legs():
-    """Few reps, only in a gym, nothing for someone new, and Legs keeps its own reps (ADR 0064)."""
+    """Few reps, only in a gym, nothing for someone new, and Legs keeps its own reps (ADR 0065)."""
     heavy = [pick("heavy_legs", n) for n in HEAVY]
     assert all(p.reps == 5 and p.setup == "gym" and not p.simple for p in heavy)
     assert not any(BY[n]["unilateral"] for n in HEAVY) and pick("legs", "Back squat") == PICKS["Back squat"] and PICKS["Back squat"].reps == 10

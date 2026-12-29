@@ -15,6 +15,8 @@ locals {
     OIDC_LOGOUT_URL    = "${local.cognito_base}/logout"
     OIDC_REVOKE_URL    = "${local.cognito_base}/oauth2/revoke"
     OIDC_JWKS_JSON     = data.http.jwks.response_body
+    DELETE_CLIENT_ID   = aws_cognito_user_pool_client.delete.id
+    DELETE_USER_URL    = "https://cognito-idp.${var.region}.amazonaws.com/"
     DB_HOST            = aws_rds_cluster.db.endpoint
     DB_NAME            = aws_rds_cluster.db.database_name
     DB_USER            = local.app_db_role

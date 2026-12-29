@@ -1,4 +1,4 @@
-# 0064. Offer a heavy leg routine to people who run, and take weights from a session with about as many reps
+# 0065. Offer a heavy leg routine to people who run, and take weights from a session with about as many reps
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
