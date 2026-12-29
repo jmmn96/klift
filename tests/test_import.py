@@ -278,3 +278,33 @@ def test_undo_removes_backfilled_sessions_it_empties(client, as_user):
     kept = client.post("/api/v1/sessions", json={"performed_on": "2025-01-01", "title": "Logged by hand"}).json()
     assert client.delete(f"/api/v1/imports/{rep['import_id']}").status_code == 204
     assert [s["id"] for s in client.get("/api/v1/sessions").json()] == [kept["id"]]
+
+
+@pytest.mark.parametrize("sql", [
+    "'; DROP TABLE lift_entries; --", "'); DELETE FROM lift_sets; --", "' OR '1'='1", "\" OR 1=1 --", "' UNION SELECT user_id FROM lift_entries --",
+    "'; UPDATE lift_sets SET weight_kg = 500; --", "'||pg_sleep(5)||'", "%(id)s :id $1 {0} \\'; --"])
+def test_sql_in_a_file_is_only_text(client, as_user, sql):
+    """Values go to Postgres as parameters, never as a part of a query (ADR 0060). The iPhone refuses such a file, the web app and a direct call don't."""
+    def sets():
+        eng = create_engine(settings.database_url)
+        with eng.connect() as c:
+            found = c.execute(text("SELECT s.* FROM lift_sets s JOIN lift_entries e ON e.id = s.entry_id WHERE e.user_id = 'sql_other' ORDER BY s.id")).all()
+        eng.dispose()
+        return found
+    as_user("sql_other")
+    client.delete("/api/v1/me/data")
+    assert post(client, HEAD + "2026-03-01,Snatch,1,60,2,,,,mine\n").status_code == 200
+    before = sets()
+    as_user("sql_me")
+    client.delete("/api/v1/me/data")
+    cell = '"' + sql.replace('"', '""') + '"'
+    file = HEAD.strip() + f",session\n2026-03-01,{cell},1,60,2,,,,{cell},{cell}\n"
+    assert post(client, file, dry_run=True).json()["missing_exercises"] == [sql]
+    done = post(client, file, create_missing=True)
+    assert done.status_code == 200 and done.json()["entries"] == 1
+    [entry] = entries(client)                                    # its own, and nobody else's
+    assert (entry["notes"], entry["exercise"]["name"]) == (sql, sql)
+    assert client.get("/api/v1/sessions").json()[0]["title"] == sql
+    assert len(before) == 1 and sets() == before
+    bad = post(client, HEAD + f"{cell},Snatch,1,{cell},{cell},,,,\n", dry_run=True).json()
+    assert {e["column"] for e in bad["errors"]} == {"date", "weight_kg", "reps"}
