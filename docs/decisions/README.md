@@ -70,6 +70,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0063](0063-sign-in-with-apple-behind-a-switch.md) | Sign in with Apple through Cognito, off until a switch is set; Apple's key goes to Cognito by a script, never into Terraform; accounts are never joined by email |
 | [0064](0064-hard-runs-away-from-leg-days-and-legs-before-an-easy-run.md) | Plan hard runs away from leg days; on a day with an easy run the legs come first |
 | [0065](0065-heavy-legs-and-weights-from-about-as-many-reps.md) | A heavy leg routine for people who run; a plan takes its weights from a session with about as many reps |
+| [0066](0066-iphone-remember-the-apple-health-choice-after-a-sign-out.md) | On the iPhone, the choice about Apple Health is kept after a sign-out, for the same person only; where it was never answered, Today asks once |
 
 ## When to write one
 
