@@ -10,6 +10,7 @@ import json
 import logging
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from functools import lru_cache
 
 import jwt
@@ -24,6 +25,7 @@ log = logging.getLogger("klift.auth")
 class User:
     id: str
     email: str | None = None
+    signed_in_at: datetime | None = None   # when they typed the password, not when the token was made. None in dev
 
 
 @lru_cache(maxsize=1)
@@ -80,7 +82,8 @@ def verify_token(token: str) -> User:
     auds = aud if isinstance(aud, list) else [aud]
     if settings.oidc_client_id not in auds and claims.get("client_id") != settings.oidc_client_id:
         raise _unauthorized("Token was issued for another client")
-    return User(id=str(claims["sub"]), email=claims.get("email"))
+    return User(id=str(claims["sub"]), email=claims.get("email"),
+                signed_in_at=datetime.fromtimestamp(int(claims.get("auth_time", claims["iat"])), timezone.utc))
 
 
 def current_user(request: Request) -> User:

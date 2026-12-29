@@ -10,10 +10,11 @@ from collections import defaultdict
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from .models import Base, Exercise, LiftEntry, LiftSet, PlannedRunStep, PlannedWorkout, Routine, RoutineItem, RoutineSet, Wod
+from .models import Base, DeletedAccount, Exercise, LiftEntry, LiftSet, PlannedRunStep, PlannedWorkout, Routine, RoutineItem, RoutineSet, Wod
 
 FORMAT = 1   # raise it when the shape of the file changes
 _T = Base.metadata.tables
@@ -24,6 +25,9 @@ UNDER = {
     RoutineSet.__tablename__: (RoutineItem.__tablename__, "item_id", "sets"),
     PlannedRunStep.__tablename__: (PlannedWorkout.__tablename__, "workout_id", "steps"),
 }
+
+
+NOBODYS = {DeletedAccount.__tablename__}   # not the user's data: that an account is gone (ADR 0061)
 
 
 def owned() -> list[tuple]:
@@ -94,7 +98,19 @@ def delete_all(db: Session, user_id: str) -> None:
     for t in reversed(Base.metadata.sorted_tables):
         if t.name in who:
             db.execute(delete(t).where(who[t.name] == user_id))
-        else:
+        elif t.name not in NOBODYS:
             above, key, _ = UNDER[t.name]
             db.execute(delete(t).where(t.c[key].in_(_ids(above, user_id))))
     db.commit()
+
+
+def close_account(db: Session, user_id: str) -> None:
+    """Everything, and a note that refuses the sign-ins there are now. One transaction: `delete_all` commits. Again is fine."""
+    db.execute(insert(DeletedAccount).values(sub=user_id).on_conflict_do_update(index_elements=["sub"], set_={"deleted_at": func.now()}))
+    delete_all(db, user_id)
+
+
+def is_closed(db: Session, user_id: str, signed_in_at: datetime | None) -> bool:
+    """Deleted after this sign-in. Someone who signs in later starts again."""
+    return signed_in_at is not None and db.scalar(
+        select(DeletedAccount.sub).where(DeletedAccount.sub == user_id, DeletedAccount.deleted_at >= signed_in_at)) is not None

@@ -3,7 +3,7 @@
 - **Status:** Proposed
 - **Date:** 2026-12-29
 - **Related:** #95, #51, klift-ios #31. Builds on [0002](0002-auth-cognito-pkce-static-jwks.md) (Cognito, PKCE), [0017](0017-access-tokens-only-revoke-on-sign-out.md)
-  (access tokens), [0041](0041-export-everything-delete-everything.md) (delete the data) and [0043](0043-privacy-notice-and-consent-before-storing.md) (consent). Sign in with Apple is #106
+  (access tokens), [0041](0041-export-everything-delete-everything.md) (delete the data) and [0043](0043-privacy-notice-and-consent-before-storing.md) (consent). Sign in with Apple is [0062](0062-sign-in-with-apple-behind-a-switch.md)
 
 ## Context
 
@@ -21,14 +21,24 @@ stolen everyday token can do no more than today. The API refuses tokens of the n
 **The app does this, in this order:**
 
 1. The user types DELETE and signs in again through the `delete` client. Cancel, and nothing is deleted.
-2. The app checks that it is the same user (`sub`). If not, it stops.
-3. `DELETE /me/data` with the everyday token.
+2. The app checks that it is the same user (`sub`), and that the password was typed less than 5 minutes before the token was made (`auth_time`). If not, it stops.
+3. `DELETE /me` with the everyday token: every row, in one transaction.
 4. `DeleteUser` at Cognito with the new token. Then the phone or browser is cleared.
 
-The rows go first. When step 4 fails, the sign-in is still there, and the same button works again.
+The rows go first. When step 4 fails, the sign-in is still there, and it can be tried again.
 
-`/api/v1/config` says how, as `delete_sign_in`. An app that doesn't find it deletes the data only. **This change is only the client and that answer. The apps follow after it is live**, first tried with a
-throwaway user.
+**In the browser, the app first signs out at Cognito.** Otherwise Cognito remembers the sign-in and asks for nothing: its classic sign-in page ignores `max_age` and `prompt=login`. The iPhone app signs in without
+cookies, so it always asks.
+
+**`DELETE /me` also refuses the sign-ins there are now.** A token works for up to an hour, also on another device. A new table, `deleted_accounts`, keeps the id and the time, and the API answers 401 to
+everyone who signed in before that. The apps then show their sign-in page. Without it, someone could agree to the privacy notice on that other device and store rows that belong to nobody. The first deploy after a
+day removes the note. Someone who signs in later starts again, so a sign-in that could not be deleted still works.
+
+**Terraform lets go of the owner's sign-in.** It made it, so after a delete the next deploy would have made it again and sent a new password. A `removed` block forgets it and deletes nothing. A new
+installation adds its first person with one command (README).
+
+`DELETE /me/data` stays, for who wants to start again with the same sign-in. `/api/v1/config` says how to delete the sign-in, as `delete_sign_in`. An app that doesn't find it deletes the data only. The web app does all of this now;
+the iPhone app follows.
 
 ## Options considered
 
@@ -39,12 +49,14 @@ throwaway user.
 | The API deletes it (`AdminDeleteUser`) | One request; also for Sign in with Apple | Needs a VPC endpoint, and an API that can delete everyone |
 | A queue and a second function outside the network | No endpoint | More to run and to watch, and the user can't see whether it worked |
 | By email to the owner, as now | Nothing to build | Work by hand, and not enough for the App Store |
+| Rely on the missing consent (403) for old tokens | Nothing to build | Anyone with the other device can agree again |
 
 ## Consequences
 
-- An everyday token from before the delete works for up to an hour. It can't store anything: the consent is gone, so the API answers 403 (0043). Someone would have to agree to the notice again
-  on another device in that hour. Those rows would belong to nobody; the apps should sign out there when the consent is gone.
-- In the browser Cognito may remember the sign-in and not ask for the password. Typing DELETE is then the only check.
-- The owner's own sign-in is made by Terraform. After the owner deletes it, the next deploy makes a new, empty one and sends a new password.
-- Sign in with Apple (#106) must be added to this client too, and ending the link with Apple is not solved here.
-- The privacy notice still says to write to the owner. It changes together with the apps, in both languages.
+- One more read in each request, by primary key, to see that the account is not deleted.
+- A request that is being saved in the same instant as the delete can still leave its row. Nobody can see it, and it takes two devices within milliseconds.
+- The id of a deleted account stays until the first deploy after a day. The privacy notice says so, in both languages.
+- Terraform no longer knows who the first user is. Building Klift again from nothing takes one more command.
+- For Sign in with Apple the user has to remove Klift from Apple's list: ADR 0062.
+- The scope of the `delete` client can also change the attributes the client may write. That is only `locale`, which Klift doesn't use.
+- Not tried at AWS yet: do it with a throwaway user right after the first deploy (README).

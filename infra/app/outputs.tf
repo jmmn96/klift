@@ -14,6 +14,10 @@ output "cognito_sign_in_url" {
   value = "${local.cognito_base}/login?client_id=${aws_cognito_user_pool_client.web.id}&response_type=code&scope=openid+email&redirect_uri=${local.app_url}/"
 }
 
+output "user_pool_id" {
+  value = aws_cognito_user_pool.this.id
+}
+
 output "db_endpoint" {
   value = aws_rds_cluster.db.endpoint
 }

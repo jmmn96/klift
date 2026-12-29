@@ -47,7 +47,7 @@ def _csp() -> str:
     connect = ["'self'"]
     try:
         cfg = public_config()
-        for url in (cfg.get("token_url"), cfg.get("revoke_url")):
+        for url in (cfg.get("token_url"), cfg.get("revoke_url"), (cfg.get("delete_sign_in") or {}).get("url")):
             if url:
                 parts = urlsplit(url)
                 origin = f"{parts.scheme}://{parts.netloc}"
