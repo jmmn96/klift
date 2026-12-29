@@ -31,9 +31,16 @@ router = APIRouter(prefix="/api/v1")
 Me_ = Annotated[User, Depends(current_user)]
 
 
-def user_session(user: Me_, db: Annotated[Session, Depends(get_session)]) -> Session:
-    """The database as the signed-in user (ADR 0039). Every route uses this one, never get_session."""
+def closing_session(user: Me_, db: Annotated[Session, Depends(get_session)]) -> Session:
+    """The database as the signed-in user (ADR 0039). Every route uses this one or one on top of it, never get_session."""
     db.info["user_id"] = user.id
+    return db
+
+
+def user_session(user: Me_, db: Annotated[Session, Depends(closing_session)]) -> Session:
+    """Refuses a device that is still signed in to an account that was deleted (ADR 0062)."""
+    if mydata.is_closed(db, user.id, user.signed_in_at):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This account was deleted", headers={"WWW-Authenticate": "Bearer"})
     return db
 
 
@@ -47,6 +54,7 @@ def agreed_session(request: Request, user: Me_, db: Annotated[Session, Depends(u
 
 Db = Annotated[Session, Depends(agreed_session)]
 DbToAgree = Annotated[Session, Depends(user_session)]   # only for the route that agrees
+DbToClose = Annotated[Session, Depends(closing_session)]   # only for the route that deletes the account: it can be sent again
 From = Annotated[date | None, Query(alias="from")]
 To = Annotated[date | None, Query(alias="to")]
 Limit = Annotated[int, Query(ge=1, le=2000)]
@@ -127,6 +135,14 @@ def agree(body: ConsentIn, db: DbToAgree, user: Me_):
 def delete_my_data(db: Db, user: Me_):
     """Deletes everything stored about the user, all or nothing. It can't be undone. The sign-in stays (ADR 0041)."""
     mydata.delete_all(db, user.id)
+    return Response(status_code=204)
+
+
+@router.delete("/me", status_code=204)
+def delete_my_account(db: DbToClose, user: Me_):
+    """Deletes everything stored about the user, and refuses every sign-in from before now (ADR 0062). The app deletes the sign-in itself
+    at Cognito after this, with the user's own token (`delete_sign_in` in /config)."""
+    mydata.close_account(db, user.id)
     return Response(status_code=204)
 
 

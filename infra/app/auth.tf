@@ -1,5 +1,5 @@
 # Cognito user pool on the Lite plan (free up to 10,000 monthly active users).
-# Self sign-up is off: Terraform creates your user and Cognito emails a temporary password.
+# Self sign-up with email is off: an administrator adds people (README, step 5). With Sign in with Apple on, anyone can sign up with that (ADR 0063).
 resource "aws_cognito_user_pool" "this" {
   name                     = local.name
   user_pool_tier           = "LITE"
@@ -45,7 +45,7 @@ resource "aws_cognito_user_pool_client" "web" {
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_scopes                 = ["openid", "email"]
-  supported_identity_providers         = ["COGNITO"]
+  supported_identity_providers         = local.sign_in_with
   callback_urls                        = concat(["${local.app_url}/", local.ios_auth_url], var.extra_callback_urls)
   logout_urls                          = concat(["${local.app_url}/", local.ios_auth_url], var.extra_callback_urls)
   explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_SRP_AUTH"]
@@ -62,17 +62,39 @@ resource "aws_cognito_user_pool_client" "web" {
   }
 }
 
-resource "aws_cognito_user" "admin" {
-  user_pool_id             = aws_cognito_user_pool.this.id
-  username                 = var.admin_email
-  desired_delivery_mediums = ["EMAIL"]
-  attributes = {
-    email          = var.admin_email
-    email_verified = "true"
+# Only for deleting your own sign-in (ADR 0062). Someone signs in again through this client, and with the token of that sign-in they
+# call Cognito's DeleteUser themselves: no AWS permission is involved. The API refuses its tokens, because it accepts only the client above, and
+# the tokens of everyday use don't get this scope.
+resource "aws_cognito_user_pool_client" "delete" {
+  name                                 = "${local.name}-delete"
+  user_pool_id                         = aws_cognito_user_pool.this.id
+  generate_secret                      = false
+  allowed_oauth_flows_user_pool_client = true
+  allowed_oauth_flows                  = ["code"]
+  allowed_oauth_scopes                 = ["aws.cognito.signin.user.admin"]
+  supported_identity_providers         = local.sign_in_with
+  callback_urls                        = aws_cognito_user_pool_client.web.callback_urls
+  logout_urls                          = aws_cognito_user_pool_client.web.logout_urls
+  explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH"] # empty would mean Cognito's defaults, which are more
+  write_attributes                     = ["locale"]                   # the scope can change what a client may write: not the email address
+  prevent_user_existence_errors        = "ENABLED"
+  enable_token_revocation              = true
+  access_token_validity                = 5 # the least Cognito allows
+  id_token_validity                    = 5
+  refresh_token_validity               = 60
+
+  token_validity_units {
+    access_token  = "minutes"
+    id_token      = "minutes"
+    refresh_token = "minutes"
   }
-  lifecycle {
-    ignore_changes = [attributes] # Cognito adds its own (sub); don't fight it
-  }
+}
+
+# Terraform made the owner's sign-in until ADR 0062. It lets go of it and deletes nothing. Otherwise the next deploy would bring back a
+# sign-in that its owner deleted.
+removed {
+  from = aws_cognito_user.admin
+  lifecycle { destroy = false }
 }
 
 # The user pool's public signing keys, handed to the API function so it can check tokens
@@ -89,6 +111,8 @@ data "http" "jwks" {
 }
 
 locals {
+  # infra/apple-sign-in.sh makes the provider first: Apple's private key would end up in Terraform's state (ADR 0063)
+  sign_in_with = var.apple_sign_in ? ["COGNITO", "SignInWithApple"] : ["COGNITO"]
   ios_auth_url = "klift://auth" # where Cognito returns to in the iPhone app (ADR 0026)
   cognito_base = "https://${aws_cognito_user_pool_domain.this.domain}.auth.${var.region}.amazoncognito.com"
 }

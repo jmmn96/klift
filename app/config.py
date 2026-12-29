@@ -52,6 +52,9 @@ class Settings:
     oidc_logout_url: str = field(default_factory=lambda: _env("OIDC_LOGOUT_URL"))
     oidc_revoke_url: str = field(default_factory=lambda: _env("OIDC_REVOKE_URL"))
     oidc_scope: str = field(default_factory=lambda: _env("OIDC_SCOPE", "openid email"))
+    # Deleting your own sign-in at Cognito (ADR 0062). Both empty: the apps offer to delete the data only.
+    delete_client_id: str = field(default_factory=lambda: _env("DELETE_CLIENT_ID"))
+    delete_user_url: str = field(default_factory=lambda: _env("DELETE_USER_URL"))
     # Static JSON Web Key Set. Set it when the app has no route to the internet
     # (Lambda in private subnets): the keys are then never fetched at runtime.
     oidc_jwks_json: str = field(default_factory=lambda: _env("OIDC_JWKS_JSON"))

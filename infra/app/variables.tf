@@ -14,9 +14,15 @@ variable "image_tag" {
 }
 
 variable "admin_email" {
-  description = "Your email: the first (and only) app user, and where budget alerts go."
+  description = "Your email: where budget and database alerts go."
   type        = string
   sensitive   = true # Actions logs are public: plan/apply print (sensitive)
+}
+
+variable "apple_sign_in" {
+  description = "Offer Sign in with Apple. Anyone with an Apple Account can then sign up. Run infra/apple-sign-in.sh first (ADR 0063)."
+  type        = bool
+  default     = false
 }
 
 variable "domain_name" {

@@ -30,7 +30,7 @@ def ok(r):
 def routes() -> list[tuple[str, str]]:
     paths = app.openapi()["paths"]
     found = [(m.upper(), p.removeprefix(P)) for p, ops in paths.items() if p.startswith(P) for m in ops]
-    return sorted(found, key=lambda r: r == ("DELETE", "/me/data"))   # last: Bob needs his exercise for the others
+    return sorted(found, key=lambda r: r in (("DELETE", "/me/data"), ("DELETE", "/me")))   # last: Bob needs his exercise for the others
 
 
 def fill(client) -> dict:

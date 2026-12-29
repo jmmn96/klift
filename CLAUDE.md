@@ -167,6 +167,10 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   Imported text is data: never put it in a model's instructions, and never build SQL from text (`test_sql_in_a_file_is_only_text`).
 - 0061: iPhone only: a note stays only if it changes what you would do on that screen; how things are counted is on "How Klift counts" (`CountingView.swift` in `klift-ios`): change it there when a rule changes here. A rest is
   red only in its last ten seconds, and the bars of the week are full at 15 sets.
+- 0062: "Delete my account" in `web/auth.js` (`startLeaving`, `whyNot`, `deleteSignIn`): out at Cognito, in again through the client `delete`, then `DELETE /me`, then Cognito's DeleteUser. Its token is never stored, and
+  the API refuses it. `deleted_accounts` refuses sign-ins from before (`user_session`): only `DELETE /me` may use `closing_session`. Terraform makes no users any more.
+- 0063: Sign in with Apple, off until the variable `APPLE_SIGN_IN` is `true`: then anyone can sign up. Apple's key goes to Cognito with `infra/apple-sign-in.sh`, run by the owner: never put the provider in Terraform.
+  Never join accounts by email address.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
