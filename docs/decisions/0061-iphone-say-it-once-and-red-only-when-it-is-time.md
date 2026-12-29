@@ -20,8 +20,8 @@ For the iPhone app only:
 
 - **A note stays only if it changes what you would do on that screen.** How things are counted is on one page, "How Klift counts". Always
   kept: privacy, that Apple's model can be wrong, advice about injury and illness, race dates, what signing out deletes, and the credits.
-- **Klift talks to you:** a button never says "my" or "me". No wand and no sparkles, because suggestions follow fixed rules.
-- **A rest is grey and turns red in its last ten seconds.** On the lock screen it stays grey: iOS redraws there up to two minutes late.
+- **Klift talks to you:** a button never says "my". No wand and no sparkles, because suggestions follow fixed rules.
+- **A rest is grey and turns red in its last ten seconds.** Then the whole screen fills again, because the little that is left of two minutes can't be seen. On the lock screen it stays grey: iOS redraws there up to two minutes late.
 - **One main button:** on a new record that is Done. "Suggest a routine" stays on Today, as text.
 - **− and + are on both sides of the number they change.** More sets, notes and how the lift is done are under "All sets".
 - **Motion shows what changed:** plates slide onto the bar and the weight rolls. A new record loads once. Nothing moves with Reduce Motion.
