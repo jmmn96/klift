@@ -21,6 +21,7 @@ from .config import settings
 from .db import get_session
 from .models import (Activity, Bodyweight, Exercise, ExerciseRest, GymDay, LiftEntry, LiftSet, PlannedRunStep, PlannedWorkout, Routine, RoutineItem,
                      RoutineSet, Run, TrainingProfile, TrainingSession, UserSettings, Wod, WodResult)
+from .muscles import LEGS
 from .schemas import (ActivityIn, ActivityOut, Bests, BodyweightIn, BodyweightOut, ConsentIn, ConsentOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, GoalCheck, GymDayOut, GymWeekIn, GymWeekOut, ImportIssue,
                       ImportReport, Me, MusclesIn, PaceRange, PlannedBatch, PlannedIn, PlannedOut, ProfileIn, ProfileOut, RaceCity, RaceList, RaceOut, RaceSeries, Records, RepMax,
                       RestIn, RestOut, RoutineIn, RoutineOut, RunCreate, RunIn, RunOut, SessionCreate, SessionDetail, SessionIn,
@@ -946,6 +947,20 @@ def delete_planned(planned_id: uuid.UUID, db: Db, user: Me_):
     return Response(status_code=204)
 
 
+LEG_DAY_SETS = 4       # as in the check-in of the app: from here on it is more than a light day for the legs
+SETS_WITHOUT_PLAN = 3  # a lift without planned sets, and a WOD (ADR 0048)
+
+
+def _leg_days(db: Session, user: User) -> set[int]:
+    """The weekdays whose routine works the legs (ADR 0063): 1 for each working set, half when they only help."""
+    def sets(item: RoutineItem) -> float:
+        what = db.get(Exercise, item.exercise_id) if item.exercise_id else db.get(Wod, item.wod_id)
+        share = 1 if LEGS & set(what.primary_muscles) else 0.5 if LEGS & set(what.secondary_muscles) else 0
+        return share * (sum(s.sets for s in item.sets if not s.is_warmup) or SETS_WITHOUT_PLAN)
+    days = db.execute(select(GymDay.weekday, Routine).join(Routine, Routine.id == GymDay.routine_id).where(GymDay.user_id == user.id, Routine.user_id == user.id))
+    return {weekday for weekday, routine in days if sum(map(sets, routine.items)) >= LEG_DAY_SETS}
+
+
 def _wishes(db: Session, user: User, start: date) -> tuple[planner.Wishes, GoalCheck]:
     """What the planner needs: the user's answers, and what the log knows better."""
     row = db.get(TrainingProfile, user.id)
@@ -977,7 +992,8 @@ def _wishes(db: Session, user: User, start: date) -> tuple[planner.Wishes, GoalC
                       paces={k: PaceRange(fast_s=v[0], slow_s=v[1]) for k, v in vars(paces).items() if v} if paces else {})
     tired = set(row.crossfit_days) | {d["day"] for d in row.other_days if d["tired_legs"]}
     light = {d["day"] for d in row.other_days if not d["tired_legs"]}
-    return planner.Wishes(set(row.gym_days), tired, row.runs_per_week, weekly, longest, row.goal, row.goal_on, paces, light), check
+    return planner.Wishes(set(row.gym_days), tired, row.runs_per_week, weekly, longest, row.goal, row.goal_on, paces, light,
+                          _leg_days(db, user) & set(row.gym_days)), check
 
 
 Start = Annotated[date, Query()]

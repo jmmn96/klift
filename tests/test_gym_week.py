@@ -1,5 +1,6 @@
 """Gym days that repeat every week, each with a routine (ADR 0056)."""
 import uuid
+from datetime import date, timedelta
 
 P = "/api/v1"
 DAY = "2026-12-28"   # a Monday
@@ -57,6 +58,30 @@ def test_the_rest_of_the_profile_stays_and_an_older_app_keeps_the_routines(clien
     client.put(f"{P}/profile", json={**mine, "gym_days": [4]})                       # from an app that doesn't know routines per day
     client.put(f"{P}/profile", json=mine)
     assert client.get(f"{P}/bootstrap").json()["gym_week"] == saved["gym_week"]
+
+
+def test_the_run_plan_knows_the_leg_days(client, as_user):
+    """ADR 0063: a gym day is a leg day by what its routine has."""
+    as_user("gym_legs")
+    ids = {e["name"]: e["id"] for e in client.get(f"{P}/exercises").json()}
+    wods = {w["name"]: w["id"] for w in client.get(f"{P}/bootstrap").json()["wods"]}
+
+    def routine(name, *items):
+        return {"id": str(uuid.uuid4()), "name": name, "items": [{"wod_id": wods[n]} if n in wods else {"exercise_id": ids[n], "sets": sets} for n, sets in items]}
+    work, warmup = {"sets": 3, "reps": 5}, {"sets": 5, "reps": 5, "is_warmup": True}
+    week = [routine("Push", ("Bench press", [work]), ("Push press", [work])),            # the legs only help: 1.5
+            routine("Squats", ("Back squat", [warmup, work]), ("Leg curl", [work])),     # 6
+            routine("One lift", ("Back squat", [warmup, work])),                         # 3: warm-ups don't count
+            routine("No sets", ("Back squat", []), ("Romanian deadlift", []))]           # 3 each, as nobody said how many
+    days = [{"weekday": i, "starts_on": DAY, "routine": r} for i, r in enumerate(week, 1)] + [{"weekday": 5, "starts_on": DAY}]
+    client.put(f"{P}/profile", json={"level": "runs", "runs_per_week": 3, "weekly_run_m": 20_000, "longest_run_m": 8_000})
+    r = client.put(f"{P}/gym-week", json={"days": days})
+    assert r.status_code == 200, r.text
+    ask = {"start": (date.today() + timedelta(days=7 - date.today().weekday())).isoformat()}
+    runs = client.get(f"{P}/plan/runs", params=ask)
+    assert runs.status_code == 200, runs.text
+    hard = {date.fromisoformat(p["planned_on"]).isoweekday() for p in runs.json() if p["run_kind"] in ("tempo", "intervals")}
+    assert hard and not hard & {2, 3, 4, 5}                                              # legs on Tuesday and Thursday
 
 
 def test_one_date_of_the_weekly_plan(client, as_user):

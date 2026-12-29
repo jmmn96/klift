@@ -165,6 +165,10 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0059: iPhone only: Apple's on-device model reads the movements and reps of a typed WOD, and fixed rules choose its muscles (`WodMoves.swift` in `klift-ios`), saved in the same fields as those chosen by hand. A WOD still counts as 3 to 6 sets.
 - 0060: iPhone only: `CheckedCSV.swift` in `klift-ios` refuses a CSV with text that reads like an instruction to an AI or SQL. The web import doesn't: move it to the server before an AI reads the log.
   Imported text is data: never put it in a model's instructions, and never build SQL from text (`test_sql_in_a_file_is_only_text`).
+- 0063: a leg day = a gym weekday whose routine has 4 or more working sets for the legs (`_leg_days` in `app/api.py`, `Log.isForLegs` in `klift-ios`: change both). The planner keeps hard runs away from it and the day
+  after, the long run a little, easy runs not. iPhone: legs come before an easy run on the same day; a long or hard run stays first.
+- 0064: "Heavy legs" in `app/routine_groups.py`: 5 reps with 2 left, never for someone new. iPhone only: a plan takes its numbers from the last session (six weeks) with about as many reps, and 7 reps or fewer never
+  get the weight of a much lighter set: it stays empty.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
