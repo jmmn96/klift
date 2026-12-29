@@ -68,6 +68,8 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0061](0061-iphone-say-it-once-and-red-only-when-it-is-time.md) | On the iPhone, a rule is explained once ("How Klift counts"); a rest is grey until its last ten seconds; − and + stand next to their number; the bars of the week are full at 15 sets |
 | [0062](0062-delete-the-sign-in-with-a-client-of-its-own.md) | Delete a sign-in with the user's own token, from a Cognito client that is only for that; older sign-ins are refused; Terraform no longer makes the owner's |
 | [0063](0063-sign-in-with-apple-behind-a-switch.md) | Sign in with Apple through Cognito, off until a switch is set; Apple's key goes to Cognito by a script, never into Terraform; accounts are never joined by email |
+| [0064](0064-hard-runs-away-from-leg-days-and-legs-before-an-easy-run.md) | Plan hard runs away from leg days; on a day with an easy run the legs come first |
+| [0065](0065-heavy-legs-and-weights-from-about-as-many-reps.md) | A heavy leg routine for people who run; a plan takes its weights from a session with about as many reps |
 
 ## When to write one
 

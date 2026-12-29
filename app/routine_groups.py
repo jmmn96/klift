@@ -111,6 +111,11 @@ PICKS: dict[str, Pick] = {
     "Hanging knee raise": Pick("knee_raise", "gym", False, 12),
 }
 
+# "Heavy legs", for people who run too (ADR 0065): 80% of a maximum or more, or what you can lift 7 times at most. 5 reps with 2 left is that.
+# Lifts that are steady with much weight, on two legs.
+HEAVY_REPS = 5
+HEAVY = ["Back squat", "Romanian deadlift", "Hip thrust", "Leg press", "Leg curl", "Calf raise", "Front squat", "Box squat", "Safety bar squat", "Stiff-leg deadlift"]
+
 # (key, name, the muscles it is for, exercises: best first)
 GROUPS: list[tuple[str, str, list[str], list[str]]] = [
     ("glutes", "Glutes", ["glutes"],
@@ -121,6 +126,7 @@ GROUPS: list[tuple[str, str, list[str], list[str]]] = [
      ["Back squat", "Leg press", "Goblet squat", "Romanian deadlift", "DB Romanian deadlift", "Leg extension", "Leg curl",
       "Bulgarian split squat", "Reverse lunge", "Step-up", "Single-leg RDL", "Hip thrust", "Air squat", "Single-leg glute bridge", "Glute bridge", "Calf raise",
       "Front squat", "Box squat", "Safety bar squat", "Stiff-leg deadlift", "Walking lunge", "Barbell reverse lunge", "Barbell split squat"]),
+    ("heavy_legs", "Heavy legs", ["quads", "hamstrings", "glutes"], HEAVY),
     ("chest", "Chest", ["chest"],
      ["Bench press", "DB bench press", "Incline DB press", "Machine chest press", "Push-up", "Close-grip push-up",
       "Floor press", "Incline bench press", "Iso-lateral incline chest press", "Iso-lateral chest press"]),
@@ -141,13 +147,18 @@ GROUPS: list[tuple[str, str, list[str], list[str]]] = [
 
 # Muscles that get something once the group's own muscles had an exercise, at the end of the routine. Not in `muscles`: the app from
 # before this field would put them too early. It never chooses their exercises, because it looks for the muscles of the group.
-LAST: dict[str, list[str]] = {"legs": ["calves"]}
+LAST: dict[str, list[str]] = {"legs": ["calves"], "heavy_legs": ["calves"]}
+
+
+def pick(key: str, name: str) -> Pick:
+    """An exercise as this group has it. Heavy lifting is not for someone new, also not on a machine."""
+    return PICKS[name]._replace(reps=HEAVY_REPS, simple=False) if key == "heavy_legs" else PICKS[name]
 
 
 def groups(ids: dict[str, int]) -> list[dict]:
     """The groups for the app, with the ids of the built-in exercises by slug. One that isn't in the database yet is left out."""
     out = []
     for key, name, muscles, names in GROUPS:
-        picks, timed = ([{"exercise_id": ids[slugify(n)], **PICKS[n]._asdict()} for n in names if slugify(n) in ids and (n in TIMED) is t] for t in (False, True))
+        picks, timed = ([{"exercise_id": ids[slugify(n)], **pick(key, n)._asdict()} for n in names if slugify(n) in ids and (n in TIMED) is t] for t in (False, True))
         out.append({"key": key, "name": name, "muscles": muscles, "last": LAST.get(key, []), "picks": picks, "timed": timed})  # apart: older apps would say 30 reps
     return out

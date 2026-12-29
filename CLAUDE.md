@@ -171,6 +171,10 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   the API refuses it. `deleted_accounts` refuses sign-ins from before (`user_session`): only `DELETE /me` may use `closing_session`. Terraform makes no users any more.
 - 0063: Sign in with Apple, off until the variable `APPLE_SIGN_IN` is `true`: then anyone can sign up. Apple's key goes to Cognito with `infra/apple-sign-in.sh`, run by the owner: never put the provider in Terraform.
   Never join accounts by email address.
+- 0064: a leg day = a gym weekday whose routine has 4 or more working sets for the legs (`_leg_days` in `app/api.py`, `Log.isForLegs` in `klift-ios`: change both). The planner keeps hard runs away from it and the day
+  after, the long run a little, easy runs not. iPhone: legs come before an easy run on the same day; a long or hard run stays first.
+- 0065: "Heavy legs" in `app/routine_groups.py`: 5 reps with 2 left, never for someone new. iPhone only: a plan takes its numbers from the last session (six weeks) with about as many reps, and 7 reps or fewer never
+  get the weight of a much lighter set: it stays empty.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
