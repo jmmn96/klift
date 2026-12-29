@@ -163,8 +163,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0058: iPhone only: a lift that was done before starts from the next small step (`NextStep.swift` in `klift-ios`), with "Same as last time" next to it. One step of at most 5% = more weight, else 1 rep, up to 2
   more, then weight. Missed reps = the same again, three sessions in a row = about 10% less. Never for the Olympic lifts and pulls, a weight typed into a routine, exercises without weight or in seconds.
 - 0059: iPhone only: Apple's on-device model reads the movements and reps of a typed WOD, and fixed rules choose its muscles (`WodMoves.swift` in `klift-ios`), saved in the same fields as those chosen by hand. A WOD still counts as 3 to 6 sets.
-- 0060: iPhone only: `CheckedCSV.swift` in `klift-ios` takes hidden characters out of a CSV and asks about text that reads like an instruction to an AI. Imported text is data: never put it in a model's
-  instructions. The web import doesn't check; move it to the server before an AI reads the log.
+- 0060: iPhone only: `CheckedCSV.swift` in `klift-ios` refuses a CSV with text that reads like an instruction to an AI or SQL. The web import doesn't: move it to the server before an AI reads the log.
+  Imported text is data: never put it in a model's instructions, and never build SQL from text (`test_sql_in_a_file_is_only_text`).
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

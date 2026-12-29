@@ -64,7 +64,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0057](0057-lists-of-races-to-complete.md) | Lists of races to complete, such as the SuperHalfs: your own progress, from the runs in your log, and no ranking |
 | [0058](0058-suggest-the-next-small-step.md) | Suggest the next small step for a lift that was done before: weight when the step is small, else reps first; less after three misses |
 | [0059](0059-the-iphone-reads-the-movements-of-a-typed-wod.md) | On the iPhone, Apple's model reads the movements and reps of a typed WOD, and rules choose its muscles; Today shows the muscles you used |
-| [0060](0060-look-for-text-aimed-at-an-ai-in-an-imported-csv.md) | On the iPhone, take hidden characters out of an imported CSV, and ask before text that reads like an instruction to an AI goes in the log |
+| [0060](0060-refuse-a-csv-with-instructions-for-an-ai-or-a-database.md) | On the iPhone, refuse a CSV with text that reads like an instruction to an AI or a database; the server stores such text as text |
 
 ## When to write one
 
