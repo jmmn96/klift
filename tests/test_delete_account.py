@@ -1,4 +1,4 @@
-"""A deleted account stays deleted: a device that is still signed in can't put anything back (ADR 0061)."""
+"""A deleted account stays deleted: a device that is still signed in can't put anything back (ADR 0062)."""
 import re
 from datetime import datetime, timedelta, timezone
 

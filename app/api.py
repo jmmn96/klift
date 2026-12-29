@@ -38,7 +38,7 @@ def closing_session(user: Me_, db: Annotated[Session, Depends(get_session)]) -> 
 
 
 def user_session(user: Me_, db: Annotated[Session, Depends(closing_session)]) -> Session:
-    """Refuses a device that is still signed in to an account that was deleted (ADR 0061)."""
+    """Refuses a device that is still signed in to an account that was deleted (ADR 0062)."""
     if mydata.is_closed(db, user.id, user.signed_in_at):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This account was deleted", headers={"WWW-Authenticate": "Bearer"})
     return db
@@ -140,7 +140,7 @@ def delete_my_data(db: Db, user: Me_):
 
 @router.delete("/me", status_code=204)
 def delete_my_account(db: DbToClose, user: Me_):
-    """Deletes everything stored about the user, and refuses every sign-in from before now (ADR 0061). The app deletes the sign-in itself
+    """Deletes everything stored about the user, and refuses every sign-in from before now (ADR 0062). The app deletes the sign-in itself
     at Cognito after this, with the user's own token (`delete_sign_in` in /config)."""
     mydata.close_account(db, user.id)
     return Response(status_code=204)

@@ -136,7 +136,7 @@ def run(database_url: str | None = None, app_role: str | None = None) -> list[st
                 applied_now.append(path.stem)
             raw.execute(_ATTACH_ORPHANS)  # several statements, no params
             log.info("runs with a new kind: %d", run_kinds.judge_unchecked(conn))
-            conn.execute(text("DELETE FROM deleted_accounts WHERE deleted_at < now() - interval '1 day'"))  # no token is left (ADR 0061)
+            conn.execute(text("DELETE FROM deleted_accounts WHERE deleted_at < now() - interval '1 day'"))  # no token is left (ADR 0062)
             conn.execute(_UPSERT_EXERCISES, {"rows": json.dumps(EXERCISES)})
             conn.execute(_UPSERT_WODS, {"rows": json.dumps(WODS)})
             if app_role:

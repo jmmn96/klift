@@ -1155,7 +1155,7 @@ function openDelete(on) {
   $('#d-word').value = ''; $('#d-go').disabled = true;
   if (on) $('#d-word').focus();
 }
-/** The whole account (ADR 0061). Typed DELETE, then a new sign-in, and only then anything is deleted: `finishLeaving`. */
+/** The whole account (ADR 0062). Typed DELETE, then a new sign-in, and only then anything is deleted: `finishLeaving`. */
 function openLeave(on) {
   $('#x-del').hidden = !on; $('#x-open').setAttribute('aria-expanded', String(on));
   $('#x-word').value = ''; $('#x-go').disabled = true;
@@ -1640,7 +1640,7 @@ function showGate(note = '') {
   $('#boot').hidden = true; $('#app').hidden = true; $('#agree').hidden = true; $('#gate').hidden = false;
   $('#signin').onclick = () => auth.login();
   $('#gate-note').textContent = note; $('#gate-note').hidden = !note;
-  let gone = null;  // the account was deleted here a moment ago (ADR 0061)
+  let gone = null;  // the account was deleted here a moment ago (ADR 0062)
   try { gone = sessionStorage.getItem('klift.gone'); sessionStorage.removeItem('klift.gone'); } catch { /* private mode */ }
   $('#gone').hidden = !gone; $('#gone-apple').hidden = gone !== 'apple';
 }

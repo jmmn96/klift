@@ -1,9 +1,9 @@
-# 0062. Sign in with Apple through Cognito, behind a switch, with Apple's key outside Terraform
+# 0063. Sign in with Apple through Cognito, behind a switch, with Apple's key outside Terraform
 
 - **Status:** Proposed
 - **Date:** 2026-12-29
 - **Related:** #106, #51, #97. Changes [0002](0002-auth-cognito-pkce-static-jwks.md) (self sign-up is off). Builds on [0043](0043-privacy-notice-and-consent-before-storing.md) (consent) and
-  [0061](0061-delete-the-sign-in-with-a-client-of-its-own.md) (delete the account)
+  [0062](0062-delete-the-sign-in-with-a-client-of-its-own.md) (delete the account)
 
 ## Context
 

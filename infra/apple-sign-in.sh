@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tells Cognito about Sign in with Apple (ADR 0062). Run it yourself with admin credentials: Apple's private key goes from its file to Cognito and
+# Tells Cognito about Sign in with Apple (ADR 0063). Run it yourself with admin credentials: Apple's private key goes from its file to Cognito and
 # nowhere else. Not in the repo, not in Terraform's state, not on the command line. Run it again with a new key to replace the old one.
 #
 #   AWS_PROFILE=klift infra/apple-sign-in.sh <user pool id> <Services ID> <team id> <key id> <path to AuthKey_XXXX.p8>

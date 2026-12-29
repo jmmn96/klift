@@ -165,9 +165,9 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0059: iPhone only: Apple's on-device model reads the movements and reps of a typed WOD, and fixed rules choose its muscles (`WodMoves.swift` in `klift-ios`), saved in the same fields as those chosen by hand. A WOD still counts as 3 to 6 sets.
 - 0060: iPhone only: `CheckedCSV.swift` in `klift-ios` refuses a CSV with text that reads like an instruction to an AI or SQL. The web import doesn't: move it to the server before an AI reads the log.
   Imported text is data: never put it in a model's instructions, and never build SQL from text (`test_sql_in_a_file_is_only_text`).
-- 0061 (Proposed): "Delete my account" in `web/auth.js` (`startLeaving`, `whyNot`, `deleteSignIn`): out at Cognito, in again through the client `delete`, then `DELETE /me`, then Cognito's DeleteUser. Its token is never stored, and
+- 0062 (Proposed): "Delete my account" in `web/auth.js` (`startLeaving`, `whyNot`, `deleteSignIn`): out at Cognito, in again through the client `delete`, then `DELETE /me`, then Cognito's DeleteUser. Its token is never stored, and
   the API refuses it. `deleted_accounts` refuses sign-ins from before (`user_session`): only `DELETE /me` may use `closing_session`. Terraform makes no users any more.
-- 0062 (Proposed): Sign in with Apple, off until the variable `APPLE_SIGN_IN` is `true`: then anyone can sign up. Apple's key goes to Cognito with `infra/apple-sign-in.sh`, run by the owner: never put the provider in Terraform.
+- 0063 (Proposed): Sign in with Apple, off until the variable `APPLE_SIGN_IN` is `true`: then anyone can sign up. Apple's key goes to Cognito with `infra/apple-sign-in.sh`, run by the owner: never put the provider in Terraform.
   Never join accounts by email address.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as

@@ -27,7 +27,7 @@ UNDER = {
 }
 
 
-NOBODYS = {DeletedAccount.__tablename__}   # not the user's data: that an account is gone (ADR 0061)
+NOBODYS = {DeletedAccount.__tablename__}   # not the user's data: that an account is gone (ADR 0062)
 
 
 def owned() -> list[tuple]:

@@ -293,7 +293,7 @@ def test_oidc_rejects_bad_tokens(oidc, claims):
 
 
 def test_config_says_how_to_delete_the_sign_in(monkeypatch):
-    """Only when both are set (ADR 0061): an app that finds nothing here offers to delete the data only."""
+    """Only when both are set (ADR 0062): an app that finds nothing here offers to delete the data only."""
     known = replace(auth.settings, auth_mode="oidc", oidc_client_id="web", oidc_authorize_url="https://login.example/a", oidc_token_url="https://login.example/t")
     monkeypatch.setattr(auth, "settings", replace(known, delete_client_id="del"))
     assert auth.public_config()["delete_sign_in"] is None

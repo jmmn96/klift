@@ -20,7 +20,7 @@ variable "admin_email" {
 }
 
 variable "apple_sign_in" {
-  description = "Offer Sign in with Apple. Anyone with an Apple Account can then sign up. Run infra/apple-sign-in.sh first (ADR 0062)."
+  description = "Offer Sign in with Apple. Anyone with an Apple Account can then sign up. Run infra/apple-sign-in.sh first (ADR 0063)."
   type        = bool
   default     = false
 }

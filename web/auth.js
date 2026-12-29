@@ -8,7 +8,7 @@ const save = t => { try { t ? localStorage.setItem(KEY, JSON.stringify(t)) : loc
 const redirectUri = () => location.origin + '/';
 /** What a token says. Only to compare and to label: the API and Cognito check it. */
 export const claims = t => { try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch { return {}; } };
-/** Cognito names someone from Sign in with Apple after it (ADR 0062). */
+/** Cognito names someone from Sign in with Apple after it (ADR 0063). */
 export const withApple = t => /^signinwithapple_/i.test(claims(t).username || '');
 
 export async function createAuth(cfg) {
@@ -36,7 +36,7 @@ export async function createAuth(cfg) {
     return t;
   }
 
-  // On the way to delete the account (ADR 0061)? Cognito has just signed this browser out, so now it really asks who it is.
+  // On the way to delete the account (ADR 0062)? Cognito has just signed this browser out, so now it really asks who it is.
   const del = cfg.delete_sign_in, q0 = new URLSearchParams(location.search);
   let leaving = null;
   try { leaving = sessionStorage.getItem(LEAVING); sessionStorage.removeItem(LEAVING); } catch { /* private mode */ }

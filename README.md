@@ -219,7 +219,7 @@ pass, with no direct or force pushes. Pull requests from this repo's branches al
 
 **5. Sign in**
 
-Terraform makes no users (ADR 0061). Add yourself, and later anyone else, with admin credentials:
+Terraform makes no users (ADR 0062). Add yourself, and later anyone else, with admin credentials:
 
 ```bash
 aws cognito-idp admin-create-user --user-pool-id "$(terraform -chdir=infra/app output -raw user_pool_id)" --username you@example.com \
@@ -232,7 +232,7 @@ confirm the `klift-alerts` subscription: click it, or the "database awake" alarm
 
 ### Sign in with Apple
 
-Off by default (ADR 0062). With it on, **anyone with an Apple Account can sign up**: finish #97 first.
+Off by default (ADR 0063). With it on, **anyone with an Apple Account can sign up**: finish #97 first.
 
 **At Apple** (developer.apple.com, Certificates, Identifiers & Profiles):
 
@@ -353,7 +353,7 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
 - The master password exists only in an RDS-managed Secrets Manager secret that RDS rotates.
   It is not in Terraform state or any Lambda environment. The pipeline reads it on each deploy
   and hands it to `klift-migrate` in the invoke payload (ADR 0007).
-- Cognito self sign-up with email is off: an administrator adds people. With `APPLE_SIGN_IN` on, anyone with an Apple Account can sign up (ADR 0062). TOTP MFA is available. Turn it on for your account.
+- Cognito self sign-up with email is off: an administrator adds people. With `APPLE_SIGN_IN` on, anyone with an Apple Account can sign up (ADR 0063). TOTP MFA is available. Turn it on for your account.
 - The GitHub deploy role works only for `deploy.yml` runs on `main` of your repo. Its
   permissions are limited to eu-north-1, to Lambda functions named `klift-*`, and to RDS-managed secrets.
   In IAM it manages only the `klift-api` and `klift-migrate` roles, and only while they carry the
@@ -384,7 +384,7 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
 | `REQUIRE_CONSENT` | true with `oidc`, false in dev | Nothing is stored for an account that has not agreed to the privacy notice (ADR 0043) |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | – | Cognito user pool issuer URL and app client id |
 | `OIDC_AUTHORIZE_URL`, `OIDC_TOKEN_URL`, `OIDC_REVOKE_URL`, `OIDC_LOGOUT_URL` | from discovery | Cognito hosted UI endpoints. Sign-out revokes the refresh token at `OIDC_REVOKE_URL` |
-| `DELETE_CLIENT_ID`, `DELETE_USER_URL` | – | Cognito client and address for deleting your own sign-in (ADR 0061). Without both, the apps delete the data only |
+| `DELETE_CLIENT_ID`, `DELETE_USER_URL` | – | Cognito client and address for deleting your own sign-in (ADR 0062). Without both, the apps delete the data only |
 | `OIDC_JWKS_JSON` | – | Static signing keys (no network needed). Otherwise fetched from the issuer |
 | `OIDC_SCOPE` | openid email | |
 | `CORS_ORIGINS` | – | other web origins that may call the API; a native app needs none |
@@ -438,7 +438,7 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
 | GET | `/export/all.json` | Everything stored about you, in one file |
 | PUT | `/consent` | Agree to the privacy notice. A new account can store nothing before that (403) |
 | DELETE | `/me/data` | Deletes everything stored about you, all or nothing. The sign-in stays |
-| DELETE | `/me` | The same, and refuses every sign-in from before now (401). The app then deletes the sign-in at Cognito (ADR 0061) |
+| DELETE | `/me` | The same, and refuses every sign-in from before now (401). The app then deletes the sign-in at Cognito (ADR 0062) |
 | POST | `/import/lifts.csv` | Add lifts from a CSV body (`Content-Type: text/csv`; `dry_run`, `create_missing`) |
 | DELETE | `/imports/{id}` | Undo one import |
 
