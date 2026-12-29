@@ -54,6 +54,31 @@ def test_a_light_day_takes_any_run_and_a_free_day_goes_first():
     assert on(light_days=every) == on()                                     # nothing to choose between: as without them
 
 
+def test_a_hard_run_keeps_away_from_leg_days():
+    def on(gym, legs, n=3, **kw):
+        return days(wishes(crossfit_days=set(), gym_days=gym, leg_days=legs, runs_per_week=n, **kw), ["long", "hard"] + ["easy"] * (n - 2))
+    where = {kind: day for day, kind in on({1, 2, 3, 4, 5}, {1, 3}).items()}
+    assert where["hard"] == 5 or where["hard"] not in {1, 2, 3, 4}         # not on Monday or Wednesday, nor the day after
+    assert where["long"] in (6, 7)
+    # other lifting that day is better than the day after a leg day, and that is better than the leg day itself
+    assert {kind: day for day, kind in on({2, 4}, {4}).items()}["hard"] not in {4, 5}
+    # legs on Friday: the long run waits until Sunday. On Saturday: still the weekend, not a weekday
+    assert {kind: day for day, kind in on({5}, {5}).items()}["long"] == 7
+    assert {kind: day for day, kind in on({6}, {6}).items()}["long"] == 7
+
+
+def test_leg_days_change_only_the_days():
+    """The same runs, on other days. The easy runs of someone with only easy runs don't move at all."""
+    for n, legs in product(range(1, 7), ({1}, {2, 5}, {1, 3, 5}, {6})):
+        w = {"crossfit_days": set(), "gym_days": legs, "runs_per_week": n, "goal": "half", "goal_on": MON + timedelta(weeks=9, days=6)}
+        plain, with_legs = propose(wishes(**w), MON), propose(wishes(**w, leg_days=legs), MON)
+        def week(runs, i):
+            return sorted((r.run_kind, r.distance_m) for r in runs if (r.planned_on - MON).days // 7 == i)
+        assert all(week(plain, i) == week(with_legs, i) for i in range(7))  # the weeks before the race depend on the day
+    easy = ["easy"] * 3
+    assert days(wishes(gym_days={1, 3}, leg_days={1, 3}), easy) == days(wishes(gym_days={1, 3}), easy)
+
+
 def test_grows_slowly_and_rests_every_fourth_week():
     w = weekly(propose(wishes(goal="half", runs_per_week=5, goal_on=MON + timedelta(weeks=14, days=6)), MON))
     assert w[0] <= 20_000 and all(m <= max(w[:i]) * 1.1 + 0.01 for i, m in enumerate(w) if i)

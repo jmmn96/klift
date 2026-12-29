@@ -64,6 +64,12 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0057](0057-lists-of-races-to-complete.md) | Lists of races to complete, such as the SuperHalfs: your own progress, from the runs in your log, and no ranking |
 | [0058](0058-suggest-the-next-small-step.md) | Suggest the next small step for a lift that was done before: weight when the step is small, else reps first; less after three misses |
 | [0059](0059-the-iphone-reads-the-movements-of-a-typed-wod.md) | On the iPhone, Apple's model reads the movements and reps of a typed WOD, and rules choose its muscles; Today shows the muscles you used |
+| [0060](0060-refuse-a-csv-with-instructions-for-an-ai-or-a-database.md) | On the iPhone, refuse a CSV with text that reads like an instruction to an AI or a database; the server stores such text as text |
+| [0061](0061-iphone-say-it-once-and-red-only-when-it-is-time.md) | On the iPhone, a rule is explained once ("How Klift counts"); a rest is grey until its last ten seconds; − and + stand next to their number; the bars of the week are full at 15 sets |
+| [0062](0062-delete-the-sign-in-with-a-client-of-its-own.md) | Delete a sign-in with the user's own token, from a Cognito client that is only for that; older sign-ins are refused; Terraform no longer makes the owner's |
+| [0063](0063-sign-in-with-apple-behind-a-switch.md) | Sign in with Apple through Cognito, off until a switch is set; Apple's key goes to Cognito by a script, never into Terraform; accounts are never joined by email |
+| [0064](0064-hard-runs-away-from-leg-days-and-legs-before-an-easy-run.md) | Plan hard runs away from leg days; on a day with an easy run the legs come first |
+| [0065](0065-heavy-legs-and-weights-from-about-as-many-reps.md) | A heavy leg routine for people who run; a plan takes its weights from a session with about as many reps |
 
 ## When to write one
 

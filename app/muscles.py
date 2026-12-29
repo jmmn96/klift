@@ -30,6 +30,8 @@ MUSCLES: list[tuple[str, str, str]] = [
 ]
 MUSCLE_KEYS: tuple[str, ...] = tuple(k for k, _, _ in MUSCLES)
 
+LEGS = frozenset({"glutes", "quads", "hamstrings", "adductors", "calves"})
+
 M = tuple[list[str], list[str]]  # (primary, secondary)
 
 

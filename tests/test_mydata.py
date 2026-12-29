@@ -19,7 +19,7 @@ def tables() -> set[str]:
 
 
 def test_no_table_is_forgotten():
-    assert {t.name for t, _ in mydata.owned()} | set(mydata.UNDER) == tables()
+    assert {t.name for t, _ in mydata.owned()} | set(mydata.UNDER) | mydata.NOBODYS == tables()
 
 
 def test_export_has_everything(client, as_user):

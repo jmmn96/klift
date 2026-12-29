@@ -63,7 +63,7 @@ EVENTS: dict[str, Event] = {e.key: e for e in (
     _e("copenhagen-half", "Copenhagen Half Marathon", "Copenhagen", "DK", HALF, "https://cphhalf.dk/en/", "2027-09-19", "full"),
     _listed("edinburgh-half", "edinburgh", HALF, "Edinburgh Half Marathon"),
     _e("gothenburg-half", "Göteborgsvarvet", "Gothenburg", "SE", HALF, "https://goteborgsvarvet.se/", "2027-05-22", "full"),
-    _e("great-north-run", "Great North Run", "Newcastle", "GB", HALF, "https://www.greatrun.org/events/great-north-run/"),
+    _e("great-north-run", "Great North Run", "Newcastle", "GB", HALF, "https://www.greatrun.org/events/great-north-run/", "2027-09-12", "later"),
     _e("lisbon-half", "Lisbon Half Marathon", "Lisbon", "PT", HALF, "https://maratonaclubedeportugal.com/corrida-marco/edp-meia-maratona-de-lisboa/", "2027-03-07"),
     _listed("madrid-half", "madrid", HALF, "Medio Maratón de Madrid"),
     _e("naples-half", "Napoli City Half Marathon", "Naples", "IT", HALF, "https://www.napolirunning.com/cnchm/?lang=en", "2027-02-21", "full"),

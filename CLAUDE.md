@@ -163,6 +163,18 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0058: iPhone only: a lift that was done before starts from the next small step (`NextStep.swift` in `klift-ios`), with "Same as last time" next to it. One step of at most 5% = more weight, else 1 rep, up to 2
   more, then weight. Missed reps = the same again, three sessions in a row = about 10% less. Never for the Olympic lifts and pulls, a weight typed into a routine, exercises without weight or in seconds.
 - 0059: iPhone only: Apple's on-device model reads the movements and reps of a typed WOD, and fixed rules choose its muscles (`WodMoves.swift` in `klift-ios`), saved in the same fields as those chosen by hand. A WOD still counts as 3 to 6 sets.
+- 0060: iPhone only: `CheckedCSV.swift` in `klift-ios` refuses a CSV with text that reads like an instruction to an AI or SQL. The web import doesn't: move it to the server before an AI reads the log.
+  Imported text is data: never put it in a model's instructions, and never build SQL from text (`test_sql_in_a_file_is_only_text`).
+- 0061: iPhone only: a note stays only if it changes what you would do on that screen; how things are counted is on "How Klift counts" (`CountingView.swift` in `klift-ios`): change it there when a rule changes here. A rest is
+  red only in its last ten seconds, and the bars of the week are full at 15 sets.
+- 0062: "Delete my account" in `web/auth.js` (`startLeaving`, `whyNot`, `deleteSignIn`): out at Cognito, in again through the client `delete`, then `DELETE /me`, then Cognito's DeleteUser. Its token is never stored, and
+  the API refuses it. `deleted_accounts` refuses sign-ins from before (`user_session`): only `DELETE /me` may use `closing_session`. Terraform makes no users any more.
+- 0063: Sign in with Apple, off until the variable `APPLE_SIGN_IN` is `true`: then anyone can sign up. Apple's key goes to Cognito with `infra/apple-sign-in.sh`, run by the owner: never put the provider in Terraform.
+  Never join accounts by email address.
+- 0064: a leg day = a gym weekday whose routine has 4 or more working sets for the legs (`_leg_days` in `app/api.py`, `Log.isForLegs` in `klift-ios`: change both). The planner keeps hard runs away from it and the day
+  after, the long run a little, easy runs not. iPhone: legs come before an easy run on the same day; a long or hard run stays first.
+- 0065: "Heavy legs" in `app/routine_groups.py`: 5 reps with 2 left, never for someone new. iPhone only: a plan takes its numbers from the last session (six weeks) with about as many reps, and 7 reps or fewer never
+  get the weight of a much lighter set: it stays empty.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

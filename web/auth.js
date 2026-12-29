@@ -1,25 +1,32 @@
 // OIDC Authorization Code + PKCE for a public browser client (e.g. a Cognito app client
 // with no secret). Tokens live in localStorage; the access token is sent as a Bearer token.
-const KEY = 'klift.tokens', PK = 'klift.pkce';
+const KEY = 'klift.tokens', PK = 'klift.pkce', LEAVING = 'klift.leaving';
 const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const rnd = n => b64u(crypto.getRandomValues(new Uint8Array(n)));
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const save = t => { try { t ? localStorage.setItem(KEY, JSON.stringify(t)) : localStorage.removeItem(KEY); } catch { /* private mode */ } };
 const redirectUri = () => location.origin + '/';
+/** What a token says. Only to compare and to label: the API and Cognito check it. */
+export const claims = t => { try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch { return {}; } };
+/** Cognito names someone from Sign in with Apple after it (ADR 0063). */
+export const withApple = t => /^signinwithapple_/i.test(claims(t).username || '');
 
 export async function createAuth(cfg) {
   if (cfg.auth_mode !== 'oidc') {
     return { mode: 'dev', token: async () => null, login() {}, logout() {} };
   }
 
-  async function tokenRequest(params) {
+  async function ask(params) {
     const r = await fetch(cfg.token_url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ client_id: cfg.client_id, ...params }),
     });
     if (!r.ok) throw Object.assign(new Error('token endpoint ' + r.status), { status: r.status });
-    const j = await r.json(), prev = load() || {};
+    return r.json();
+  }
+  async function tokenRequest(params) {
+    const j = await ask(params), prev = load() || {};
     const t = {
       access_token: j.access_token,
       refresh_token: j.refresh_token || prev.refresh_token,
@@ -29,7 +36,17 @@ export async function createAuth(cfg) {
     return t;
   }
 
+  // On the way to delete the account (ADR 0062)? Cognito has just signed this browser out, so now it really asks who it is.
+  const del = cfg.delete_sign_in, q0 = new URLSearchParams(location.search);
+  let leaving = null;
+  try { leaving = sessionStorage.getItem(LEAVING); sessionStorage.removeItem(LEAVING); } catch { /* private mode */ }
+  if (leaving && del && !q0.has('code') && !q0.has('error') && load()) {
+    await authorize({ client_id: del.client_id, scope: del.scope, identity_provider: leaving }, { leaving: true });
+    return new Promise(() => {});  // the page is on its way out
+  }
+
   // Back from the identity provider?
+  let leave = null;
   const q = new URLSearchParams(location.search);
   if (q.has('code') || q.has('error')) {
     let pk = null;
@@ -37,10 +54,14 @@ export async function createAuth(cfg) {
     sessionStorage.removeItem(PK);
     history.replaceState(null, '', location.pathname + (pk?.hash || ''));
     if (q.has('code') && pk && pk.state === q.get('state')) {
-      try {
-        await tokenRequest({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: redirectUri(), code_verifier: pk.verifier });
-      } catch { save(null); }
-    }
+      const back = { grant_type: 'authorization_code', code: q.get('code'), redirect_uri: redirectUri(), code_verifier: pk.verifier };
+      if (pk.leaving) {  // this token is never stored: it can delete the sign-in
+        try { leave = { token: (await ask({ ...back, client_id: del.client_id })).access_token }; }
+        catch { leave = { error: "Klift couldn't check your sign-in. Nothing was deleted." }; }
+      } else {
+        try { await tokenRequest(back); } catch { save(null); }
+      }
+    } else if (pk?.leaving) leave = { error: 'You did not sign in again. Nothing was deleted.' };
   }
 
   let refreshing = null;
@@ -59,13 +80,13 @@ export async function createAuth(cfg) {
     return n ? n.access_token : null;
   }
 
-  async function login() {
+  const login = () => authorize({ client_id: cfg.client_id, scope: cfg.scope });
+  async function authorize(params, extra) {
     const verifier = rnd(48), state = rnd(16);
-    sessionStorage.setItem(PK, JSON.stringify({ verifier, state, hash: location.hash }));
+    sessionStorage.setItem(PK, JSON.stringify({ verifier, state, hash: location.hash, ...extra }));
     const challenge = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
     location.assign(cfg.authorize_url + '?' + new URLSearchParams({
-      response_type: 'code', client_id: cfg.client_id, redirect_uri: redirectUri(), scope: cfg.scope,
-      state, code_challenge: challenge, code_challenge_method: 'S256',
+      ...params, response_type: 'code', redirect_uri: redirectUri(), state, code_challenge: challenge, code_challenge_method: 'S256',
     }));
   }
 
@@ -90,5 +111,28 @@ export async function createAuth(cfg) {
     else location.reload();
   }
 
-  return { mode: 'oidc', token, login, logout };
+  /** Deletes nothing yet: signs this browser out at Cognito, and then asks to sign in again. Without that Cognito would remember who it is. */
+  async function startLeaving() {
+    sessionStorage.setItem(LEAVING, withApple(await token()) ? 'SignInWithApple' : 'COGNITO');
+    location.assign(cfg.logout_url + '?' + new URLSearchParams({ client_id: cfg.client_id, logout_uri: redirectUri() }));
+  }
+  /** Why the sign-in that came back can't delete this account, or null. */
+  function whyNot(everyday) {
+    if (leave.error) return leave.error;
+    const now = claims(leave.token), me = claims(everyday);
+    if (!me.sub || now.sub !== me.sub) return 'That was another account. Nothing was deleted.';
+    if (!(now.iat - now.auth_time < 300)) return 'Klift needs a new sign-in for this. Nothing was deleted. Try again.';
+    return null;
+  }
+  /** The last step, after the rows: the sign-in itself, at Cognito, with the user's own token. */
+  async function deleteSignIn() {
+    const r = await fetch(del.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-amz-json-1.1', 'X-Amz-Target': 'AWSCognitoIdentityProviderService.DeleteUser' },
+      body: JSON.stringify({ AccessToken: leave.token }),
+    });
+    if (!r.ok) throw new Error('Cognito answered ' + r.status);
+  }
+
+  return { mode: 'oidc', token, login, logout, canLeave: !!(del && cfg.logout_url), leaving: !!leave, startLeaving, whyNot, deleteSignIn };
 }

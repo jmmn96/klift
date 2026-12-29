@@ -193,6 +193,7 @@ your email goes in a **secret** (masked in logs). Everything else is a **variabl
 | `AWS_DEPLOY_ROLE_ARN` | variable | bootstrap output `deploy_role_arn` |
 | `AWS_PLAN_ROLE_ARN` | variable | bootstrap output `plan_role_arn` (until set, PRs skip the plan) |
 | `TF_STATE_BUCKET` | variable | bootstrap output `state_bucket` |
+| `APPLE_SIGN_IN` | variable | `true` offers Sign in with Apple. Only after the steps in [Sign in with Apple](#sign-in-with-apple) |
 | `DOMAIN_NAME` | variable | optional, e.g. `lift.example.com` |
 | `ROUTE53_ZONE_ID` | variable | optional, required with `DOMAIN_NAME` |
 
@@ -218,11 +219,49 @@ pass, with no direct or force pushes. Pull requests from this repo's branches al
 
 **5. Sign in**
 
-Cognito emails you a temporary password. Open the `app_url` from the deploy log, sign in and
+Terraform makes no users (ADR 0062). Add yourself, and later anyone else, with admin credentials:
+
+```bash
+aws cognito-idp admin-create-user --user-pool-id "$(terraform -chdir=infra/app output -raw user_pool_id)" --username you@example.com \
+  --user-attributes Name=email,Value=you@example.com Name=email_verified,Value=true --desired-delivery-mediums EMAIL
+```
+
+Cognito emails a temporary password. Open the `app_url` from the deploy log, sign in and
 set a new password. On iPhone: Safari → Share → Add to Home Screen. AWS also emails a link to
 confirm the `klift-alerts` subscription: click it, or the "database awake" alarm cannot reach you.
 
+### Sign in with Apple
+
+Off by default (ADR 0063). With it on, **anyone with an Apple Account can sign up**: finish #97 first.
+
+**At Apple** (developer.apple.com, Certificates, Identifiers & Profiles):
+
+1. App ID of the iPhone app: turn on Sign in with Apple.
+2. A new **Services ID** with Sign in with Apple. Domain: `<domain>.auth.<region>.amazoncognito.com`, the host of the `cognito_sign_in_url` output. Return URL: `https://<that host>/oauth2/idpresponse`.
+3. A new **key** with Sign in with Apple. It downloads once: keep it in a password manager.
+
+**Try it in a throwaway user pool first.** AWS doesn't say whether a new Apple user gets in while self sign-up is off. Add the throwaway host and return URL to the Services ID too.
+
+```bash
+POOL=$(aws cognito-idp create-user-pool --pool-name apple-test --admin-create-user-config AllowAdminCreateUserOnly=true \
+  --username-attributes email --query UserPool.Id --output text)
+aws cognito-idp create-user-pool-domain --user-pool-id $POOL --domain klift-apple-test-$RANDOM   # note the name
+infra/apple-sign-in.sh $POOL <Services ID> <team id> <key id> AuthKey_XXXX.p8
+aws cognito-idp create-user-pool-client --user-pool-id $POOL --client-name test --supported-identity-providers SignInWithApple \
+  --allowed-o-auth-flows-user-pool-client --allowed-o-auth-flows code --allowed-o-auth-scopes openid email aws.cognito.signin.user.admin \
+  --callback-urls http://localhost:8000/ --query UserPoolClient.ClientId --output text
+# Open https://<name>.auth.<region>.amazoncognito.com/login?client_id=<id>&response_type=code&redirect_uri=http://localhost:8000/
+aws cognito-idp list-users --user-pool-id $POOL    # someone here = it works
+```
+
+Delete the domain and the pool afterwards (`delete-user-pool-domain`, `delete-user-pool`), and take their address off the Services ID.
+
+**Then for real:** `infra/apple-sign-in.sh` with the `user_pool_id` output, set the variable `APPLE_SIGN_IN` to `true`, and run `deploy` again. Order matters: Cognito refuses the clients while it doesn't know Apple.
+Check that signing in with email still works, and that "Delete my account" works for an Apple account.
+
 ### Operations
+
+- **Try deleting an account** after a change to it: add a throwaway user (step 5), sign in, log something, then Settings, "Delete my account". `aws cognito-idp list-users` must not show it any more.
 
 - **Logs**: `aws logs tail /aws/lambda/klift-api --follow`
 - **Roll back**: re-run an older successful `deploy` run, or `aws lambda update-function-code --function-name klift-api --image-uri <ecr>/klift:<older-sha>`. Migrations must only add things (new columns or tables) so that older code still runs. Not to a version from before PR #98: it would show an empty log (ADR 0039).
@@ -314,7 +353,7 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
 - The master password exists only in an RDS-managed Secrets Manager secret that RDS rotates.
   It is not in Terraform state or any Lambda environment. The pipeline reads it on each deploy
   and hands it to `klift-migrate` in the invoke payload (ADR 0007).
-- Cognito self sign-up is off: only the user Terraform creates can sign in. TOTP MFA is available. Turn it on for your account.
+- Cognito self sign-up with email is off: an administrator adds people. With `APPLE_SIGN_IN` on, anyone with an Apple Account can sign up (ADR 0063). TOTP MFA is available. Turn it on for your account.
 - The GitHub deploy role works only for `deploy.yml` runs on `main` of your repo. Its
   permissions are limited to eu-north-1, to Lambda functions named `klift-*`, and to RDS-managed secrets.
   In IAM it manages only the `klift-api` and `klift-migrate` roles, and only while they carry the
@@ -345,6 +384,7 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
 | `REQUIRE_CONSENT` | true with `oidc`, false in dev | Nothing is stored for an account that has not agreed to the privacy notice (ADR 0043) |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | – | Cognito user pool issuer URL and app client id |
 | `OIDC_AUTHORIZE_URL`, `OIDC_TOKEN_URL`, `OIDC_REVOKE_URL`, `OIDC_LOGOUT_URL` | from discovery | Cognito hosted UI endpoints. Sign-out revokes the refresh token at `OIDC_REVOKE_URL` |
+| `DELETE_CLIENT_ID`, `DELETE_USER_URL` | – | Cognito client and address for deleting your own sign-in (ADR 0062). Without both, the apps delete the data only |
 | `OIDC_JWKS_JSON` | – | Static signing keys (no network needed). Otherwise fetched from the issuer |
 | `OIDC_SCOPE` | openid email | |
 | `CORS_ORIGINS` | – | other web origins that may call the API; a native app needs none |
@@ -398,6 +438,7 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
 | GET | `/export/all.json` | Everything stored about you, in one file |
 | PUT | `/consent` | Agree to the privacy notice. A new account can store nothing before that (403) |
 | DELETE | `/me/data` | Deletes everything stored about you, all or nothing. The sign-in stays |
+| DELETE | `/me` | The same, and refuses every sign-in from before now (401). The app then deletes the sign-in at Cognito (ADR 0062) |
 | POST | `/import/lifts.csv` | Add lifts from a CSV body (`Content-Type: text/csv`; `dry_run`, `create_missing`) |
 | DELETE | `/imports/{id}` | Undo one import |
 

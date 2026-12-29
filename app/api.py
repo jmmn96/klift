@@ -21,6 +21,7 @@ from .config import settings
 from .db import get_session
 from .models import (Activity, Bodyweight, Exercise, ExerciseRest, GymDay, LiftEntry, LiftSet, PlannedRunStep, PlannedWorkout, Routine, RoutineItem,
                      RoutineSet, Run, TrainingProfile, TrainingSession, UserSettings, Wod, WodResult)
+from .muscles import LEGS
 from .schemas import (ActivityIn, ActivityOut, Bests, BodyweightIn, BodyweightOut, ConsentIn, ConsentOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, GoalCheck, GymDayOut, GymWeekIn, GymWeekOut, ImportIssue,
                       ImportReport, Me, MusclesIn, PaceRange, PlannedBatch, PlannedIn, PlannedOut, ProfileIn, ProfileOut, RaceCity, RaceList, RaceOut, RaceSeries, Records, RepMax,
                       RestIn, RestOut, RoutineIn, RoutineOut, RunCreate, RunIn, RunOut, SessionCreate, SessionDetail, SessionIn,
@@ -31,9 +32,16 @@ router = APIRouter(prefix="/api/v1")
 Me_ = Annotated[User, Depends(current_user)]
 
 
-def user_session(user: Me_, db: Annotated[Session, Depends(get_session)]) -> Session:
-    """The database as the signed-in user (ADR 0039). Every route uses this one, never get_session."""
+def closing_session(user: Me_, db: Annotated[Session, Depends(get_session)]) -> Session:
+    """The database as the signed-in user (ADR 0039). Every route uses this one or one on top of it, never get_session."""
     db.info["user_id"] = user.id
+    return db
+
+
+def user_session(user: Me_, db: Annotated[Session, Depends(closing_session)]) -> Session:
+    """Refuses a device that is still signed in to an account that was deleted (ADR 0062)."""
+    if mydata.is_closed(db, user.id, user.signed_in_at):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This account was deleted", headers={"WWW-Authenticate": "Bearer"})
     return db
 
 
@@ -47,6 +55,7 @@ def agreed_session(request: Request, user: Me_, db: Annotated[Session, Depends(u
 
 Db = Annotated[Session, Depends(agreed_session)]
 DbToAgree = Annotated[Session, Depends(user_session)]   # only for the route that agrees
+DbToClose = Annotated[Session, Depends(closing_session)]   # only for the route that deletes the account: it can be sent again
 From = Annotated[date | None, Query(alias="from")]
 To = Annotated[date | None, Query(alias="to")]
 Limit = Annotated[int, Query(ge=1, le=2000)]
@@ -127,6 +136,14 @@ def agree(body: ConsentIn, db: DbToAgree, user: Me_):
 def delete_my_data(db: Db, user: Me_):
     """Deletes everything stored about the user, all or nothing. It can't be undone. The sign-in stays (ADR 0041)."""
     mydata.delete_all(db, user.id)
+    return Response(status_code=204)
+
+
+@router.delete("/me", status_code=204)
+def delete_my_account(db: DbToClose, user: Me_):
+    """Deletes everything stored about the user, and refuses every sign-in from before now (ADR 0062). The app deletes the sign-in itself
+    at Cognito after this, with the user's own token (`delete_sign_in` in /config)."""
+    mydata.close_account(db, user.id)
     return Response(status_code=204)
 
 
@@ -946,6 +963,20 @@ def delete_planned(planned_id: uuid.UUID, db: Db, user: Me_):
     return Response(status_code=204)
 
 
+LEG_DAY_SETS = 4       # as in the check-in of the app: from here on it is more than a light day for the legs
+SETS_WITHOUT_PLAN = 3  # a lift without planned sets, and a WOD (ADR 0048)
+
+
+def _leg_days(db: Session, user: User) -> set[int]:
+    """The weekdays whose routine works the legs (ADR 0064): 1 for each working set, half when they only help."""
+    def sets(item: RoutineItem) -> float:
+        what = db.get(Exercise, item.exercise_id) if item.exercise_id else db.get(Wod, item.wod_id)
+        share = 1 if LEGS & set(what.primary_muscles) else 0.5 if LEGS & set(what.secondary_muscles) else 0
+        return share * (sum(s.sets for s in item.sets if not s.is_warmup) or SETS_WITHOUT_PLAN)
+    days = db.execute(select(GymDay.weekday, Routine).join(Routine, Routine.id == GymDay.routine_id).where(GymDay.user_id == user.id, Routine.user_id == user.id))
+    return {weekday for weekday, routine in days if sum(map(sets, routine.items)) >= LEG_DAY_SETS}
+
+
 def _wishes(db: Session, user: User, start: date) -> tuple[planner.Wishes, GoalCheck]:
     """What the planner needs: the user's answers, and what the log knows better."""
     row = db.get(TrainingProfile, user.id)
@@ -977,7 +1008,8 @@ def _wishes(db: Session, user: User, start: date) -> tuple[planner.Wishes, GoalC
                       paces={k: PaceRange(fast_s=v[0], slow_s=v[1]) for k, v in vars(paces).items() if v} if paces else {})
     tired = set(row.crossfit_days) | {d["day"] for d in row.other_days if d["tired_legs"]}
     light = {d["day"] for d in row.other_days if not d["tired_legs"]}
-    return planner.Wishes(set(row.gym_days), tired, row.runs_per_week, weekly, longest, row.goal, row.goal_on, paces, light), check
+    return planner.Wishes(set(row.gym_days), tired, row.runs_per_week, weekly, longest, row.goal, row.goal_on, paces, light,
+                          _leg_days(db, user) & set(row.gym_days)), check
 
 
 Start = Annotated[date, Query()]
