@@ -292,6 +292,24 @@ def test_oidc_rejects_bad_tokens(oidc, claims):
     assert exc.value.status_code == 401
 
 
+def test_config_says_how_to_delete_the_sign_in(monkeypatch):
+    """Only when both are set (ADR 0061): an app that finds nothing here offers to delete the data only."""
+    known = replace(auth.settings, auth_mode="oidc", oidc_client_id="web", oidc_authorize_url="https://login.example/a", oidc_token_url="https://login.example/t")
+    monkeypatch.setattr(auth, "settings", replace(known, delete_client_id="del"))
+    assert auth.public_config()["delete_sign_in"] is None
+    monkeypatch.setattr(auth, "settings", replace(known, delete_client_id="del", delete_user_url="https://cognito.example/"))
+    config = auth.public_config()
+    assert config["delete_sign_in"] == {"client_id": "del", "scope": "aws.cognito.signin.user.admin", "url": "https://cognito.example/"}
+    assert "admin" not in config["scope"]                        # everyday tokens never get it
+
+
+def test_the_api_refuses_the_token_that_deletes_a_sign_in(oidc, monkeypatch):
+    monkeypatch.setattr(auth, "settings", replace(auth.settings, delete_client_id="del"))
+    with pytest.raises(HTTPException) as exc:
+        auth.verify_token(oidc(client_id="del", token_use="access", scope="aws.cognito.signin.user.admin"))
+    assert exc.value.status_code == 401
+
+
 def test_sign_out_can_revoke_and_csp_allows_it(monkeypatch):
     """The web app revokes the refresh token on sign-out (ADR 0017): it needs the URL and the CSP."""
     from app import main

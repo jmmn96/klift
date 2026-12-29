@@ -345,6 +345,7 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
 | `REQUIRE_CONSENT` | true with `oidc`, false in dev | Nothing is stored for an account that has not agreed to the privacy notice (ADR 0043) |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | – | Cognito user pool issuer URL and app client id |
 | `OIDC_AUTHORIZE_URL`, `OIDC_TOKEN_URL`, `OIDC_REVOKE_URL`, `OIDC_LOGOUT_URL` | from discovery | Cognito hosted UI endpoints. Sign-out revokes the refresh token at `OIDC_REVOKE_URL` |
+| `DELETE_CLIENT_ID`, `DELETE_USER_URL` | – | Cognito client and address for deleting your own sign-in (ADR 0061). Without both, the apps delete the data only |
 | `OIDC_JWKS_JSON` | – | Static signing keys (no network needed). Otherwise fetched from the issuer |
 | `OIDC_SCOPE` | openid email | |
 | `CORS_ORIGINS` | – | other web origins that may call the API; a native app needs none |

@@ -62,6 +62,33 @@ resource "aws_cognito_user_pool_client" "web" {
   }
 }
 
+# Only for deleting your own sign-in (ADR 0061). Someone signs in again through this client, and with the token of that sign-in they
+# call Cognito's DeleteUser themselves: no AWS permission is involved. The API refuses its tokens, because it accepts only the client above, and
+# the tokens of everyday use don't get this scope.
+resource "aws_cognito_user_pool_client" "delete" {
+  name                                 = "${local.name}-delete"
+  user_pool_id                         = aws_cognito_user_pool.this.id
+  generate_secret                      = false
+  allowed_oauth_flows_user_pool_client = true
+  allowed_oauth_flows                  = ["code"]
+  allowed_oauth_scopes                 = ["aws.cognito.signin.user.admin"]
+  supported_identity_providers         = ["COGNITO"]
+  callback_urls                        = aws_cognito_user_pool_client.web.callback_urls
+  explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH"] # empty would mean Cognito's defaults, which are more
+  write_attributes                     = ["locale"]                   # the scope can change what a client may write: not the email address
+  prevent_user_existence_errors        = "ENABLED"
+  enable_token_revocation              = true
+  access_token_validity                = 5 # the least Cognito allows
+  id_token_validity                    = 5
+  refresh_token_validity               = 60
+
+  token_validity_units {
+    access_token  = "minutes"
+    id_token      = "minutes"
+    refresh_token = "minutes"
+  }
+}
+
 resource "aws_cognito_user" "admin" {
   user_pool_id             = aws_cognito_user_pool.this.id
   username                 = var.admin_email
