@@ -1,6 +1,6 @@
 # 0062. Delete a sign-in with the user's own token, from a Cognito client that is only for that
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-29
 - **Related:** #95, #51, klift-ios #31. Builds on [0002](0002-auth-cognito-pkce-static-jwks.md) (Cognito, PKCE), [0017](0017-access-tokens-only-revoke-on-sign-out.md)
   (access tokens), [0041](0041-export-everything-delete-everything.md) (delete the data) and [0043](0043-privacy-notice-and-consent-before-storing.md) (consent). Sign in with Apple is [0063](0063-sign-in-with-apple-behind-a-switch.md)
