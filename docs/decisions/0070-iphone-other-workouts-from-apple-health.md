@@ -13,13 +13,14 @@ The permission of iOS for workouts is one for all kinds, so someone who said yes
 ## Decision
 
 **A second switch, off until the person turns it on.** "Read other workouts from Apple Health", also for "Weights only". Who already reads runs is asked once on Today.
+With "Weights only", Today asks about other workouts alone, and nothing about runs or sleep is turned on.
 The app reads the last eight weeks and new ones when it is opened.
 
 **Each workout becomes an activity** (0046) with the day, the duration and the kind: cycling, swimming, yoga, pilates, stretching, or something else with its plain name,
 and the note "From Apple Health". The activity's id is the workout's id, so `PUT /activities/{id}` stores it once. The server does not change.
 
 **Left out:** runs (they have their own way in), walks, wheelchair paces, cooldown and recovery; anything under 5 minutes or over 72 hours; a workout that overlaps another one
-(a second watch); a kind that is already logged that day; one that was deleted in Klift; and strength, HIIT, cross or core training that overlaps a Klift session with a lift
+(a second watch); a kind that was typed in for that day; one that was deleted in Klift; and strength, HIIT, cross or core training that overlaps a Klift session with a lift
 or WOD, or is on a day with such a session that has no times.
 
 ## Options considered
@@ -34,7 +35,7 @@ or WOD, or is on a day with such a session that has no times.
 ## Consequences
 
 - An activity counts as a trained day and for nothing else: no muscles, no records.
-- The same session can come in twice if the watch's workout is read before the lifts are logged in Klift. The person can delete the activity, and it stays away.
+- The same session can come in twice if the watch's workout is read before the lifts are logged in Klift. The person can delete the activity, and it stays away, also when the switch is turned off and on.
 - The ids of deleted ones are kept on the phone with those of deleted runs, also after a sign-out (0066).
-- A second workout of the same kind on a day is left out when the first one is already in Klift.
+- Two workouts of one kind on a day, such as two bike rides, both come in. An activity counts as typed in when no workout of those read has its id.
 - The privacy notice names the day, duration and kind of other workouts. The app asks for no new permission of iOS.
