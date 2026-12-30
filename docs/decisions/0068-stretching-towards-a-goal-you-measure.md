@@ -1,6 +1,6 @@
 # 0068. Stretch towards a goal you measure yourself, with fixed rules for each session
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-30
 - **Related:** issue #181, klift-ios #122. Builds on [0046](0046-other-activities-count-as-training-days-and-for-the-planner.md) (activities), [0056](0056-gym-days-repeat-every-week.md) (days that repeat),
   [0058](0058-suggest-the-next-small-step.md) (the next small step) and [0027](0027-draw-lifts-as-a-jointed-figure.md) (drawings). Keeps [0005](0005-records-actual-rep-maxes.md): nothing is estimated
