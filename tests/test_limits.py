@@ -3,7 +3,7 @@ import pytest
 
 from app import limits
 from app.catalogue import EXERCISES, WODS, slugify
-from app.models import Bodyweight, Exercise, LiftEntry, PlannedWorkout, Routine, Run, TrainingSession, Wod, WodResult
+from app.models import Bodyweight, Exercise, LiftEntry, PlannedWorkout, Routine, Run, StretchCheck, TrainingSession, Wod, WodResult
 
 P = "/api/v1"
 DAY = "2026-12-01"
@@ -24,6 +24,7 @@ def ex_id(client):
     (PlannedWorkout, "POST", "/planned", {"planned_on": DAY, "kind": "other"}),
     (PlannedWorkout, "POST", "/planned/batch", {"workouts": [{"planned_on": DAY, "kind": "other"}]}),
     (Bodyweight, "PUT", "/bodyweight/2026-12-0{n}", {"weight_kg": 80}),
+    (StretchCheck, "PUT", "/stretching/checks/toe_touch/2026-12-0{n}", {"cm": 8}),
 ])
 def test_an_account_has_a_ceiling(client, as_user, monkeypatch, model, method, path, body):
     column, _, name = limits.CEILING[model]

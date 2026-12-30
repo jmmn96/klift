@@ -46,6 +46,8 @@ def fill(client) -> dict:
                                             "source": "health", "external_id": "run-1"}))["id"]
     activity = str(uuid.uuid4())
     ok(client.put(f"{P}/activities/{activity}", json={"performed_on": DAY, "kind": "other", "title": MARK, "notes": MARK}))
+    ok(client.put(f"{P}/stretching/plan", json={"goal": "toe_touch", "days": [1], "started_on": DAY}))
+    ok(client.put(f"{P}/stretching/checks/toe_touch/{DAY}", json={"cm": 14}))
     planned = ok(client.post(f"{P}/planned", json={"planned_on": "2026-12-28", "kind": "gym", "title": MARK, "routine_id": routine}))["id"]
     ok(client.post(f"{P}/planned", json={"planned_on": "2026-12-29", "kind": "run", "title": MARK, "source": "klift",
                                          "steps": [{"block": 1, "kind": "work", "distance_m": 1000}]}))
@@ -58,7 +60,7 @@ def fill(client) -> dict:
     imported = ok(client.post(f"{P}/import/lifts.csv?create_missing=true", headers=CSV,
                               content=f"date,exercise,weight_kg,reps\n2026-11-01,{MARK} imported,50,5\n"))["import_id"]
     return {"exercise_id": ex, "wod_id": wod, "session_id": ses, "entry_id": entry, "result_id": result, "routine_id": routine,
-            "run_id": run, "activity_id": activity, "planned_id": planned, "import_id": imported, "measured_on": DAY}
+            "run_id": run, "activity_id": activity, "planned_id": planned, "import_id": imported, "measured_on": DAY, "goal": "toe_touch"}
 
 
 def cases(a: dict, mine: int) -> dict[tuple[str, str], list]:
@@ -92,6 +94,8 @@ def cases(a: dict, mine: int) -> dict[tuple[str, str], list]:
         ("POST", "/wods"): [{"name": "Bob wod", "score_type": "reps"}],
         ("PUT", "/bodyweight/{measured_on}"): [{"weight_kg": 60}],
         ("PUT", "/settings"): [{"rest_s": 1}],
+        ("PUT", "/stretching/plan"): [{"goal": "middle_split", "days": [2], "started_on": DAY}],
+        ("PUT", "/stretching/checks/{goal}/{measured_on}"): [{"cm": 3}],
         ("PUT", "/consent"): [AGREE],
         ("PUT", "/profile"): [{"level": "runs", "runs_per_week": 2}],
         ("PUT", "/gym-week"): [{"days": [{"weekday": 1, "starts_on": DAY}]}, {"days": [{"weekday": 1, "starts_on": DAY, "routine_id": a["routine_id"]}]},
@@ -162,7 +166,7 @@ def test_postgres_knows_who_asks_and_forgets_it_at_the_end():
 @pytest.mark.parametrize("method,path", [r for r in routes() if r[1] != "/config"])
 def test_every_route_needs_a_token(client, monkeypatch, method, path):
     monkeypatch.setattr(auth, "settings", replace(auth.settings, auth_mode="oidc"))
-    ids = {"measured_on": DAY, "exercise_id": "1", "wod_id": "1"}
+    ids = {"measured_on": DAY, "exercise_id": "1", "wod_id": "1", "goal": "toe_touch"}
     url = P + re.sub(r"\{(\w+)\}", lambda m: ids.get(m[1]) or str(uuid.uuid4()), path)
     assert client.request(method, url, json={}).status_code == 401
 
