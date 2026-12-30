@@ -112,15 +112,9 @@ nav.tabs a[aria-current=page]{color:var(--bg)}
 .cap{margin:2px 0 8px;text-align:center;color:#b4bac4;font-size:14px;min-height:21px}
 /* typing with the page moved a little: a plain strip, not half a logo under the phone's clock */
 .short.cut:has(input:focus,textarea:focus,select:focus) header .wrap{visibility:hidden}
-/* the lift itself: start and end pose on top of each other, shown in turn (moves.js) */
+/* the lift itself (moves.js) */
 .move{display:grid;width:100%;height:clamp(120px,22vh,190px);padding:0;border:0;background:none;border-radius:10px}
-.move svg{grid-area:1/1;display:block;width:100%;height:100%;min-height:0}
-.move svg:first-child{opacity:0;animation:pose-a 2.4s infinite}
-.move svg:last-child{animation:pose-b 2.4s infinite}
-.move.still svg{animation-play-state:paused}
-.move svg.fig{opacity:1;animation:none}
-@keyframes pose-a{0%,46%{opacity:1}48%,92%{opacity:0}94%,100%{opacity:1}}
-@keyframes pose-b{0%,43%{opacity:0}47%,93%{opacity:1}97%,100%{opacity:0}}
+.move svg{display:block;width:100%;height:100%;min-height:0}
 #v-settings .mute a{color:inherit}
 .capline{display:flex;align-items:center;gap:12px}.capline .cap{flex:1}
 .capline:has(.pic:not([hidden])) .cap{text-align:left}

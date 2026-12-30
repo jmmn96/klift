@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-22
-- **Related:** [#41](https://github.com/jmmn96/klift/issues/41), [0009](0009-public-repo-all-rights-reserved.md) (public repository, all rights reserved)
+- **Related:** [#41](https://github.com/jmmn96/klift/issues/41), [0009](0009-public-repo-all-rights-reserved.md) (public repository, all rights reserved), changed by [0071](0071-one-drawing-style-for-every-exercise.md): every exercise is drawn by Klift
 
 ## Context
 

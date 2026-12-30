@@ -1,6 +1,6 @@
 # 0031. On the iPhone, log one set at a time and start from the body
 
-- **Status:** Accepted
+- **Status:** Accepted; for the iPhone app changed by [0069](0069-iphone-the-session-is-one-list-and-lifts-are-sent-later.md)
 - **Date:** 2026-12-22
 - **Related:** [klift-ios #11](https://github.com/jmmn96/klift-ios/issues/11), ADR 0014 (muscles), ADR 0021 (suggested
   sets), ADR 0028 (first screen), ADR 0029

@@ -89,13 +89,13 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   `klift.behind` (localStorage) = the copy misses a saved change: the next start waits for the fresh log.
 - 0024: routines have their own tables (`routines` → `routine_items` → `routine_sets`), never sessions or lifts. Start copies
   one into `klift.plan`; sessions don't point to it. No weight = the weight from last time. An exercise in a routine can't be deleted.
-- 0025: moving drawings of lifts are two poses in `web/moves/NNNN.svg` (from Everkinetic, CC BY-SA 4.0: keep the credit
-  in Settings and `LICENSE.txt`). `web/moves.js` maps built-in names to files; add a lift only after looking at the
-  drawing. Dumbbell lifts show it; barbell lifts open on the bar with a Bar/Movement switch; no drawing = no picture.
+- 0025: barbell lifts open on the loaded bar with a Bar/Movement switch; no drawing = no picture. The Everkinetic drawings are
+  gone (0071).
 - 0026: the iPhone app is SwiftUI in its own repo, `klift-ios`; the web app stays. Same Cognito client, returning to
   `klift://auth`. Installed apps lag behind deploys, so `/api/v1` changes only add things.
-- 0027: Klift draws the lifts without a free drawing itself: the Olympic lifts and their variations, and the other barbell,
-  dumbbell and kettlebell lifts in `DRAWN` (`web/moves.js`): `web/lifter.js` (a jointed figure and key positions in cm and degrees), loaded only when shown. The owner checked every position except the last 30 lifts (#74, #76): show a change before it merges.
+- 0027 and 0071: Klift draws every built-in exercise itself, with a jointed figure and key positions in cm and degrees, loaded only when
+  shown. `web/moves.js` maps the names: `DRAWN` (`web/lifter.js`), `WEIGHTS` (`web/weights.js`) and `GYM` (`web/gym.js`). The owner checks a
+  position by eye: show a change before it merges. Not checked yet: the last 30 lifts of #74 and #76.
 - 0028: the Train tab opens `#train` (first screen), also while a session is open; `#session` is the open session, reached
   with Continue and when the app opens. Exercises tab = look only: `#exercises`, `#exercises/<id>`. The bar is full at five tabs.
 - 0029: the iPhone app does everything the web app does, by the same rules. A changed rule (records, sets, plates, muscles,

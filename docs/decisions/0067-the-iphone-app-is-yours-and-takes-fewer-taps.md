@@ -1,6 +1,6 @@
 # 0067. The iPhone app looks like yours, and a session takes fewer taps
 
-- **Status:** Accepted
+- **Status:** Accepted; logging a session changed by [0069](0069-iphone-the-session-is-one-list-and-lifts-are-sent-later.md)
 - **Date:** 2026-12-30
 - **Related:** klift-ios [#114](https://github.com/jmmn96/klift-ios/issues/114), [#115](https://github.com/jmmn96/klift-ios/issues/115),
   [#116](https://github.com/jmmn96/klift-ios/issues/116), [#117](https://github.com/jmmn96/klift-ios/issues/117), [#118](https://github.com/jmmn96/klift-ios/issues/118),
