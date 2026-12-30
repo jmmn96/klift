@@ -35,7 +35,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0028](0028-train-first-screen-and-exercises-tab.md) | The Train tab always opens the first screen, with Continue for an open session; exercises get their own tab | Accepted; for the iPhone app changed by 0037 | 2026-12-22 |
 | [0029](0029-iphone-app-does-what-the-web-app-does.md) | The iPhone app does everything the web app does, by the same rules, in native screens | Accepted | 2026-12-22 |
 | [0030](0030-iphone-rest-timer-and-lock-screen-logging.md) | On the iPhone, alert at the end of a rest with a local notification, and log sets from a Live Activity; saving needs Face ID | Accepted | 2026-12-22 |
-| [0031](0031-iphone-log-one-set-at-a-time-start-from-the-body.md) | On the iPhone, log one set at a time on a full screen, and start from the muscles that are due | Accepted; for the iPhone app changed by 0037 | 2026-12-22 |
+| [0031](0031-iphone-log-one-set-at-a-time-start-from-the-body.md) | On the iPhone, log one set at a time on a full screen, and start from the muscles that are due | Accepted; for the iPhone app changed by 0037 and 0069 | 2026-12-22 |
 | [0032](0032-iphone-drawings-from-the-web-app-and-a-copy-of-the-log.md) | On the iPhone, show the web app's own drawings in a web view, and keep a protected copy of the log | Accepted | 2026-12-22 |
 | [0033](0033-hybrid-training-runs-schedule-and-a-rule-planner.md) | Log runs, keep a schedule, and plan runs around the gym by fixed rules the user accepts; no AI | Accepted; weekly ceiling added by 0034, paces and a slower long run by 0035; the four-week average replaced by 0036 | 2026-12-23 |
 | [0034](0034-weekly-ceiling-for-planned-running.md) | Give planned running a weekly ceiling by goal and number of runs; who runs more stays there | Accepted | 2026-12-23 |
@@ -46,7 +46,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0039](0039-row-level-security.md) | Keep each user's rows apart in Postgres too, with row-level security; a test calls every route as another user | Accepted | 2026-12-23 |
 | [0040](0040-ceiling-per-account.md) | Give each account a ceiling on what it can store, far above real use; names in any script | Accepted | 2026-12-23 |
 | [0041](0041-export-everything-delete-everything.md) | Let users export everything as one JSON file, and delete everything but the sign-in | Accepted | 2026-12-23 |
-| [0042](0042-iphone-finish-and-delete-at-once-ask-about-a-forgotten-session.md) | On the iPhone, finish and delete a session at once and send it later, and ask about a session with nothing new for 3 hours | Accepted | 2026-12-23 |
+| [0042](0042-iphone-finish-and-delete-at-once-ask-about-a-forgotten-session.md) | On the iPhone, finish and delete a session at once and send it later, and ask about a session with nothing new for 3 hours | Accepted; lifts too by 0069 | 2026-12-23 |
 | [0043](0043-privacy-notice-and-consent-before-storing.md) | Ask for age (16), country (UK, Spain) and consent before anything is stored; the API checks it | Accepted | 2026-12-24 |
 | [0044](0044-iphone-progress-shows-real-records-and-work-next-to-them.md) | On the iPhone, show how a real record moved in ten weeks, and the work (weight × reps) next to it on the lift's own screen | Accepted | 2026-12-24 |
 | [0045](0045-cloudwatch-and-a-request-log-no-prometheus-server.md) | Watch Klift with CloudWatch, PromQL and one log line per request; no Prometheus server | Proposed | 2026-12-24 |
@@ -71,8 +71,9 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0064](0064-hard-runs-away-from-leg-days-and-legs-before-an-easy-run.md) | Plan hard runs away from leg days; on a day with an easy run the legs come first |
 | [0065](0065-heavy-legs-and-weights-from-about-as-many-reps.md) | A heavy leg routine for people who run; a plan takes its weights from a session with about as many reps |
 | [0066](0066-iphone-remember-the-apple-health-choice-after-a-sign-out.md) | On the iPhone, the choice about Apple Health is kept after a sign-out, for the same person only; where it was never answered, Today asks once |
-| [0067](0067-the-iphone-app-is-yours-and-takes-fewer-taps.md) | On the iPhone, Today is a platform with a lifter in your colour; Start opens the first set, and a record shows in the rest; first-day questions, a month to look back on, widgets and app icons |
+| [0067](0067-the-iphone-app-is-yours-and-takes-fewer-taps.md) | On the iPhone, Today is a platform with a lifter in your colour; Start opens the first set, and a record shows in the rest; first-day questions, a month to look back on, widgets and app icons | Accepted; logging a session changed by 0069 
 | [0068](0068-stretching-towards-a-goal-you-measure.md) | Stretch towards a goal you measure in cm: the measurement chooses the stretches, how it felt chooses the seconds; not a trained day, and after lifting |
+| [0069](0069-iphone-the-session-is-one-list-and-lifts-are-sent-later.md) | On the iPhone, an open session is one list of lifts and sets, and lifts are sent later, so saving never waits | Accepted | 2026-12-30 |
 | [0071](0071-one-drawing-style-for-every-exercise.md) | Draw every exercise with Klift's own figure: one smooth movement, step-ups and walking lunges whole; the Everkinetic pictures are not shown any more | Proposed | 2026-12-30 |
 
 ## When to write one
