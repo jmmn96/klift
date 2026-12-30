@@ -4,7 +4,7 @@
 - **Date:** 2026-12-30
 - **Related:** [klift-ios #125](https://github.com/jmmn96/klift-ios/issues/125). Changes [0031](0031-iphone-log-one-set-at-a-time-start-from-the-body.md)
   (one set fills the screen) and [0067](0067-the-iphone-app-is-yours-and-takes-fewer-taps.md) (Start opens the first set, one button after the last one).
-  Extends [0042](0042-iphone-finish-and-delete-at-once-ask-about-a-forgotten-session.md) (send later) to lifts. Builds on
+  Changed by [0072](0072-choose-the-view-of-a-session.md): the list is one of two views. Extends [0042](0042-iphone-finish-and-delete-at-once-ask-about-a-forgotten-session.md) (send later) to lifts. Builds on
   [0023](0023-copy-of-the-log-on-the-device.md) (the database sleeps)
 
 ## Context
