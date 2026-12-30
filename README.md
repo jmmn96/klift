@@ -117,7 +117,7 @@ open a connection. A CloudWatch alarm emails you if the database has not paused 
 |---|---|
 | `app/` | FastAPI API, auth, migration runner, exercise and WOD catalogue, Lambda handlers |
 | `migrations/` | SQL schema (source of truth), applied in order and recorded in `schema_migrations` |
-| `web/` | Front end: plain HTML/CSS/JS modules, PWA manifest and icons. `web/fonts/` holds Barlow Condensed under its own licence (SIL OFL, `OFL.txt`); `web/moves/` holds the moving drawings of lifts under CC BY-SA 4.0 (`LICENSE.txt`) |
+| `web/` | Front end: plain HTML/CSS/JS modules, PWA manifest and icons. `web/fonts/` holds Barlow Condensed under its own licence (SIL OFL, `OFL.txt`); `web/moves/` holds two-pose drawings under CC BY-SA 4.0 (`LICENSE.txt`) that are not shown any more (ADR 0071) |
 | `tests/` | pytest suite against real PostgreSQL |
 | `docs/decisions/` | Decision records (ADRs): why the app is built this way |
 | `CLAUDE.md`, `.claude/` | Context and an ADR reminder hook for Claude Code |
