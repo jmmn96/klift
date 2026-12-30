@@ -6,7 +6,7 @@
 
 ## Context
 
-42 built-in exercises still showed two poses by Everkinetic that fade into each other (39 files).
+42 built-in exercises still showed two poses by Everkinetic that fade into each other (38 drawings).
 All others are one jointed figure that moves. Side by side they looked like two apps, and two poses
 can't show a step-up or a walking lunge.
 
@@ -36,5 +36,5 @@ EZ bar and the narrow grip lie across.
 
 - One style, and no drawing is downloaded on its own: `weights.js` is loaded once, with `gym.js`.
 - The files in `web/moves/`, their licence file, the credit in Settings and the lines in `README.md`
-  are not used any more. They stay until the owner removes them.
+  and `LICENSE` are removed: the owner asked for it on 2026-12-30.
 - The positions have not been checked by the owner (0027 asks for that): show them before the merge.

@@ -7,7 +7,6 @@ from app.catalogue import EXERCISES
 WEB = Path(__file__).parent.parent / "web"
 LIST = (WEB / "moves.js").read_text()
 DRAWN, WEIGHTS, GYM = (dict(re.findall(r"'([^']+)': '([a-z]+)'", LIST.split(f"export const {part} = {{")[1].split("};")[0])) for part in ("DRAWN", "WEIGHTS", "GYM"))
-OLD = {p.stem: p.read_text() for p in (WEB / "moves").glob("*.svg")}  # ADR 0025: not shown any more
 
 
 def lifts_in(file):
@@ -85,12 +84,6 @@ def test_exercises_without_a_bar_that_klift_draws_itself():
 def test_every_built_in_exercise_has_a_drawing():
     """A new exercise needs one: key positions in lifter.js, weights.js or gym.js."""
     assert {e["name"] for e in EXERCISES} - set(DRAWN) - set(WEIGHTS) - set(GYM) == set()
-
-
-def test_the_old_drawings_keep_their_credit():
-    """The files of ADR 0025 are still in the repo, so their licence still holds."""
-    for name, svg in OLD.items():
-        assert "Everkinetic" in svg and "CC BY-SA 4.0" in svg, name
 
 
 def test_drawings_are_served_by_klift(client):
