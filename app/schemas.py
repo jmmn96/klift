@@ -492,7 +492,58 @@ class RaceList(BaseModel):
     series: list[RaceSeries]
 
 
-ActivityKind = Literal["hyrox", "pilates", "yoga", "cycling", "swimming", "other"]
+ActivityKind = Literal["hyrox", "pilates", "yoga", "cycling", "swimming", "other", "stretching"]
+# for a day of the week in the profile: the planner doesn't look at stretching, so it isn't one of them
+OtherDayKind = Literal["hyrox", "pilates", "yoga", "cycling", "swimming", "other"]
+
+
+# --- Stretching (ADR 0068) --------------------------------------------------------------
+StretchGoal = Literal["toe_touch", "front_split", "middle_split"]
+Cm = Annotated[float, Field(ge=0, le=150), AfterValidator(lambda v: round(v, 1))]
+
+
+class StretchDone(BaseModel):
+    """What was done in a stretching session."""
+    goal: StretchGoal | None = None                      # null: a session without a goal
+    stage: int | None = Field(None, ge=1, le=3)
+    hold_s: int = Field(ge=10, le=120)
+    feel: Literal["easy", "good", "too_much"] | None = None   # null: stopped early, or not said
+
+
+class StretchPlanIn(BaseModel):
+    goal: StretchGoal
+    days: list[Weekday] = Field(min_length=1, max_length=7)
+    started_on: date
+
+    @field_validator("days")
+    @classmethod
+    def _once_each(cls, v: list[int]) -> list[int]:
+        return sorted(set(v))
+
+
+class StretchPlanOut(_Out):
+    goal: str
+    days: list[int]
+    started_on: date
+
+
+class StretchCheckIn(BaseModel):
+    cm: Cm | None = None
+    left_cm: Cm | None = None
+    right_cm: Cm | None = None
+
+
+class StretchCheckOut(_Out):
+    goal: str
+    measured_on: date
+    cm: float | None
+    left_cm: float | None
+    right_cm: float | None
+
+
+class StretchingOut(BaseModel):
+    plan: StretchPlanOut | None
+    checks: list[StretchCheckOut]        # oldest first
 
 
 class ActivityIn(BaseModel):
@@ -503,12 +554,15 @@ class ActivityIn(BaseModel):
     duration_s: int | None = Field(None, ge=1, le=259_200)
     rpe: float | None = Field(None, ge=1, le=10)
     notes: str = Field("", max_length=2000)
+    stretch: StretchDone | None = None   # null in a PUT: it stays while the kind is stretching, as from an older app (ADR 0068)
 
     @model_validator(mode="after")
     def _has_a_name(self):
         self.title, self.notes = " ".join(self.title.split()), self.notes.strip()
         if self.kind == "other" and not self.title:
             raise ValueError("something else needs a name")
+        if self.stretch and self.kind != "stretching":
+            raise ValueError("only stretching has holds")
         return self
 
 
@@ -520,6 +574,7 @@ class ActivityOut(_Out):
     duration_s: int | None
     rpe: float | None
     notes: str
+    stretch: StretchDone | None
     created_at: datetime
     updated_at: datetime
 
@@ -527,7 +582,7 @@ class ActivityOut(_Out):
 class OtherDay(BaseModel):
     """An activity on a day of the week, for the planner."""
     day: Weekday
-    kind: ActivityKind
+    kind: OtherDayKind
     title: str = Field("", max_length=120)
     tired_legs: bool = False         # asked for cycling and something else. For the others Klift knows it
 
@@ -592,8 +647,8 @@ class PlannedIn(_WithPace):
             raise ValueError("only a run has a distance, a time, a pace or steps")
         if self.kind != "gym" and self.routine_id:
             raise ValueError("only a gym day has a routine")
-        if self.kind not in ("gym", "crossfit") and self.weekly_on:
-            raise ValueError("only gym and CrossFit days repeat every week")
+        if self.kind == "run" and self.weekly_on:          # "other" is a stretching day (ADR 0068)
+            raise ValueError("a run doesn't repeat every week")
         return self
 
 

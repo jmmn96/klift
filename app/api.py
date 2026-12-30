@@ -20,13 +20,13 @@ from .catalogue import slugify
 from .config import settings
 from .db import get_session
 from .models import (Activity, Bodyweight, Exercise, ExerciseRest, GymDay, LiftEntry, LiftSet, PlannedRunStep, PlannedWorkout, Routine, RoutineItem,
-                     RoutineSet, Run, TrainingProfile, TrainingSession, UserSettings, Wod, WodResult)
+                     RoutineSet, Run, StretchCheck, StretchPlan, TrainingProfile, TrainingSession, UserSettings, Wod, WodResult)
 from .muscles import LEGS
 from .schemas import (ActivityIn, ActivityOut, Bests, BodyweightIn, BodyweightOut, ConsentIn, ConsentOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, GoalCheck, GymDayOut, GymWeekIn, GymWeekOut, ImportIssue,
                       ImportReport, Me, MusclesIn, PaceRange, PlannedBatch, PlannedIn, PlannedOut, ProfileIn, ProfileOut, RaceCity, RaceList, RaceOut, RaceSeries, Records, RepMax,
                       RestIn, RestOut, RoutineIn, RoutineOut, RunCreate, RunIn, RunOut, SessionCreate, SessionDetail, SessionIn,
                       SessionOut, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
-                      WodResultOut, SeriesRace)
+                      WodResultOut, SeriesRace, StretchCheckIn, StretchCheckOut, StretchGoal, StretchingOut, StretchPlanIn, StretchPlanOut)
 
 router = APIRouter(prefix="/api/v1")
 Me_ = Annotated[User, Depends(current_user)]
@@ -177,6 +177,7 @@ def bootstrap(db: Db, user: Me_):
         "activities": list_activities(db, user, from_=since),
         "planned": list_planned(db, user, from_=date.today() - timedelta(days=60)),
         "gym_week": _gym_week(db, user),
+        "stretching": _stretching(db, user),
     }
 
 
@@ -808,7 +809,8 @@ def put_activity(activity_id: uuid.UUID, body: ActivityIn, db: Db, user: Me_):
         a = Activity(id=activity_id, user_id=user.id)
         db.add(a)
     for field, value in body.model_dump().items():
-        setattr(a, field, value)
+        if field != "stretch" or value is not None or body.kind != "stretching":   # an older app doesn't know it: it stays
+            setattr(a, field, value)
     a.updated_at = _now()
     try:
         db.commit()
@@ -829,6 +831,73 @@ def delete_activity(activity_id: uuid.UUID, db: Db, user: Me_):
     return Response(status_code=204)
 
 
+# --- stretching (ADR 0068) ------------------------------------------------------------------
+def _stretching(db: Session, user: User) -> StretchingOut:
+    plan = db.get(StretchPlan, user.id)
+    checks = db.scalars(select(StretchCheck).where(StretchCheck.user_id == user.id).order_by(StretchCheck.measured_on, StretchCheck.goal))
+    return StretchingOut(plan=StretchPlanOut.model_validate(plan) if plan else None, checks=[StretchCheckOut.model_validate(c) for c in checks])
+
+
+def _commit(db: Session) -> None:
+    try:
+        db.commit()
+    except IntegrityError:                                    # two devices at the same moment
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Try again") from None
+
+
+@router.put("/stretching/plan", response_model=StretchPlanOut)
+def put_stretch_plan(body: StretchPlanIn, db: Db, user: Me_):
+    row = db.get(StretchPlan, user.id)
+    if row is None:
+        row = StretchPlan(user_id=user.id)
+        db.add(row)
+    for field, value in body.model_dump().items():
+        setattr(row, field, value)
+    row.updated_at = _now()
+    _commit(db)
+    return row
+
+
+@router.delete("/stretching/plan", status_code=204)
+def delete_stretch_plan(db: Db, user: Me_):
+    """What was measured stays."""
+    row = db.get(StretchPlan, user.id)
+    if row is None:
+        raise _404("Stretching plan")
+    db.delete(row)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.put("/stretching/checks/{goal}/{measured_on}", response_model=StretchCheckOut)
+def put_stretch_check(goal: StretchGoal, measured_on: date, body: StretchCheckIn, db: Db, user: Me_):
+    """Makes it or replaces that day's."""
+    sides = body.left_cm is not None or body.right_cm is not None
+    if goal == "front_split" and (body.cm is not None or not sides):
+        raise HTTPException(422, "The front split needs the left side, the right side or both, and nothing else")
+    if goal != "front_split" and (body.cm is None or sides):
+        raise HTTPException(422, "This goal needs one number of cm, without sides")
+    row = db.get(StretchCheck, (user.id, goal, measured_on))
+    if row is None:
+        limits.make_room(db, user.id, StretchCheck)
+        row = StretchCheck(user_id=user.id, goal=goal, measured_on=measured_on)
+        db.add(row)
+    row.cm, row.left_cm, row.right_cm = body.cm, body.left_cm, body.right_cm
+    _commit(db)
+    return row
+
+
+@router.delete("/stretching/checks/{goal}/{measured_on}", status_code=204)
+def delete_stretch_check(goal: StretchGoal, measured_on: date, db: Db, user: Me_):
+    row = db.get(StretchCheck, (user.id, goal, measured_on))
+    if row is None:
+        raise _404("Measurement")
+    db.delete(row)
+    db.commit()
+    return Response(status_code=204)
+
+
 def _get_planned(db: Session, user: User, planned_id: uuid.UUID) -> PlannedWorkout:
     p = db.scalar(select(PlannedWorkout).where(PlannedWorkout.id == planned_id, PlannedWorkout.user_id == user.id))
     if not p:
@@ -839,9 +908,10 @@ def _get_planned(db: Session, user: User, planned_id: uuid.UUID) -> PlannedWorko
 def _apply_planned(db: Session, user: User, p: PlannedWorkout, body: PlannedIn) -> None:
     if body.routine_id is not None:
         _get_routine(db, user, body.routine_id)
+    keeps = body.kind in ("gym", "crossfit") or body.kind == p.kind == "other"    # "other" is a stretching day (ADR 0068), but not a gym day that became yoga
     for field, value in body.model_dump(exclude={"steps", "weekly_on"}).items():
         setattr(p, field, value)
-    if body.weekly_on or body.kind not in ("gym", "crossfit"):   # else it stays: an older app doesn't know it (ADR 0056)
+    if body.weekly_on or not keeps:                           # else it stays: an older app doesn't know it (ADR 0056)
         p.weekly_on = body.weekly_on
     p.title, p.notes = " ".join(body.title.split()), body.notes.strip()
     p.steps = [PlannedRunStep(position=i, **s.model_dump()) for i, s in enumerate(body.steps, 1)]
@@ -951,7 +1021,7 @@ def update_planned(planned_id: uuid.UUID, body: PlannedIn, db: Db, user: Me_):
     p = _get_planned(db, user, planned_id)
     _apply_planned(db, user, p, body)
     p.updated_at = _now()
-    db.commit()
+    _commit(db)                                               # the kind changed, and that date of the weekly plan has a row of it already
     db.refresh(p)
     return p
 

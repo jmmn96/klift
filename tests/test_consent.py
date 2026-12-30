@@ -11,7 +11,7 @@ from app import api, consent
 from app.config import Settings, settings
 
 ROOT = Path(__file__).parent.parent
-IDS = {"exercise_id": 1, "wod_id": 1, "measured_on": "2026-12-01",
+IDS = {"exercise_id": 1, "wod_id": 1, "measured_on": "2026-12-01", "goal": "toe_touch",
        **{k: "00000000-0000-4000-8000-000000000000" for k in ("session_id", "entry_id", "result_id", "routine_id", "run_id", "activity_id", "planned_id")}}
 
 

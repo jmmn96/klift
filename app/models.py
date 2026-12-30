@@ -229,8 +229,31 @@ class Activity(Base):
     duration_s: Mapped[int | None] = mapped_column(Integer)
     rpe: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
     notes: Mapped[str] = mapped_column(Text, default="")
+    stretch: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))   # schemas.StretchDone, only for stretching (ADR 0068)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class StretchPlan(Base):
+    """The stretching goal and its weekdays (ADR 0068). One per account."""
+    __tablename__ = "stretch_plans"
+    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    goal: Mapped[str] = mapped_column(Text)
+    days: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger))   # 1 = Monday
+    started_on: Mapped[date] = mapped_column(Date)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class StretchCheck(Base):
+    """How many cm there were still to go on a day (ADR 0068). It stays when the plan is deleted."""
+    __tablename__ = "stretch_checks"
+    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    goal: Mapped[str] = mapped_column(Text, primary_key=True)
+    measured_on: Mapped[date] = mapped_column(Date, primary_key=True)
+    cm: Mapped[Decimal | None] = mapped_column(Numeric(4, 1))
+    left_cm: Mapped[Decimal | None] = mapped_column(Numeric(4, 1))     # the front split has a side each
+    right_cm: Mapped[Decimal | None] = mapped_column(Numeric(4, 1))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class PlannedWorkout(Base):

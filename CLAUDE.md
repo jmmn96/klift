@@ -175,6 +175,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   after, the long run a little, easy runs not. iPhone: legs come before an easy run on the same day; a long or hard run stays first.
 - 0065: "Heavy legs" in `app/routine_groups.py`: 5 reps with 2 left, never for someone new. iPhone only: a plan takes its numbers from the last session (six weeks) with about as many reps, and 7 reps or fewer never
   get the weight of a much lighter set: it stays empty.
+- 0068: stretching: `stretch_plans` (one goal and its weekdays), `stretch_checks` (cm that the user measured; left and right apart for the front split) and `activities.stretch` for a session. The rules, the stretches and the drawings
+  are in `klift-ios` (`Stretching.swift`). It is never a trained day, and `other_days` doesn't know the kind: the run planner doesn't look at it.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
