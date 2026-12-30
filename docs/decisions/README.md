@@ -73,6 +73,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0066](0066-iphone-remember-the-apple-health-choice-after-a-sign-out.md) | On the iPhone, the choice about Apple Health is kept after a sign-out, for the same person only; where it was never answered, Today asks once |
 | [0067](0067-the-iphone-app-is-yours-and-takes-fewer-taps.md) | On the iPhone, Today is a platform with a lifter in your colour; Start opens the first set, and a record shows in the rest; first-day questions, a month to look back on, widgets and app icons |
 | [0068](0068-stretching-towards-a-goal-you-measure.md) | Stretch towards a goal you measure in cm: the measurement chooses the stretches, how it felt chooses the seconds; not a trained day, and after lifting |
+| [0070](0070-iphone-other-workouts-from-apple-health.md) | On the iPhone, other workouts from Apple Health come in as activities, only after a yes of their own; once each, and not next to a session logged in Klift |
 
 ## When to write one
 
