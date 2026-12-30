@@ -76,7 +76,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0069](0069-iphone-the-session-is-one-list-and-lifts-are-sent-later.md) | On the iPhone, an open session is one list of lifts and sets, and lifts are sent later, so saving never waits | Accepted | 2026-12-30 |
 | [0070](0070-iphone-other-workouts-from-apple-health.md) | On the iPhone, other workouts from Apple Health come in as activities, only after a yes of their own; once each, and not next to a session logged in Klift |
 | [0071](0071-one-drawing-style-for-every-exercise.md) | Draw every exercise with Klift's own figure: one smooth movement, step-ups and walking lunges whole; the Everkinetic pictures are not shown any more | Accepted | 2026-12-30 |
-| [0072](0072-choose-the-view-of-a-session.md) | On the iPhone, you choose how an open session looks: the whole list or one set at a time; both save the same way | Proposed | 2026-12-30 |
+| [0072](0072-choose-the-view-of-a-session.md) | On the iPhone, you choose how an open session looks: the whole list or one set at a time; both save the same way | Accepted | 2026-12-30 |
 
 ## When to write one
 

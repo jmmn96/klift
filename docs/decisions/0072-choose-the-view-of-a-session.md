@@ -1,6 +1,6 @@
 # 0072. On the iPhone, you choose how an open session looks
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-30
 - **Related:** [klift-ios #132](https://github.com/jmmn96/klift-ios/issues/132). Changes [0069](0069-iphone-the-session-is-one-list-and-lifts-are-sent-later.md)
   (one list is the only view). Brings back the screen of [0031](0031-iphone-log-one-set-at-a-time-start-from-the-body.md)
