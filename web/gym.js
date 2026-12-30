@@ -4,7 +4,7 @@
 // The owner accepted these 55 without checking them first (#134). Do not change one without showing it.
 import { D, FAR, INK, LEN, SHOE, SKIN, SUIT, add, footAt, kneeOf, lift, limb, n1, part, place, show } from './lifter.js';
 
-const UPPER = 28, FORE = 29;  // upper arm and forearm
+export const UPPER = 28, FORE = 29;  // upper arm and forearm
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const angle = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]) / D;
 // a foot in the air, or against something: the toes point to the angle a
@@ -35,19 +35,19 @@ export function solve(p) {
   return { ball: near.ball, ank: near.ank, knee: near.knee, near, far, hip, top, sho, elb, hand, bar: hand, off };
 }
 /** Key positions. Each one says only what changes: [seconds, changes, seconds it stands still, name]. */
-const seq = (first, ...rest) => { let k = { lie: 1, head: 0, shrug: 0, side: 1, flex: 1, short: 1, torso: 90, name: '', ...first, at: 0, hold: first.hold || .4 }; const keys = [k]; for (const [dt, change, hold, name = ''] of rest) { k = { ...k, ...change, name, hold, at: k.at + dt }; keys.push(k); } return keys; };
-const gym = (keys, still, box, props = {}) => lift(keys, still, box, { joints: solve, ...props });
+export const seq = (first, ...rest) => { let k = { lie: 1, head: 0, shrug: 0, side: 1, flex: 1, short: 1, torso: 90, name: '', ...first, at: 0, hold: first.hold || .4 }; const keys = [k]; for (const [dt, change, hold, name = ''] of rest) { k = { ...k, ...change, name, hold, at: k.at + dt }; keys.push(k); } return keys; };
+export const gym = (keys, still, box, props = {}) => lift(keys, still, box, { joints: solve, ...props });
 
 // ---- what stands in the gym ----------------------------------------------------------------------------------------
-const STEEL = '#b9c0ca', RED = '#d7261e', DARK = '#4a525f', EDGE = '#6b7482', PAD = '#566070';
-const xy = p => `${n1(p[0])} ${n1(-p[1])}`, way = P => 'M' + P.map(xy).join('L');
-const rod = (P, w = 3, c = STEEL) => `<path d="${way(P)}" fill="none" stroke="${INK}" stroke-width="${w + 2.4}" stroke-linecap="round" stroke-linejoin="round"/><path d="${way(P)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-const wire = (P, c = STEEL, w = 1.6) => `<path d="${way(P)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"/>`;
-const block = (x, top, w, h, fill = DARK) => `<rect x="${n1(x)}" y="${n1(-top)}" width="${n1(w)}" height="${n1(h)}" rx="2" fill="${fill}" stroke="${EDGE}" stroke-width="1.5"/>`;
+export const STEEL = '#b9c0ca', RED = '#d7261e', DARK = '#4a525f', EDGE = '#6b7482', PAD = '#566070';
+export const xy = p => `${n1(p[0])} ${n1(-p[1])}`, way = P => 'M' + P.map(xy).join('L');
+export const rod = (P, w = 3, c = STEEL) => `<path d="${way(P)}" fill="none" stroke="${INK}" stroke-width="${w + 2.4}" stroke-linecap="round" stroke-linejoin="round"/><path d="${way(P)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+export const wire = (P, c = STEEL, w = 1.6) => `<path d="${way(P)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"/>`;
+export const block = (x, top, w, h, fill = DARK) => `<rect x="${n1(x)}" y="${n1(-top)}" width="${n1(w)}" height="${n1(h)}" rx="2" fill="${fill}" stroke="${EDGE}" stroke-width="1.5"/>`;
 // a cushion or a plate with its middle at c, turned to the angle a
-const slab = (c, a, long, thick, fill = PAD) => `<rect x="${n1(-long / 2)}" y="${n1(-thick / 2)}" width="${n1(long)}" height="${n1(thick)}" rx="${n1(Math.min(3, thick / 2))}" transform="translate(${xy(c)}) rotate(${n1(-a)})" fill="${fill}" stroke="${INK}" stroke-width="1.6"/>`;
-const dot = (c, r, fill = STEEL) => `<circle cx="${n1(c[0])}" cy="${n1(-c[1])}" r="${r}" fill="${fill}" stroke="${INK}" stroke-width="1.6"/>`;
-const disc = (c, r = 21.3) => `<circle cx="${n1(c[0])}" cy="${n1(-c[1])}" r="${r}" fill="${RED}" fill-opacity=".2" stroke="${RED}" stroke-width="2.4"/><circle cx="${n1(c[0])}" cy="${n1(-c[1])}" r="${n1(r / 3)}" fill="none" stroke="${RED}" stroke-width="1.6"/>` + dot(c, 3);
+export const slab = (c, a, long, thick, fill = PAD) => `<rect x="${n1(-long / 2)}" y="${n1(-thick / 2)}" width="${n1(long)}" height="${n1(thick)}" rx="${n1(Math.min(3, thick / 2))}" transform="translate(${xy(c)}) rotate(${n1(-a)})" fill="${fill}" stroke="${INK}" stroke-width="1.6"/>`;
+export const dot = (c, r, fill = STEEL) => `<circle cx="${n1(c[0])}" cy="${n1(-c[1])}" r="${r}" fill="${fill}" stroke="${INK}" stroke-width="1.6"/>`;
+export const disc = (c, r = 21.3) => `<circle cx="${n1(c[0])}" cy="${n1(-c[1])}" r="${r}" fill="${RED}" fill-opacity=".2" stroke="${RED}" stroke-width="2.4"/><circle cx="${n1(c[0])}" cy="${n1(-c[1])}" r="${n1(r / 3)}" fill="none" stroke="${RED}" stroke-width="1.6"/>` + dot(c, 3);
 const pulley = c => dot(c, 5.5, EDGE) + dot(c, 1.8);
 // a weight stack: the red plates go up with the cable
 const stack = (x, top, up) => block(x - 11, top, 22, top, '#20242b') + [5, 11, 17].map(y => block(x - 8, y + 5, 16, 5, PAD)).join('') + wire([[x, top - 2], [x, 46 + up]]) + [23, 29, 35, 41].map(y => block(x - 8, y + 5 + up, 16, 5, RED)).join('');
@@ -56,7 +56,7 @@ const bar = c => dot(c, 3.2);
 const ring = (c, top) => wire([[c[0] + (c[0] - top[0]) * -.02, c[1] + 18], top], '#8a94a6', 3) + `<circle cx="${n1(c[0])}" cy="${n1(-c[1] - 9)}" r="9.5" fill="none" stroke="${INK}" stroke-width="5.4"/><circle cx="${n1(c[0])}" cy="${n1(-c[1] - 9)}" r="9.5" fill="none" stroke="${STEEL}" stroke-width="3"/>`;
 
 // ---- standing, sitting -----------------------------------------------------------------------------------------------
-const STAND = { hx: 1, hy: 94.6, torso: 90, nx: 0, heel: 0, nup: 0 }, HANGING = { elbow: -94, fore: -84 }, FRONT = { elbow: 3, fore: 5 };
+export const STAND = { hx: 1, hy: 94.6, torso: 90, nx: 0, heel: 0, nup: 0 }, HANGING = { elbow: -94, fore: -84 }, FRONT = { elbow: 3, fore: 5 };
 const SQUAT = { hx: -17, hy: 35.7, torso: 60, short: .92, head: 2 };
 const airsquat = gym(seq({ ...STAND, ...HANGING, hold: .5 }, [.55, { hx: -15, hy: 66, torso: 64, short: .96, elbow: -34, fore: -28 }], [.5, { ...SQUAT, ...FRONT }, .2, 'Bottom'], [.45, { hx: -13, hy: 66, torso: 66, short: .96, elbow: -34, fore: -28 }], [.5, { ...STAND, short: 1, ...HANGING }, .5]), 'Bottom', '-56 -188 132 192');
 const pistol = gym(seq({ ...STAND, ...HANGING, elbow: -60, fore: -50, tb: -62, sb: -62, fb: 20, hold: .5 }, [.8, { hx: -14, hy: 62, torso: 64, tb: -20, sb: -18, fb: 60, elbow: -20, fore: -14 }], [.7, { hx: -15, hy: 28, torso: 56, tb: 10, sb: 8, fb: 88, ...FRONT, head: 4 }, .25, 'Bottom'],
@@ -230,18 +230,18 @@ const ghd = gym(twice({ hx: -4, hy: 104, torso: 208, ta: -4, sa: -8, fo: 84, elb
 
 // ---- to the side -----------------------------------------------------------------------------------------------------------------
 // These can't be seen from the side, so here the figure is made of points in space [right, up, to us], seen from the angles yaw and pitch.
-const plus = (a, b, k = 1) => a.map((v, i) => v + b[i] * k), unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
+export const plus = (a, b, k = 1) => a.map((v, i) => v + b[i] * k), unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const camera = (yaw, pitch) => { const [c, s, k, l] = [Math.cos(yaw * D), Math.sin(yaw * D), Math.cos(pitch * D), Math.sin(pitch * D)]; return ([x, y, z]) => [x * c + z * s, y * k - (z * c - x * s) * l]; };
+export const camera = (yaw, pitch) => { const [c, s, k, l] = [Math.cos(yaw * D), Math.sin(yaw * D), Math.cos(pitch * D), Math.sin(pitch * D)]; return ([x, y, z]) => [x * c + z * s, y * k - (z * c - x * s) * l]; };
 const TURN = [...Array(28)].map((_, i) => [Math.cos(i * Math.PI / 14), Math.sin(i * Math.PI / 14)]);
 // the outline around points
-const hull = P => { const S = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = L => { const h = []; for (const q of L) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (q[1] - h.at(-2)[1]) - (h.at(-1)[1] - h.at(-2)[1]) * (q[0] - h.at(-2)[0]) <= 0) h.pop(); h.push(q); } return h.slice(0, -1); }; return way([...half(S), ...half(S.reverse())]) + 'Z'; };
-const oval = (c, u, v, ru, rv) => TURN.map(([a, b]) => plus(plus(c, u, a * ru), v, b * rv));
-const ball = (c, u, v, w, ru, rv, rw) => [...oval(c, u, v, ru, rv), ...oval(c, u, w, ru, rw), ...oval(c, v, w, rv, rw), ...[-.8, -.5, .5, .8].flatMap(k => { const q = Math.sqrt(1 - k * k); return oval(plus(c, w, rw * k), u, v, ru * q, rv * q); })];
-const round = R => [R.map(([t, r]) => [t, r]), R.map(([t, r]) => [t, r])];
-const [THIGH, SHIN, UPARM, LOWARM] = [[[-.08, 7], [.1, 10], [.35, 9.6], [.75, 7], [1.03, 5]], [[-.06, 4.4], [.08, 5.8], [.28, 6.6], [.6, 5], [1, 3.8]], [[-.1, 4], [.04, 6.6], [.3, 6.4], [.7, 5.2], [1.03, 4.4]], [[-.08, 3.8], [.12, 5], [.4, 4.7], [.8, 3.4], [1, 3]]].map(round);
+export const hull = P => { const S = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = L => { const h = []; for (const q of L) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (q[1] - h.at(-2)[1]) - (h.at(-1)[1] - h.at(-2)[1]) * (q[0] - h.at(-2)[0]) <= 0) h.pop(); h.push(q); } return h.slice(0, -1); }; return way([...half(S), ...half(S.reverse())]) + 'Z'; };
+export const oval = (c, u, v, ru, rv) => TURN.map(([a, b]) => plus(plus(c, u, a * ru), v, b * rv));
+export const ball = (c, u, v, w, ru, rv, rw) => [...oval(c, u, v, ru, rv), ...oval(c, u, w, ru, rw), ...oval(c, v, w, rv, rw), ...[-.8, -.5, .5, .8].flatMap(k => { const q = Math.sqrt(1 - k * k); return oval(plus(c, w, rw * k), u, v, ru * q, rv * q); })];
+export const round = R => [R.map(([t, r]) => [t, r]), R.map(([t, r]) => [t, r])];
+export const [THIGH, SHIN, UPARM, LOWARM] = [[[-.08, 7], [.1, 10], [.35, 9.6], [.75, 7], [1.03, 5]], [[-.06, 4.4], [.08, 5.8], [.28, 6.6], [.6, 5], [1, 3.8]], [[-.1, 4], [.04, 6.6], [.3, 6.4], [.7, 5.2], [1.03, 4.4]], [[-.08, 3.8], [.12, 5], [.4, 4.7], [.8, 3.4], [1, 3]]].map(round);
 /** Pieces of a body in space, each a picture. see: the camera. P, N: the middle of the hips and of the shoulders. S: across the body, F: to the front. */
-const space = see => {
+export const space = see => {
   const tube = (a, b, R, fill) => part([limb(see(a), see(b), ...R)], fill);
   return {
     limbs: (a, m, b, R1, R2, fill) => part([limb(see(m), see(b), ...R2), limb(see(a), see(m), ...R1)], fill), tube,
@@ -253,7 +253,7 @@ const space = see => {
     hand: (c, fill = SKIN) => part([hull(ball(c, [1, 0, 0], [0, 1, 0], [0, 0, 1], 4, 4, 4).map(see))], fill),
   };
 };
-const turned = (keys, still, box, draw, props) => lift(keys, still, box, { joints: solve, draw, ...props });
+export const turned = (keys, still, box, draw, props) => lift(keys, still, box, { joints: solve, draw, ...props });
 const mat = (see, x, w, z) => `<path d="${way([[x, 0, -z], [x + w, 0, -z], [x + w, 0, z], [x, 0, z]].map(see))}Z" fill="#2a303a" stroke="${EDGE}" stroke-width="1.2" stroke-linejoin="round"/>`;
 // the elbow or knee between a and b, bending towards the direction to
 const bend3 = (a, b, l1, l2, to) => { const v = plus(b, a, -1), d = Math.min(Math.hypot(...v), l1 + l2 - .01), u = unit(v), x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), w = plus(to, u, -(to[0] * u[0] + to[1] * u[1] + to[2] * u[2])); return plus(plus(a, u, x), unit(w), Math.sqrt(Math.max(0, l1 * l1 - x * x))); };

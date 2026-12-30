@@ -84,7 +84,7 @@ export function draw(p, kit) {
 }
 
 // ---- the snatch -----------------------------------------------------------------------------------------------
-const SNATCH = [
+export const SNATCH = [
   { name: 'Floor', at: 0, hold: .55, heel: 0, shin: 69, thigh: 171, short: 1, torso: 27.6, bar: [10.5, 22.5], head: -4, side: 1 },
   { name: 'Knee', at: .8, heel: 0, shin: 87, thigh: 133, short: 1, torso: 30, bar: [9.6, 51.4], head: 2, side: 1 },
   { name: 'Hip', at: 1.2, heel: 0, shin: 68, thigh: 117, short: 1, torso: 84, bar: [8.6, 79.9], head: 2, side: 1 },
@@ -158,7 +158,7 @@ function version(kind, from, power) {
   return from.startsWith('block') ? keys.map(k => ({ ...k, block: keys[0].bar[1] - 22.5, blockx: keys[0].bar[0] })) : keys;
 }
 // ---- pulls: the first half of the lift, and the bar goes down again ----
-const steps = list => { let at = 0; return list.map(([k, dt, hold]) => ({ ...k, at: at += dt, hold })); };
+export const steps = list => { let at = 0; return list.map(([k, dt, hold]) => ({ ...k, at: at += dt, hold })); };
 function pulling(kind, how) {
   const [floor, knee, hip, ext] = kind === 'snatch' ? SNATCH : CLEAN, H = HANG[kind], end = { ...H.tall, name: 'Stand' }, above = { ...H.above[0], name: '' }, by = { ...knee, name: '' }, down = { ...floor, name: '' };
   if (how === 'deadlift') return steps([[floor, 0, .55], [knee, .9], [above, .3], [end, .6, .8], [above, .7], [by, .3], [down, .9, .05]]);
@@ -285,9 +285,6 @@ const SS = o => N({ nx: -54, fx: 32, heel: 48, fheel: 0, rack: 1, torso: 84, ...
 const FL = o => J({ rack: 1, elbow: -8, torso: 88, ...o }), APART = [-46, 40];
 const FRONTLUNGE = steps([[FL({ name: 'Stand', hx: -45, hy: 94.6, nx: -46, fx: -46 }), 0, .5], [FL({ name: '', hx: -30, hy: 86, nx: -46, fx: 2, fup: 12, heel: 24 }), .45], [FL({ name: 'Bottom', hx: -3, hy: 49, nx: -46, fx: APART[1], heel: 54 }), .6, .2],
   [FL({ name: '', hx: -26, hy: 82, nx: -46, fx: 2, fup: 12, heel: 26 }), .6], [FL({ name: 'Back', hx: -45, hy: 94.6, nx: -46, fx: -46 }), .45, .6]]);
-const OH = o => J({ arm: 57, side: 0, torso: 88, head: 2, ...o });
-const WALK = steps([[OH({ name: 'Stand', hx: -45, hy: 94.6, nx: -46, fx: -46, bar: [-42, 201.4] }), 0, .5], [OH({ name: '', hx: -30, hy: 86, nx: -46, fx: 2, fup: 12, heel: 24, bar: [-27, 192.8] }), .45], [OH({ name: 'Bottom', hx: -3, hy: 49, nx: -46, fx: APART[1], heel: 54, bar: [0, 155.8] }), .6, .2],
-  [OH({ name: '', hx: 25, hy: 84, nx: 0, fx: 40, nup: 10, heel: 34, bar: [28, 190.8] }), .65], [OH({ name: 'Next step', hx: 41, hy: 94.6, nx: 40, fx: 40, bar: [44, 201.4] }), .45, .7]]);
 // ---- hip thrust: the upper back turns on the edge of the bench ----
 const HT = (name, hx, hy) => { const sx = -56, sy = 43, torso = Math.atan2(sy - hy, sx - hx) / D; return J({ name, hx, hy, nx: 34, fx: 34, torso: torso < 0 ? torso + 360 : torso, head: -48, lie: 1, bench: 34, benchx: -46, bar: [hx + 4, hy + 13.5], arm: 62 }); };
 const THRUST = steps([[HT('Bottom', -9.6, 24), 0, .4], [HT('Top', -6.1, 44.5), .7, .7], [HT('', -9.6, 24), .9, .1]]);
@@ -400,7 +397,7 @@ export const LIFTS = {
   sumodeadlift: lift(SUMODEAD, 'Floor', '-56 -192 112 196'), sumohighpull: lift(SUMOHIGH, 'High pull', '-56 -196 112 200'),
   trapdeadlift: lift(TRAP, 'Floor', '-56 -190 112 194'), pendlayrow: lift(ROW, 'Chest', '-60 -126 120 130'), reversecurl: lift(CURL, 'Halfway', '-52 -188 104 192'),
   safetysquat: lift(SAFETYSQUAT, 'Bottom', '-52 -190 104 194'), splitsquat: lift(SPLITSQUAT, 'Bottom', '-80 -180 144 184'),
-  frontlunge: lift(FRONTLUNGE, 'Bottom', '-80 -190 150 194'), overheadlunge: lift(WALK, 'Bottom', '-80 -228 156 232'),
+  frontlunge: lift(FRONTLUNGE, 'Bottom', '-80 -190 150 194'),
   hipthrust: lift(THRUST, 'Top', '-94 -90 160 94'), floorpress: lift(FLOORPRESS, 'Elbows on the floor', '-84 -98 162 102'),
   singlelegrdl: lift(SLRDL, 'Bottom', '-122 -190 196 194'), bulgariansquat: lift(BULGARIAN, 'Bottom', '-98 -172 158 176'), closefloorpress: lift(CLOSEPRESS, 'Elbows on the floor', '-84 -90 162 94'),
   arnoldpress: lift(ARNOLD, 'Palms to the face', '-54 -178 118 182'), dbsnatch: lift(DBSNATCH, 'Catch', '-52 -222 104 226'), dbhangcleanjerk: lift(HANGCJ, 'Shoulder', '-52 -222 104 226'),
