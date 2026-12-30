@@ -1,6 +1,6 @@
 # 0071. Draw every exercise with Klift's own figure
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-30
 - **Related:** [#183](https://github.com/jmmn96/klift/issues/183), changes [0025](0025-moving-drawings-of-lifts.md), [0027](0027-draw-the-olympic-lifts-ourselves.md), [0032](0032-iphone-drawings-from-the-web-app-and-a-copy-of-the-log.md), [0049](0049-every-built-in-exercise-has-a-drawing.md)
 
@@ -37,4 +37,4 @@ EZ bar and the narrow grip lie across.
 - One style, and no drawing is downloaded on its own: `weights.js` is loaded once, with `gym.js`.
 - The files in `web/moves/`, their licence file, the credit in Settings and the lines in `README.md`
   and `LICENSE` are removed: the owner asked for it on 2026-12-30.
-- The positions have not been checked by the owner (0027 asks for that): show them before the merge.
+- The owner looked at the drawings and accepted them on 2026-12-30 (0027 asks for that).

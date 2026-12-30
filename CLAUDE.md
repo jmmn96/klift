@@ -95,7 +95,7 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   `klift://auth`. Installed apps lag behind deploys, so `/api/v1` changes only add things.
 - 0027 and 0071: Klift draws every built-in exercise itself, with a jointed figure and key positions in cm and degrees, loaded only when
   shown. `web/moves.js` maps the names: `DRAWN` (`web/lifter.js`), `WEIGHTS` (`web/weights.js`) and `GYM` (`web/gym.js`). The owner checks a
-  position by eye: show a change before it merges. Not checked yet: the last 30 lifts of #74 and #76, and the 42 of #183.
+  position by eye: show a change before it merges. Not checked yet: the last 30 lifts of #74 and #76.
 - 0028: the Train tab opens `#train` (first screen), also while a session is open; `#session` is the open session, reached
   with Continue and when the app opens. Exercises tab = look only: `#exercises`, `#exercises/<id>`. The bar is full at five tabs.
 - 0029: the iPhone app does everything the web app does, by the same rules. A changed rule (records, sets, plates, muscles,
