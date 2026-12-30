@@ -74,6 +74,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0067](0067-the-iphone-app-is-yours-and-takes-fewer-taps.md) | On the iPhone, Today is a platform with a lifter in your colour; Start opens the first set, and a record shows in the rest; first-day questions, a month to look back on, widgets and app icons | Accepted; logging a session changed by 0069 
 | [0068](0068-stretching-towards-a-goal-you-measure.md) | Stretch towards a goal you measure in cm: the measurement chooses the stretches, how it felt chooses the seconds; not a trained day, and after lifting |
 | [0069](0069-iphone-the-session-is-one-list-and-lifts-are-sent-later.md) | On the iPhone, an open session is one list of lifts and sets, and lifts are sent later, so saving never waits | Accepted | 2026-12-30 |
+| [0070](0070-iphone-other-workouts-from-apple-health.md) | On the iPhone, other workouts from Apple Health come in as activities, only after a yes of their own; once each, and not next to a session logged in Klift |
 | [0071](0071-one-drawing-style-for-every-exercise.md) | Draw every exercise with Klift's own figure: one smooth movement, step-ups and walking lunges whole; the Everkinetic pictures are not shown any more | Proposed | 2026-12-30 |
 
 ## When to write one
