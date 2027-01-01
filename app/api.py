@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import consent, importer, limits, mydata, pace, planner, race_lists, races, routine_groups, run_kinds, scoring
+from . import consent, importer, limits, mydata, pace, planner, predictions, race_lists, races, routine_groups, run_kinds, scoring
 from .auth import User, current_user
 from .catalogue import slugify
 from .config import settings
@@ -23,7 +23,7 @@ from .models import (Activity, Bodyweight, Exercise, ExerciseRest, GymDay, LiftE
                      RoutineSet, Run, StretchCheck, StretchPlan, TrainingProfile, TrainingSession, UserSettings, Wod, WodResult)
 from .muscles import LEGS
 from .schemas import (ActivityIn, ActivityOut, Bests, BodyweightIn, BodyweightOut, ConsentIn, ConsentOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, GoalCheck, GymDayOut, GymWeekIn, GymWeekOut, ImportIssue,
-                      ImportReport, Me, MusclesIn, PaceRange, PlannedBatch, PlannedIn, PlannedOut, ProfileIn, ProfileOut, RaceCity, RaceList, RaceOut, RaceSeries, Records, RepMax,
+                      ImportReport, Me, MusclesIn, PaceRange, PlannedBatch, PlannedIn, PlannedOut, Predictions, ProfileIn, ProfileOut, RaceCity, RaceList, RaceOut, RaceSeries, Records, RepMax,
                       RestIn, RestOut, RoutineIn, RoutineOut, RunCreate, RunIn, RunOut, SessionCreate, SessionDetail, SessionIn,
                       SessionOut, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
                       WodResultOut, SeriesRace, StretchCheckIn, StretchCheckOut, StretchGoal, StretchingOut, StretchPlanIn, StretchPlanOut)
@@ -750,7 +750,7 @@ def _series(s: race_lists.Series) -> RaceSeries:
 def create_run(body: RunCreate, db: Db, user: Me_, response: Response):
     """A run from a watch that is here already comes back as it is, with 200: what the user changed stays."""
     limits.make_room(db, user.id, Run)
-    values = {**body.model_dump(), "notes": body.notes.strip(), "title": body.title or "", "race_key": body.race_key or "", "kind_checked": True}
+    values = {**body.model_dump(), "notes": body.notes.strip(), "title": body.title or "", "race_key": body.race_key or "", "feel": body.feel or None, "kind_checked": True}
     if body.external_id is not None and body.kind == "easy":    # what the app sends when it doesn't know better (ADR 0055)
         values["kind"] = run_kinds.judge(db, user.id, body.performed_on, body.distance_m, body.duration_s)
     if body.external_id is None:
@@ -768,12 +768,21 @@ def create_run(body: RunCreate, db: Db, user: Me_, response: Response):
     return db.scalar(select(Run).where(Run.user_id == user.id, Run.source == body.source, Run.external_id == body.external_id))
 
 
+@router.get("/runs/predictions", response_model=Predictions)
+def predict_races(db: Db, user: Me_, on: Annotated[date, Query()]):
+    """Race times from the runs of the six weeks up to `on`, next to the goal. `on` is the user's own day, because the server doesn't know their time zone."""
+    if abs((on - date.today()).days) > 2:
+        raise HTTPException(422, "Ask for today")
+    return predictions.predict(db, user.id, on)
+
+
 @router.put("/runs/{run_id}", response_model=RunOut)
 def update_run(run_id: uuid.UUID, body: RunIn, db: Db, user: Me_):
     r = _get_run(db, user, run_id)
     for field, value in body.model_dump().items():
-        if field not in ("title", "race_key") or value is not None:   # an older app doesn't know them: they stay (ADR 0053, 0057)
+        if field not in ("title", "race_key", "feel") or value is not None:   # an older app doesn't know them: they stay (ADR 0053, 0057, 0074)
             setattr(r, field, value)
+    r.feel = r.feel or None                                    # 0 = not said
     if r.kind != "race":
         r.race_key = ""                                        # an older app made it another kind of run
     r.notes, r.updated_at, r.kind_checked = body.notes.strip(), _now(), True    # someone looked at it: Klift leaves its kind alone

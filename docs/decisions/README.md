@@ -50,7 +50,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0043](0043-privacy-notice-and-consent-before-storing.md) | Ask for age (16), country (UK, Spain) and consent before anything is stored; the API checks it | Accepted | 2026-12-24 |
 | [0044](0044-iphone-progress-shows-real-records-and-work-next-to-them.md) | On the iPhone, show how a real record moved in ten weeks, and the work (weight × reps) next to it on the lift's own screen | Accepted | 2026-12-24 |
 | [0045](0045-cloudwatch-and-a-request-log-no-prometheus-server.md) | Watch Klift with CloudWatch, PromQL and one log line per request; no Prometheus server | Proposed | 2026-12-24 |
-| [0046](0046-other-activities-count-as-training-days-and-for-the-planner.md) | Know more kinds of training, such as Pilates and HYROX: they make a trained day, and the run planner knows if they leave tired legs | Accepted | 2026-12-24 |
+| [0046](0046-other-activities-count-as-training-days-and-for-the-planner.md) | Know more kinds of training, such as Pilates and functional fitness: they make a trained day, and the run planner knows if they leave tired legs | Accepted | 2026-12-24 |
 | [0047](0047-routines-made-by-fixed-rules.md) | Make a routine from muscles, time and equipment, by fixed rules on the phone; a weight follows last time only for about as many reps | Accepted | 2026-12-24 |
 | [0048](0048-wods-count-on-the-muscle-map.md) | Count a WOD as 3 to 6 sets, by its time and effort, for the muscles it works most, which follow from its movements; for your own WODs you choose them | Accepted | 2026-12-24 |
 | [0049](0049-every-built-in-exercise-has-a-drawing.md) | Every built-in exercise has a moving drawing: bodyweight, machine and cable exercises are drawn by Klift too, with their equipment | Accepted | 2026-12-25 |
@@ -78,6 +78,8 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0071](0071-one-drawing-style-for-every-exercise.md) | Draw every exercise with Klift's own figure: one smooth movement, step-ups and walking lunges whole; the Everkinetic pictures are not shown any more | Accepted | 2026-12-30 |
 | [0072](0072-choose-the-view-of-a-session.md) | On the iPhone, you choose how an open session looks: the whole list or one set at a time; both save the same way | Accepted | 2026-12-30 |
 | [0073](0073-say-wod-not-crossfit.md) | What people see says WOD, never CrossFit, which is a trademark; `crossfit` stays in the code, the API and the database | Accepted | 2027-01-01 |
+| [0074](0074-race-predictions-and-how-a-run-felt.md) | Predict race times from the runs in the log, next to the goal; ask how hard a run was and how it felt, and read it by that | Proposed | 2027-01-01 |
+| [0075](0075-say-functional-fitness-not-a-brand-name.md) | Say functional fitness, never HYROX, and keep both brand names out of the code; the stored values stay | Accepted | 2027-01-01 |
 
 ## When to write one
 

@@ -133,7 +133,7 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   ("Work per week") is only on the lift's own screen and is never called a record.
 - 0045: `app/request_log.py` writes one JSON line per request: route pattern, status, time, database wait. Never an id, address, user or value in it.
   Metric filters read the fields: add, never rename. The app makes no metrics itself, and monitoring never touches the database. No Prometheus server.
-- 0046: `activities` (Pilates, yoga, HYROX and others) make a trained day and count for nothing else. The app makes their id: `PUT /activities/{id}`.
+- 0046: `activities` (Pilates, yoga, functional fitness and others) make a trained day and count for nothing else. The app makes their id: `PUT /activities/{id}`.
   `training_profiles.other_days` holds them per weekday; null in a PUT = an older app, so they stay. The planner only knows tired legs, lifting and light days.
 - 0047: "Make me a routine" (iPhone): fixed rules on the phone choose from `app/routine_groups.py` (a list by hand, sent by `/bootstrap`; never snatch, clean or jerk). At most
   10 sets for a chosen muscle, 11 for any. A routine's weight follows last time only when that set had at least the planned reps minus 2 (`web/routine.js` and `Plan.swift`).
@@ -177,6 +177,10 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   get the weight of a much lighter set: it stays empty.
 - 0068: stretching: `stretch_plans` (one goal and its weekdays), `stretch_checks` (cm that the user measured; left and right apart for the front split) and `activities.stretch` for a session. The rules, the stretches and the drawings
   are in `klift-ios` (`Stretching.swift`). It is never a trained day, and `other_days` doesn't know the kind: the run planner doesn't look at it.
+- 0073 and 0075: no brand names for a kind of training, on a screen, in a text or in the code: WOD and Functional fitness. Only the stored values `crossfit`, `crossfit_days` and `hyrox` stay, in the API and the
+  database: installed apps use them, and migrations are never changed.
+- 0074: race predictions (`app/predictions.py`, `GET /runs/predictions`) use the same runs and equations as the paces of a plan (`pace.from_runs`): change them there, never next to it. An estimate, never a record. RPE goes before the
+  name of a run: 7 or more isn't easy, 4 or less is. `runs.feel` = how it felt, 1 to 5; 0 in a PUT takes it off, null leaves it. Runs of a watch come through Apple Health: no connection with Garmin is needed.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

@@ -91,7 +91,7 @@ def test_one_date_of_the_weekly_plan(client, as_user):
     assert first.status_code == 201 and first.json()["weekly_on"] == DAY, first.text
     again = client.post(f"{P}/planned", json={**moved, "status": "skipped"})
     assert (again.status_code, again.json()["id"], again.json()["status"]) == (200, first.json()["id"], "skipped")
-    assert client.post(f"{P}/planned", json={**moved, "kind": "crossfit"}).status_code == 201    # CrossFit on the same day is another one
+    assert client.post(f"{P}/planned", json={**moved, "kind": "crossfit"}).status_code == 201    # a WOD on the same day is another one
     url = f"{P}/planned/{first.json()['id']}"
     old_app = client.put(url, json={"planned_on": "2026-12-30", "kind": "gym"})                  # doesn't know weekly_on: it stays
     assert old_app.json()["weekly_on"] == DAY

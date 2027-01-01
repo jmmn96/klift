@@ -7,7 +7,7 @@
 
 ## Context
 
-Many people who lift or do CrossFit also run, and the hard part is fitting both in one week. Klift only knows the gym.
+Many people who lift or do WODs also run, and the hard part is fitting both in one week. Klift only knows the gym.
 People also want different amounts of help: some only a log, some a finished plan. The runs come from a watch or are
 typed in, and later a planned run should be able to go to a watch.
 
@@ -41,7 +41,7 @@ nothing, and replaces only what Klift planned and is still to do. It never touch
 - No training run is more than 10% longer than your longest run before it. A race can be.
 - Every run is at least 2 km, or your longest run now if that is less. When the distance is too short for the runs you asked
   for, there are fewer until it has grown. The minimum wins over the lighter week.
-- One hard run a week at most, from three runs a week and with at most three CrossFit days, and away from CrossFit when it can.
+- One hard run a week at most, from three runs a week and with at most three WOD days, and away from WODs when it can.
 - The long run takes a free day, at the weekend if it can. The weeks before a race are shorter.
 - Once the log goes back three weeks, the last four weeks of real runs count instead of the profile, also when they are empty.
 

@@ -14,7 +14,7 @@ MON = date(2027, 1, 4)
 
 
 def wishes(**kw) -> Wishes:
-    return Wishes(**{"gym_days": set(), "crossfit_days": {1, 3, 5}, "runs_per_week": 3, "weekly_run_m": 20_000, "longest_run_m": 8_000, **kw})
+    return Wishes(**{"gym_days": set(), "wod_days": {1, 3, 5}, "runs_per_week": 3, "weekly_run_m": 20_000, "longest_run_m": 8_000, **kw})
 
 
 def weekly(runs, start=MON):
@@ -24,7 +24,7 @@ def weekly(runs, start=MON):
     return [out[i] for i in range(max(out) + 1)]
 
 
-def test_runs_go_between_crossfit_days():
+def test_runs_go_between_wod_days():
     runs = [r for r in propose(wishes(), MON) if r.planned_on < MON + timedelta(days=7)]
     assert len(runs) == 3 and not {r.planned_on.isoweekday() for r in runs} & {1, 3, 5}
     long = next(r for r in runs if r.run_kind == "long")
@@ -39,15 +39,15 @@ def test_the_long_run_takes_a_free_weekend_day(n):
         assert {r.planned_on.isoweekday() for r in propose(wishes(gym_days=gym, runs_per_week=n), MON) if r.run_kind == "long"} <= {6, 7} - gym
 
 
-def test_crossfit_most_days_means_easy_runs_only():
-    runs = propose(wishes(crossfit_days={1, 2, 3, 4, 5}, runs_per_week=3), MON)
+def test_wod_most_days_means_easy_runs_only():
+    runs = propose(wishes(wod_days={1, 2, 3, 4, 5}, runs_per_week=3), MON)
     assert {r.run_kind for r in runs} == {"easy", "long"}
     assert all(r.planned_on.isoweekday() >= 6 for r in runs if r.run_kind == "long")
 
 
 def test_a_light_day_takes_any_run_and_a_free_day_goes_first():
     def on(**kw):
-        return {r.run_kind: r.planned_on.isoweekday() for r in propose(wishes(crossfit_days=set(), **kw), MON) if r.planned_on < MON + timedelta(days=7)}
+        return {r.run_kind: r.planned_on.isoweekday() for r in propose(wishes(wod_days=set(), **kw), MON) if r.planned_on < MON + timedelta(days=7)}
     assert on(light_days={6})["long"] == 7 and on(light_days={6, 7})["long"] in (6, 7)
     assert on(gym_days={6, 7}, light_days=set())["long"] == on(gym_days={6, 7}, light_days={6, 7})["long"]   # the gym that day counts, not the yoga
     every = {1, 2, 3, 4, 5, 6, 7}
@@ -56,7 +56,7 @@ def test_a_light_day_takes_any_run_and_a_free_day_goes_first():
 
 def test_a_hard_run_keeps_away_from_leg_days():
     def on(gym, legs, n=3, **kw):
-        return days(wishes(crossfit_days=set(), gym_days=gym, leg_days=legs, runs_per_week=n, **kw), ["long", "hard"] + ["easy"] * (n - 2))
+        return days(wishes(wod_days=set(), gym_days=gym, leg_days=legs, runs_per_week=n, **kw), ["long", "hard"] + ["easy"] * (n - 2))
     where = {kind: day for day, kind in on({1, 2, 3, 4, 5}, {1, 3}).items()}
     assert where["hard"] == 5 or where["hard"] not in {1, 2, 3, 4}         # not on Monday or Wednesday, nor the day after
     assert where["long"] in (6, 7)
@@ -70,7 +70,7 @@ def test_a_hard_run_keeps_away_from_leg_days():
 def test_leg_days_change_only_the_days():
     """The same runs, on other days. The easy runs of someone with only easy runs don't move at all."""
     for n, legs in product(range(1, 7), ({1}, {2, 5}, {1, 3, 5}, {6})):
-        w = {"crossfit_days": set(), "gym_days": legs, "runs_per_week": n, "goal": "half", "goal_on": MON + timedelta(weeks=9, days=6)}
+        w = {"wod_days": set(), "gym_days": legs, "runs_per_week": n, "goal": "half", "goal_on": MON + timedelta(weeks=9, days=6)}
         plain, with_legs = propose(wishes(**w), MON), propose(wishes(**w, leg_days=legs), MON)
         def week(runs, i):
             return sorted((r.run_kind, r.distance_m) for r in runs if (r.planned_on - MON).days // 7 == i)
@@ -117,7 +117,7 @@ def test_steps_add_up_to_the_distance():
 def test_every_profile_gets_a_safe_plan():
     """One run a day at most, the same answer every time, and no run longer than the week's rules allow."""
     for n, cf, gym, goal in product(range(1, 7), (set(), {2, 4}, {1, 2, 3, 4, 5}, set(range(1, 8))), (set(), {1, 4, 6}), LONGEST_M):
-        w = wishes(runs_per_week=n, crossfit_days=cf, gym_days=gym, goal=goal, goal_on=MON + timedelta(weeks=8, days=5), weekly_run_m=None, longest_run_m=None)
+        w = wishes(runs_per_week=n, wod_days=cf, gym_days=gym, goal=goal, goal_on=MON + timedelta(weeks=8, days=5), weekly_run_m=None, longest_run_m=None)
         runs = propose(w, MON)
         dates = [r.planned_on for r in runs]
         assert runs == propose(w, MON) and len(dates) == len(set(dates)) and dates == sorted(dates)
@@ -129,7 +129,7 @@ def test_the_limits_hold_for_every_profile(n):
     """Week 1 is what you run now, no week and no training run grows by more than 10%, and none is longer than the long run."""
     for cf, now, longest, goal in product((set(), {1, 3, 5}, {1, 2, 3, 4, 5}), (None, 0, 1_000, 3_000, 8_000, 20_000, 60_000),
                                           (None, 1_500, 3_000, 8_000, 15_000), LONGEST_M):
-        runs = [r for r in propose(wishes(runs_per_week=n, crossfit_days=cf, weekly_run_m=now, longest_run_m=longest, goal=goal,
+        runs = [r for r in propose(wishes(runs_per_week=n, wod_days=cf, weekly_run_m=now, longest_run_m=longest, goal=goal,
                                           goal_on=MON + timedelta(weeks=11, days=6)), MON) if r.run_kind != "race"]
         w, about = weekly(runs), (n, cf, now, longest, goal)
         assert 0 < w[0] <= (now or 5_000), about
@@ -146,7 +146,7 @@ def test_the_limits_hold_for_every_profile(n):
 @pytest.mark.parametrize("goal", LONGEST_M)
 def test_a_week_has_a_ceiling_by_goal_and_number_of_runs(goal):
     for n, now, longest in product(range(1, 7), (5_000, 12_000, 30_000, 64_000, 90_000), (None, 6_000, 25_000)):
-        runs = propose(wishes(runs_per_week=n, crossfit_days=set(), weekly_run_m=now, longest_run_m=longest, goal=goal,
+        runs = propose(wishes(runs_per_week=n, wod_days=set(), weekly_run_m=now, longest_run_m=longest, goal=goal,
                               goal_on=MON + timedelta(weeks=18, days=6)), MON)
         w = weekly([r for r in runs if r.run_kind != "race"])              # the race comes on top
         assert max(w) <= max(WEEK_M[goal][n - 1], now), (goal, n, now, longest)
@@ -154,7 +154,7 @@ def test_a_week_has_a_ceiling_by_goal_and_number_of_runs(goal):
 
 def test_a_half_marathon_on_three_runs_stays_at_thirty_kilometres():
     def plan(now, n=3):
-        return [r for r in propose(wishes(crossfit_days=set(), runs_per_week=n, weekly_run_m=now, longest_run_m=10_000, goal="half",
+        return [r for r in propose(wishes(wod_days=set(), runs_per_week=n, weekly_run_m=now, longest_run_m=10_000, goal="half",
                                           goal_on=MON + timedelta(weeks=15, days=6)), MON) if r.run_kind != "race"]
     assert 28_000 < max(weekly(plan(20_000))) <= 30_000
     assert 15_000 <= max(r.distance_m for r in plan(20_000)) <= 18_000     # at most 60% of the week; from 10 km it grows by 7%
@@ -193,7 +193,7 @@ def test_every_second_long_run_ends_at_race_pace():
     for i in range(19):
         week = [r for r in long_plan if (r.planned_on - MON).days // 7 == i and r.run_kind != "race"]
         assert sum(any(s.pace == PACES.race for s in r.steps) for r in week) <= 1
-    for calm in (half(crossfit_days={1, 2, 3, 4}), half(goal="10k"), half(paces=None)):
+    for calm in (half(wod_days={1, 2, 3, 4}), half(goal="10k"), half(paces=None)):
         assert not [r for r in calm if r.run_kind == "long" and r.steps]
 
 
@@ -209,7 +209,7 @@ def test_race_pace_for_short_races_comes_in_parts(goal, title):
 
 def test_little_running_means_few_short_runs():
     def first(**kw):
-        return [r.distance_m for r in propose(wishes(crossfit_days=set(), **kw), MON) if r.planned_on < MON + timedelta(days=7)]
+        return [r.distance_m for r in propose(wishes(wod_days=set(), **kw), MON) if r.planned_on < MON + timedelta(days=7)]
     assert first(runs_per_week=6, weekly_run_m=3_000, longest_run_m=None) == [3_000]
     assert len(first(runs_per_week=6, weekly_run_m=8_000, longest_run_m=None)) == 4
     assert first(runs_per_week=3, weekly_run_m=0, longest_run_m=None) == first(runs_per_week=3, weekly_run_m=None, longest_run_m=None)

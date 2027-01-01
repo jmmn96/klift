@@ -47,3 +47,33 @@ def test_says_when_a_goal_is_out_of_reach():
     assert pace.estimate(fit, "half") == pytest.approx(s("1:50:59"), abs=10)
     assert pace.is_too_fast(s("1:40:00"), pace.estimate(fit, "half")) and not pace.is_too_fast(s("1:47:00"), pace.estimate(fit, "half"))
     assert pace.estimate(fit, "marathon") > s("3:59:00")                       # the equations are too fast for a marathon
+
+
+def easy(metres: int = 8_000, at: str = "6:07", **said) -> Done:
+    return Done(metres, metres * s(at) // 1000, said.pop("kind", "easy"), **said)
+
+
+def test_how_hard_a_run_was_goes_before_its_name():
+    runs = [easy(), easy(), easy()]
+    assert abs(pace.from_runs(runs) - 40) < 0.5
+    hard = [easy(at="5:10", rpe=8)] * 4                                        # called easy by its pace, but it wasn't
+    assert pace.from_runs([*runs, *hard]) == pace.from_runs(runs)
+    assert pace.from_runs([*runs, *[easy(at="5:10", rpe=5)] * 4]) > 45
+    assert pace.from_runs([*runs, *[easy(at="5:10", kind="tempo", rpe=3)] * 4]) > 45   # fast, and easy
+    assert pace.from_runs([*runs, *[easy(at="5:10", kind="tempo", rpe=6)] * 4]) == pace.from_runs(runs)
+    assert pace.from_runs([*runs, *[easy(at="5:10", kind="intervals", rpe=3)] * 4]) == pace.from_runs(runs)
+    assert pace.from_runs(hard) is None
+
+
+def test_a_bad_day_counts_only_without_enough_others():
+    runs, bad = [easy(feel=3), easy(feel=5), easy()], [easy(at="7:00", feel=1), easy(at="7:00", feel=2)] * 2
+    assert pace.from_runs([*runs, *bad]) == pace.from_runs(runs)
+    assert pace.from_runs([*runs[:2], *bad]) < pace.from_runs(runs)            # better than no answer
+
+
+def test_a_marathon_predicts_itself():
+    fit = pace.from_runs([Done(42_195, s("3:50:00"), "race")])
+    assert abs(pace.estimate(fit, "marathon") - s("3:50:00")) < 15
+    half = pace.from_runs([Done(21_098, s("1:50:59"), "race")])
+    assert abs(pace.estimate(half, "half") - s("1:50:59")) < 15 and pace.estimate(half, "marathon") > s("3:59:00")
+    assert pace.of_race(Done(1_000, 240, "race")) is None and pace.of_race(Done(10_000, 3_000, "tempo")) is None

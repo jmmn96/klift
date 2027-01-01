@@ -30,7 +30,7 @@ planning: it is never shown as a record or a best (ADR 0005).
 
 **Race pace in the plan.** With a race and paces, the hard run takes turns: tempo, intervals, race pace. Before a half or full marathon
 every second long run ends at race pace, about a fifth of it. Not in a lighter week, not in the weeks before the race, never in the same
-week as the race-pace run, and not when there are too many CrossFit days for a hard run.
+week as the race-pace run, and not when there are too many WOD days for a hard run.
 
 **The long run grows by 7% at most from 10 km on**, and by 10% under it. This narrows the 10% of ADR 0033. The owner chose it.
 

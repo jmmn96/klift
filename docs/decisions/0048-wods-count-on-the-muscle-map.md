@@ -7,7 +7,7 @@
 
 ## Context
 
-The muscle map counts working sets of lifts only. A week of CrossFit classes leaves it white, and "due" on the iPhone then names muscles that did
+The muscle map counts working sets of lifts only. A week of WOD classes leaves it white, and "due" on the iPhone then names muscles that did
 100 pull-ups yesterday. ADR 0014 left WODs out because a result is text, with no link to exercises.
 
 What we found (24 December 2026):

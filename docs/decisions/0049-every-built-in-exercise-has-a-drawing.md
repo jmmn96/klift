@@ -28,7 +28,7 @@ position by eye. A correction is a few numbers in one line.
 | Option | For | Against |
 |---|---|---|
 | The same figure, with equipment | One style; no licence questions; one file of 46 KB, loaded only when shown | 55 exercises to check by eye; machines differ from gym to gym |
-| Everkinetic drawings where they exist | Free; checked by others | No CrossFit gymnastics; two styles side by side; two poses only |
+| Everkinetic drawings where they exist | Free; checked by others | No gymnastics moves of WODs; two styles side by side; two poses only |
 | A picture of the equipment only | Quick | Doesn't show how it is done |
 
 ## Consequences
