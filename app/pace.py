@@ -16,6 +16,9 @@ EASY_RANGE = (0.74, 0.66)
 TOO_FAST = 0.05          # a goal this much faster than the estimate gets a warning
 MARATHON_EXTRA = 1.05    # estimates from shorter runs are too fast for the marathon
 MIN_EASY_RUNS = 3        # fewer say too little
+WAS_HARD, WAS_EASY = 7, 4    # RPE: an easy run from 7 on wasn't easy, a fast one up to 4 was (ADR 0074)
+BAD_DAY = 2              # felt weak or very weak
+SPREAD = {"race": 0.03, "runs": 0.06}   # how far a prediction can be off, each way
 LONG_PERCENT, LONG_S = 80, 3_600     # of your longest run, and at least this long
 LONG_UNKNOWN_S = 5_400   # without an earlier run to compare with
 
@@ -36,6 +39,8 @@ class Done:
     distance_m: int
     duration_s: int
     kind: str
+    rpe: float | None = None
+    feel: int | None = None      # 1 very weak to 5 very strong
 
 
 def _cost(metres_a_minute: float) -> float:
@@ -65,16 +70,37 @@ def _pace(fit: float, share: float) -> float:
     return 60_000 / ((-b + math.sqrt(b * b - 4 * a * c)) / (2 * a))
 
 
+def of_race(r: Done) -> float | None:
+    """What a race says, or None when this run is no race or too short. `estimate` makes a marathon slower than the equations do, so a
+    marathon that was run is read the other way round: it predicts itself."""
+    if r.kind != "race" or r.distance_m < 1_500 or r.duration_s < 300:
+        return None
+    return fitness(r.distance_m, r.duration_s / (MARATHON_EXTRA if r.distance_m >= 40_000 else 1))
+
+
+def easy_runs(runs: list[Done]) -> list[Done]:
+    """The runs that are read as easy. How hard it was goes before what it is called (ADR 0074). Runs on a bad day are left out when there are
+    enough others: they say how someone felt, not how fit they are."""
+    def was_easy(r: Done) -> bool:
+        if r.distance_m < 3_000 or not 180 <= r.duration_s / r.distance_m * 1000 <= 720:
+            return False
+        if r.kind in ("easy", "long"):
+            return r.rpe is None or r.rpe < WAS_HARD
+        return r.kind == "tempo" and r.rpe is not None and r.rpe <= WAS_EASY
+    easy = [r for r in runs if was_easy(r)]
+    good = [r for r in easy if r.feel is None or r.feel > BAD_DAY]
+    return good if len(good) >= MIN_EASY_RUNS else easy
+
+
 def from_runs(runs: list[Done]) -> float | None:
     """Fitness from recent runs, or None when they say too little. An easy run is read as easy: read as a race it would make
     everyone look a quarter less fit. The middle one counts, so one odd run changes nothing. A race counts as a race. The
     average of a tempo or interval run includes its warm-up and says nothing."""
-    easy = [_cost(r.distance_m / (r.duration_s / 60)) / EASY for r in runs
-            if r.kind in ("easy", "long") and r.distance_m >= 3_000 and 180 <= r.duration_s / r.distance_m * 1000 <= 720]
-    races = [fitness(r.distance_m, r.duration_s) for r in runs if r.kind == "race" and r.distance_m >= 1_500 and r.duration_s >= 300]
+    races = [fit for r in runs if (fit := of_race(r)) is not None]
     if races:
         return max(races)
-    return median(easy) if len(easy) >= MIN_EASY_RUNS else None
+    easy = easy_runs(runs)
+    return median(_cost(r.distance_m / (r.duration_s / 60)) / EASY for r in easy) if len(easy) >= MIN_EASY_RUNS else None
 
 
 def estimate(fit: float, goal: str) -> int:

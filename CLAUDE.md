@@ -177,6 +177,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   get the weight of a much lighter set: it stays empty.
 - 0068: stretching: `stretch_plans` (one goal and its weekdays), `stretch_checks` (cm that the user measured; left and right apart for the front split) and `activities.stretch` for a session. The rules, the stretches and the drawings
   are in `klift-ios` (`Stretching.swift`). It is never a trained day, and `other_days` doesn't know the kind: the run planner doesn't look at it.
+- 0074: race predictions (`app/predictions.py`, `GET /runs/predictions`) use the same runs and equations as the paces of a plan (`pace.from_runs`): change them there, never next to it. An estimate, never a record. RPE goes before the
+  name of a run: 7 or more isn't easy, 4 or less is. `runs.feel` = how it felt, 1 to 5; 0 in a PUT takes it off, null leaves it. Runs of a watch come through Apple Health: no connection with Garmin is needed.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

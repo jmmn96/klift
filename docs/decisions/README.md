@@ -78,6 +78,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0071](0071-one-drawing-style-for-every-exercise.md) | Draw every exercise with Klift's own figure: one smooth movement, step-ups and walking lunges whole; the Everkinetic pictures are not shown any more | Accepted | 2026-12-30 |
 | [0072](0072-choose-the-view-of-a-session.md) | On the iPhone, you choose how an open session looks: the whole list or one set at a time; both save the same way | Accepted | 2026-12-30 |
 | [0073](0073-say-wod-not-crossfit.md) | What people see says WOD, never CrossFit, which is a trademark; `crossfit` stays in the code, the API and the database | Accepted | 2027-01-01 |
+| [0074](0074-race-predictions-and-how-a-run-felt.md) | Predict race times from the runs in the log, next to the goal; ask how hard a run was and how it felt, and read it by that | Proposed | 2027-01-01 |
 
 ## When to write one
 

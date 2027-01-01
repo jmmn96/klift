@@ -208,6 +208,7 @@ class Run(Base):
     ascent_m: Mapped[int | None] = mapped_column(Integer)
     avg_hr: Mapped[int | None] = mapped_column(SmallInteger)
     rpe: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
+    feel: Mapped[int | None] = mapped_column(SmallInteger)   # 1 very weak to 5 very strong (ADR 0074)
     title: Mapped[str] = mapped_column(Text, default="")   # the race it was (ADR 0053)
     race_key: Mapped[str] = mapped_column(Text, default="")   # which race of the race lists (ADR 0057)
     kind_checked: Mapped[bool] = mapped_column(default=False)   # Klift or the user looked at its kind (ADR 0055)

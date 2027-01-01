@@ -1,6 +1,7 @@
 """What kind of run it was, from its distance and pace (ADR 0055). The rule is in `pace.kind_of`; this reads what it needs from the log."""
 from __future__ import annotations
 
+import uuid
 from datetime import date, timedelta
 
 from sqlalchemy import Connection, select, update
@@ -12,10 +13,16 @@ from .models import Run, TrainingProfile
 WEEKS = timedelta(weeks=6)
 
 
+def runs_between(db: Session | Connection, user_id: str, start: date, until: date) -> list[tuple[uuid.UUID, date, pace.Done]]:
+    """From `start` up to, but not on, `until`."""
+    return [(run_id, day, pace.Done(metres, seconds, kind, float(rpe) if rpe is not None else None, feel)) for run_id, day, metres, seconds, kind, rpe, feel in db.execute(
+        select(Run.id, Run.performed_on, Run.distance_m, Run.duration_s, Run.kind, Run.rpe, Run.feel).where(
+            Run.user_id == user_id, Run.performed_on >= start, Run.performed_on < until))]
+
+
 def fitness_and_paces(db: Session | Connection, user_id: str, until: date, goal: str = "none", goal_time_s: int | None = None) -> tuple[float | None, pace.Paces | None]:
     """What the runs of the six weeks before `until` say, and the paces to train at: from the goal time if there is one, else from those runs (ADR 0035)."""
-    done = [pace.Done(*r) for r in db.execute(select(Run.distance_m, Run.duration_s, Run.kind).where(
-        Run.user_id == user_id, Run.performed_on >= until - WEEKS, Run.performed_on < until))]
+    done = [d for _, _, d in runs_between(db, user_id, until - WEEKS, until)]
     fit, goal_time = pace.from_runs(done), goal_time_s if goal in pace.RACE_M else None
     use = pace.fitness(pace.RACE_M[goal], goal_time) if goal_time else fit
     return fit, pace.paces(use, goal, goal_time) if use else None

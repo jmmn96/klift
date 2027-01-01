@@ -387,6 +387,7 @@ class RunIn(BaseModel):
     ascent_m: int | None = Field(None, ge=0, le=20_000)
     avg_hr: int | None = Field(None, ge=30, le=250)
     rpe: float | None = Field(None, ge=1, le=10)
+    feel: int | None = Field(None, ge=0, le=5)        # 1 very weak to 5 very strong. 0 = not said, null = it stays (ADR 0074)
     title: str | None = Field(None, max_length=120)   # the race it was. null, as from an older app: it stays as it is (ADR 0053)
     race_key: str | None = Field(None, max_length=60) # which one of the race lists. "" = none, null = it stays (ADR 0057)
     notes: str = Field("", max_length=2000)
@@ -431,6 +432,7 @@ class RunOut(_Out):
     ascent_m: int | None
     avg_hr: int | None
     rpe: float | None
+    feel: int | None                # 1 very weak to 5 very strong. null: not said (ADR 0074)
     title: str
     race_key: str                   # which race of the lists it was. Empty: none (ADR 0057)
     notes: str
@@ -700,6 +702,39 @@ class GoalCheck(BaseModel):
     longest_m: int | None           # null: not known
     from_log: bool                  # from the runs of the last four weeks, else from the answers
     paces: dict[Literal["easy", "tempo", "intervals", "race"], PaceRange]
+
+
+class RaceTime(BaseModel):
+    """What the recent runs point to for a distance. An estimate, never a record (ADR 0005, 0074)."""
+    race: Literal["5k", "10k", "half", "marathon"]
+    time_s: int
+    pace_s: int                     # seconds per kilometre
+    fast_s: int                     # the time is likely between these two
+    slow_s: int
+
+
+class GoalRace(BaseModel):
+    """The goal next to the prediction."""
+    race: Literal["5k", "10k", "half", "marathon"]
+    race_on: date | None
+    time_s: int | None              # the time the user chose. null: none, and then there is nothing to compare
+    pace_s: int | None
+    verdict: Literal["ahead", "close", "too_fast"] | None   # of the goal time: slower than predicted, up to 5% faster, or more
+
+
+class WeekTime(BaseModel):
+    until: date
+    time_s: int | None              # null: too few runs in the six weeks before
+
+
+class Predictions(BaseModel):
+    based_on: Literal["race", "runs"] | None        # null: too few runs, and then `races` is empty
+    race_id: uuid.UUID | None       # the race they come from
+    runs: int                       # how many easy runs they come from. 0 when it is a race
+    races: list[RaceTime]
+    goal: GoalRace | None
+    trend_race: Literal["5k", "10k", "half", "marathon"]
+    trend: list[WeekTime]           # twelve weeks, oldest first, for `trend_race`
 
 
 class ProfileIn(BaseModel):
