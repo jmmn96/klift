@@ -223,6 +223,7 @@ budget) · `.github/workflows/` CI and deploy.
   from RDS means a Free plan limit; the account left the Free plan on 21 Dec (ADR 0013).
 - Tests drop and recreate the `public` schema of the test database. Never point `TEST_DATABASE_URL` at real data.
 - Never edit `requirements*.txt` by hand: they are pip-compile locks with hashes (README: Dependencies).
+  Checkov's lock (`requirements-checkov.txt`) is made with uv, by hand: `checkov-overrides.txt` replaces vulnerable packages it holds back.
   A new Checkov finding fails CI: fix it, or add a skip with its reason to `.checkov.yaml`.
 - `infra/bootstrap` changes (deploy and plan roles, boundary) are applied by hand with admin
   credentials, never by the pipeline. Apply them before the PR that needs them merges.

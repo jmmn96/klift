@@ -1,0 +1,4 @@
+# Versions that replace what Checkov and its packages ask for (README: Dependencies).
+# Remove a line, and then this file, once Checkov asks for a safe version itself.
+asteval==1.0.10 # Checkov pins 1.0.6: sandbox escapes, fixed in 1.0.9
+policy-sentry==0.17.0 # cloudsplaining wants <0.14, which needs orjson: no fixed release. This one uses meteorjson, the patched fork

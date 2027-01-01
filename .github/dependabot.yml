@@ -11,6 +11,9 @@ updates:
 
   - package-ecosystem: pip # pip-compile: Dependabot edits the .in pins and regenerates the hashed .txt locks
     directory: /
+    # Checkov's lock is made with uv and overrides. pip-compile would put the vulnerable versions back,
+    # so it is updated by hand (README: Dependencies).
+    exclude-paths: [requirements-checkov.in, requirements-checkov.txt, checkov-overrides.txt]
     schedule: {interval: weekly, day: monday}
     cooldown: {default-days: 7}
     groups: {python: {patterns: ["*"]}}

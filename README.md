@@ -520,9 +520,19 @@ docker run --rm -v "$PWD":/src -w /src python:3.15-slim sh -c 'pip install -q pi
       --output-file "$f.txt" "$f.in"; done'
 ```
 
+Checkov has its own lock, made with uv. It holds back packages with known vulnerabilities, and
+`checkov-overrides.txt` replaces those with safe versions, which pip-compile can't do:
+
+```bash
+docker run --rm -v "$PWD":/src -w /src python:3.15-slim sh -c 'pip install -q uv==0.14.0 && \
+  uv pip compile -q --python-version 3.15 --generate-hashes --override checkov-overrides.txt \
+    --output-file requirements-checkov.txt requirements-checkov.in'
+```
+
 Use the Python version of the Dockerfiles (ADR 0020). Order matters: `requirements.txt` first,
 because the other files are constrained by it. Prefer versions at least 7 days old (ADR 0018).
-Dependabot does this for you each week.
+Dependabot does this for you each week, except for Checkov's lock: update that one by hand, and remove
+an override once Checkov asks for a safe version itself.
 
 ## Conventions
 
