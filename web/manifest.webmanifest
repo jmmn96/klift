@@ -1,7 +1,7 @@
 {
   "name": "Klift",
   "short_name": "Klift",
-  "description": "Olympic lifting, strength, CrossFit WODs and bodyweight in one log.",
+  "description": "Olympic lifting, strength, WODs and bodyweight in one log.",
   "start_url": "/#lift",
   "scope": "/",
   "display": "standalone",
