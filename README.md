@@ -1,6 +1,6 @@
 # Klift
 
-A training log for Olympic weightlifting, strength work, CrossFit WODs and bodyweight.
+A training log for Olympic weightlifting, strength work, WODs and bodyweight.
 It is a mobile-first web app that you can add to an iPhone home screen. Its API is built so
 that a native iOS app can use it later with no changes.
 
@@ -21,12 +21,12 @@ that a native iOS app can use it later with no changes.
   time. A bar above the tabs shows the time left, with −15 s, +15 s, pause and skip; it beeps
   and keeps the screen on while it runs (ADR 0019).
 - **Runs and a schedule** (API only for now, the iPhone app comes first): log runs, plan your week, and get runs proposed
-  around your gym and CrossFit days by fixed, careful rules. Nothing is planned until you accept it (ADR 0033).
+  around your gym and WOD days by fixed, careful rules. Nothing is planned until you accept it (ADR 0033).
 - **Exercises**: look up any exercise without starting a lift: its moving drawing (every built-in one has it, ADR 0049), muscles, last
   sets, real 1RM and 3RM (ADR 0028).
 - **Exercise library**: 211 movements. Every snatch, clean and jerk variant (hang, high-hang,
   block, pause, deficit, power, muscle, split, tall, drop snatch), jerk balance, snatch balance,
-  pulls, halting deadlifts, squats, CrossFit gymnastics, KB/DB work, single-arm and machine
+  pulls, halting deadlifts, squats, gymnastics, KB/DB work, single-arm and machine
   accessories, and the physio rehab moves.
   Search accepts aliases (C&J, OHS, HPC, T2B) and muscles (hamstrings, arms, upper back): a name goes first, then what mainly works
   the muscle, then what also does. Or choose a muscle from the list. Add your own, including complexes.

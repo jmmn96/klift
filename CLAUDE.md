@@ -1,6 +1,6 @@
 # Klift: context for Claude
 
-A training log app: Olympic weightlifting, strength work, CrossFit WODs and bodyweight.
+A training log app: Olympic weightlifting, strength work, WODs and bodyweight.
 It starts as a mobile-first website (installable on iPhone) and becomes an iPhone app later.
 README.md has the full detail. This file holds the status, the decisions and the next steps.
 
