@@ -28,7 +28,7 @@ def test_the_clock_fits_the_text():
 def test_each_once_and_all_the_girls():
     assert len({w["slug"] for w in WODS}) == len(WODS)
     girls = {w["name"] for w in WODS if w["category"] == "girl"}
-    assert len(girls) == 43 and {"Chelsea", "Fran", "Barbara", "Nicole"} <= girls            # as on crossfit.com, 24 December 2026
+    assert len(girls) == 43 and {"Chelsea", "Fran", "Barbara", "Nicole"} <= girls            # as on the official page, 24 December 2026
     assert {"Murph", "DT", "JT", "Holleyman"} <= {w["name"] for w in WODS if w["category"] == "hero"}
 
 

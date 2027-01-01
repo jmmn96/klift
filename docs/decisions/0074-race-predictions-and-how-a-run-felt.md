@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2027-01-01
-- **Related:** builds on [0035](0035-training-paces-from-a-goal-time-or-real-runs.md) (paces and the estimate) and
+- **Related:** [#189](https://github.com/jmmn96/klift/issues/189), [klift-ios #143](https://github.com/jmmn96/klift-ios/issues/143). Builds on [0035](0035-training-paces-from-a-goal-time-or-real-runs.md) (paces and the estimate) and
   [0055](0055-the-kind-of-a-run-from-a-watch-comes-from-its-pace.md) (the kind of a run from a watch); [0005](0005-records-actual-rep-maxes.md) (records are real),
   [0043](0043-privacy-notice-and-consent-before-storing.md) (privacy notice), [0004](0004-deploy-order-migrate-before-rollout.md) (migrations only add)
 

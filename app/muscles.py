@@ -277,7 +277,7 @@ EXERCISE_MUSCLES: dict[str, M] = {
     "DB front raise": m("front_delts", "side_delts"),
     "Rear delt fly": m("rear_delts", "upper_back"),
     "DB shrug": m("traps", "forearms"),
-    # --- Kettlebell & dumbbell (CrossFit) -------------------------------------
+    # --- Kettlebell & dumbbell -----------------------------------------------
     "Kettlebell swing (Russian)": m("glutes hamstrings", "lower_back forearms abs"),
     "Kettlebell swing (American)": m("glutes hamstrings", "lower_back forearms abs front_delts"),
     "Kettlebell snatch": m("glutes hamstrings", "front_delts traps forearms abs lower_back"),

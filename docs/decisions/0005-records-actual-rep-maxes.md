@@ -16,7 +16,7 @@ working weights from percentages of an estimate.
 
 - The Records view shows the heaviest working set actually logged for each rep count, with
   its date and RPE. Warm-up sets are ignored.
-- The percentage table is for CrossFit class work ("5 × 2 at 75%"). Its base is the best
+- The percentage table is for class work ("5 × 2 at 75%"). Its base is the best
   single actually logged, and the user can type a different base. It also shows the plates for each side.
 - No formula-based 1RM anywhere in the app or the API.
 

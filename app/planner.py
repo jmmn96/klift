@@ -10,14 +10,14 @@ The rules, on purpose simple and careful:
 - Every run is at least 2 km, or your longest run now if that is less. When a week is too short for the runs you asked
   for, there are fewer until it has grown.
 - The long run is at most 45% of the week (60% with three runs, 55% with two) and has a ceiling for each goal. No other run is longer.
-- One hard run a week, and only from three runs a week and at most three CrossFit days: CrossFit is hard already.
+- One hard run a week, and only from three runs a week and at most three WOD days: a WOD is hard already.
   No long or hard run in the last days before a race.
 - With a goal time or enough real runs, every run gets a pace (app/pace.py, ADR 0035). Then the hard run takes turns: tempo,
   intervals, race pace. Before a half or full marathon every second long run ends at race pace: about a fifth of it, never in a
-  lighter week or the weeks before the race, and not when CrossFit already takes the place of the hard run.
+  lighter week or the weeks before the race, and not when WODs already take the place of the hard run.
 - Days: the long run goes on a free day, at the weekend if it can. The hard run keeps away from the long run and
-  from CrossFit. Easy runs take free days first, then gym days, then CrossFit days.
-- What goes for CrossFit goes for every day that leaves tired legs, such as HYROX. A light day, such as yoga, can have any run: only a
+  from WOD days. Easy runs take free days first, then gym days, then WOD days.
+- What goes for a WOD day goes for every day that leaves tired legs, such as functional fitness. A light day, such as yoga, can have any run: only a
   free day goes before it (ADR 0046).
 - A gym day with work for the legs is worse for a hard run than another gym day, and so is the day after it. The long run keeps away from
   them too, but the weekend counts for more. Easy runs don't mind (ADR 0064).
@@ -67,7 +67,7 @@ class Run:
 @dataclass
 class Wishes:
     gym_days: set[int]        # 1 = Monday
-    crossfit_days: set[int]   # and other days that leave tired legs (ADR 0046)
+    wod_days: set[int]   # and other days that leave tired legs (ADR 0046)
     runs_per_week: int
     weekly_run_m: int | None
     longest_run_m: int | None
@@ -91,26 +91,26 @@ def _apart(a: int, b: int) -> int:
 
 def days(w: Wishes, kinds: list[str]) -> dict[int, str]:
     """The best weekday for each run of a week. Small numbers: every way is tried, the lowest cost wins."""
-    return dict(_days(frozenset(w.crossfit_days), frozenset(w.gym_days), frozenset(w.light_days), frozenset(w.leg_days), tuple(kinds)))
+    return dict(_days(frozenset(w.wod_days), frozenset(w.gym_days), frozenset(w.light_days), frozenset(w.leg_days), tuple(kinds)))
 
 
 @lru_cache(maxsize=256)
-def _days(crossfit_days: frozenset[int], gym_days: frozenset[int], light_days: frozenset[int],
+def _days(wod_days: frozenset[int], gym_days: frozenset[int], light_days: frozenset[int],
           leg_days: frozenset[int], kinds: tuple[str, ...]) -> tuple[tuple[int, str], ...]:
     def cost(plan: dict[int, str]) -> tuple[int, tuple[int, ...]]:
         total = 0
         for day, kind in plan.items():
-            crossfit, gym, light = day in crossfit_days, day in gym_days, day in light_days
+            wod, gym, light = day in wod_days, day in gym_days, day in light_days
             legs, after_legs = day in leg_days, (day - 2) % 7 + 1 in leg_days
             if kind == "long":
-                total += 60 * crossfit + 40 * gym + 8 * light + (0 if day >= 6 else 25)
-                total += 6 * ((day % 7) + 1 in crossfit_days)            # tired legs the day after
+                total += 60 * wod + 40 * gym + 8 * light + (0 if day >= 6 else 25)
+                total += 6 * ((day % 7) + 1 in wod_days)            # tired legs the day after
                 total += 10 * legs + 8 * after_legs
             elif kind == "easy":
-                total += 14 * crossfit + 5 * gym + 4 * light
+                total += 14 * wod + 5 * gym + 4 * light
             else:
-                total += 50 * crossfit + 15 * gym + 6 * light
-                total += 12 * sum(_apart(day, c) == 1 for c in crossfit_days)
+                total += 50 * wod + 15 * gym + 6 * light
+                total += 12 * sum(_apart(day, c) == 1 for c in wod_days)
                 total += 25 * legs + 20 * after_legs                      # other lifting that day (15) is better than either
         hard = [d for d, k in plan.items() if k != "easy"]
         total += sum(45 for i, a in enumerate(hard) for b in hard[i + 1:] if _apart(a, b) < 2)
@@ -166,7 +166,7 @@ def propose(w: Wishes, start: date) -> list[Run]:
     race = w.goal_on if w.goal in RACE_M and w.goal_on and w.goal_on >= start else None
     weeks = WEEKS if race is None else (race - timedelta(days=race.weekday()) - monday).days // 7 + 1
     taper = 0 if race is None else 2 if w.goal in ("half", "marathon") else 1
-    is_hard = n >= 3 and len(w.crossfit_days) <= 3
+    is_hard = n >= 3 and len(w.wod_days) <= 3
 
     # the biggest week and the longest run so far: everything grows from these, never from a wish
     biggest = max(500, w.weekly_run_m or START_WEEK_M)

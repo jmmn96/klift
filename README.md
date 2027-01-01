@@ -417,7 +417,7 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
 | GET, POST | `/runs` | Runs (`from`, `to`, `limit`). A run with a `source` and `external_id` that is there already comes back with 200 |
 | PUT, DELETE | `/runs/{id}` | |
 | GET | `/runs/predictions` | Race times the runs of the six weeks up to `on` point to, next to the goal, and the same for each of the last twelve weeks. Saves nothing |
-| GET | `/activities` | Pilates, yoga, HYROX and others (`from`, `to`, `limit`) |
+| GET | `/activities` | Pilates, yoga, functional fitness and others (`from`, `to`, `limit`) |
 | PUT, DELETE | `/activities/{id}` | Makes or replaces one: the app makes the id |
 | GET, POST | `/planned` | The schedule (`from`, `to`). A planned run can have `steps` |
 | PUT, DELETE | `/planned/{id}` | |

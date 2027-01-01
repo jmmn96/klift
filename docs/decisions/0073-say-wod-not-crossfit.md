@@ -29,4 +29,4 @@ trademark complaint. Klift has no permission. It used the name for a kind of tra
 
 ## Consequences
 
-A new screen, text or store description must not bring the name back. HYROX is a brand name too and is still shown: that is not decided here.
+A new screen, text or store description must not bring the name back. HYROX is a brand name too: [0075](0075-say-functional-fitness-not-a-brand-name.md) decides on that one.

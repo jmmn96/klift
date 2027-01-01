@@ -225,7 +225,7 @@ _E: list[tuple[str, str, str, bool, list[str]]] = [
     ("DB front raise", "Arms & shoulders", D, False, []),
     ("Rear delt fly", "Arms & shoulders", D, False, ["reverse fly"]),
     ("DB shrug", "Arms & shoulders", D, False, ["dumbbell shrug", "shrug"]),
-    # --- Kettlebell & dumbbell (CrossFit) ---------------------------------------
+    # --- Kettlebell & dumbbell --------------------------------------------------
     ("Kettlebell swing (Russian)", "KB & DB conditioning", K, False, ["russian swing"]),
     ("Kettlebell swing (American)", "KB & DB conditioning", K, False, ["american swing", "KBS"]),
     ("Kettlebell snatch", "KB & DB conditioning", K, True, []),
@@ -267,8 +267,8 @@ EXERCISES = [
     for n, c, e, u, a in _E
 ]
 
-# Men's Rx loads, converted to kg. Scale in the app with the "scaled" flag. Checked against crossfit.com (the Girls page and the PDF
-# with the Hero workouts) on 24 December 2026.
+# Men's Rx loads, converted to kg. Scale in the app with the "scaled" flag. Checked against the official page of the Girls and the PDF with the
+# Hero workouts on 24 December 2026.
 _W: list[tuple[str, str, str, str, int | None]] = [
     ("Fran", "girl", "time", "21-15-9 reps for time:\nThrusters, 43 kg (95 lb)\nPull-ups", None),
     ("Grace", "girl", "time", "30 clean & jerks for time, 61 kg (135 lb)", None),

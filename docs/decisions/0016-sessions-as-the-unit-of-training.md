@@ -7,7 +7,7 @@
 ## Context
 
 Klift logged one lift at a time: a date, an exercise and its sets. People train in sessions: you
-start one, do several lifts (and in a CrossFit class, a WOD), and finish. The log should follow
+start one, do several lifts (and in a class, a WOD), and finish. The log should follow
 that, show how long a session took, and let you look back at a whole session.
 
 While training you also want to see, for the lift in front of you, what you did last time and

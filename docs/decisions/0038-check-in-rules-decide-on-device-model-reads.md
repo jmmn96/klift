@@ -28,7 +28,7 @@ day later this week, or rest. The runner accepts it, picks another one, or close
 - Signs are: very sore legs, a night under 5 hours, and before a hard or long run also a leg day that was heavy, or a short night (under 6 hours,
   or 1.5 less than usual) when tired or before a hard run. One sign makes a hard run easy, or a long or easy run shorter, or moves a hard or long
   run. Two signs move it, or mean rest.
-- A moved run goes to a free day this week. A hard or long one keeps a day between it and the next one, and stays off CrossFit days.
+- A moved run goes to a free day this week. A hard or long one keeps a day between it and the next one, and stays off WOD days.
 - When there is less time, the run becomes what fits at the easy pace.
 
 **Heavy is measured against yourself:** a quarter more leg sets than your middle leg day of six weeks, or a set at RPE 8.5 or more. With fewer than

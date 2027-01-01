@@ -7,7 +7,7 @@
 ## Context
 
 The planner (ADR 0033) lets a week grow by 10% at most, but only the long run had a ceiling. Over a long plan the week kept
-growing: from 60 km a week, twelve weeks to a half marathon went past 100 km. These runs come on top of lifting and CrossFit.
+growing: from 60 km a week, twelve weeks to a half marathon went past 100 km. These runs come on top of lifting and WODs.
 
 The research gives no clear maximum, and it disagrees with itself:
 

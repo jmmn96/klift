@@ -54,7 +54,7 @@ def test_the_days_of_a_profile(client, as_user):
     mine = {"level": "runs", "runs_per_week": 3, "gym_days": [1], "crossfit_days": [3]}
     assert client.put(f"{P}/profile", json=mine).json()["other_days"] == []
     got = client.put(f"{P}/profile", json={**mine, "other_days": [DAYS[2], DAYS[0], DAYS[1], DAYS[0]]}).json()["other_days"]
-    assert [(d["day"], d["kind"], d["tired_legs"]) for d in got] == [(2, "pilates", False), (4, "hyrox", True), (6, "cycling", True)]   # Klift knows HYROX
+    assert [(d["day"], d["kind"], d["tired_legs"]) for d in got] == [(2, "pilates", False), (4, "hyrox", True), (6, "cycling", True)]   # functional fitness always does
     # an app from before sends no other_days: they stay
     assert client.put(f"{P}/profile", json={**mine, "gym_days": [5]}).json()["other_days"] == got
     assert client.get(f"{P}/bootstrap").json()["profile"]["other_days"] == got
@@ -73,7 +73,7 @@ def runs(client, **kw):
 def test_the_plan_knows_them(client, as_user):
     as_user("act_plan")
     assert runs(client)["long"] == 6
-    assert runs(client, other_days=[{"day": 6, "kind": "hyrox"}])["long"] == 7                         # as CrossFit
+    assert runs(client, other_days=[{"day": 6, "kind": "hyrox"}])["long"] == 7                         # as a WOD day
     assert runs(client, other_days=[{"day": 6, "kind": "cycling", "tired_legs": True}])["long"] == 7
     assert runs(client, other_days=[{"day": 6, "kind": "yoga"}])["long"] == 7                          # a free day goes first
     both = [{"day": d, "kind": "yoga"} for d in (6, 7)]

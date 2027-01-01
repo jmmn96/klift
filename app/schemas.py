@@ -494,6 +494,7 @@ class RaceList(BaseModel):
     series: list[RaceSeries]
 
 
+# "hyrox" and "crossfit" are stored values that installed apps use. People see "Functional fitness" and "WOD" (ADR 0073, 0075)
 ActivityKind = Literal["hyrox", "pilates", "yoga", "cycling", "swimming", "other", "stretching"]
 # for a day of the week in the profile: the planner doesn't look at stretching, so it isn't one of them
 OtherDayKind = Literal["hyrox", "pilates", "yoga", "cycling", "swimming", "other"]
