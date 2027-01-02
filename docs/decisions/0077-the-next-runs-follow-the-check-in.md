@@ -1,6 +1,6 @@
 # 0077. On the iPhone, let the next runs follow when the check-in shortens or skips today's run
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2027-01-02
 - **Related:** klift-ios #153. Changes one rule of [0038](0038-check-in-rules-decide-on-device-model-reads.md) ("Only today's run changes"). Builds on
   [0033](0033-hybrid-training-runs-schedule-and-a-rule-planner.md) and [0034](0034-weekly-ceiling-for-planned-running.md) (the planner)
