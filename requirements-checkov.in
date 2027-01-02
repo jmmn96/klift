@@ -1,0 +1,3 @@
+# Checkov, the Terraform scanner for CI (ADR 0018). It has its own lock, made with uv: it holds
+# back packages with known vulnerabilities, and checkov-overrides.txt replaces those.
+checkov==3.4.15
