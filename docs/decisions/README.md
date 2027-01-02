@@ -82,6 +82,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0075](0075-say-functional-fitness-not-a-brand-name.md) | Say functional fitness, never HYROX, and keep both brand names out of the code; the stored values stay | Accepted | 2027-01-01 |
 | [0076](0076-xcode-cloud-checks-the-iphone-app.md) | Xcode Cloud is the check a PR of the iPhone app needs; TestFlight builds and the UI tests stay on the Mac | Accepted | 2027-01-01 |
 | [0077](0077-the-next-runs-follow-the-check-in.md) | On the iPhone, when the check-in shortens or skips today's run, a hard run tomorrow waits and later long runs grow from what was really run; weeks are not cut | Accepted | 2027-01-02 |
+| [0078](0078-routes-from-apple-maps-kept-as-corner-points.md) | Make run routes with Apple Maps on the phone, and keep them as corner points; version 2 of the privacy notice | Accepted | 2027-01-02 |
 
 ## When to write one
 

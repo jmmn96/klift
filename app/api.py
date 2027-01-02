@@ -24,7 +24,7 @@ from .models import (Activity, Bodyweight, Exercise, ExerciseRest, GymDay, LiftE
 from .muscles import LEGS
 from .schemas import (ActivityIn, ActivityOut, Bests, BodyweightIn, BodyweightOut, ConsentIn, ConsentOut, EntryIn, EntryOut, ExerciseIn, ExerciseOut, GoalCheck, GymDayOut, GymWeekIn, GymWeekOut, ImportIssue,
                       ImportReport, Me, MusclesIn, PaceRange, PlannedBatch, PlannedIn, PlannedOut, Predictions, ProfileIn, ProfileOut, RaceCity, RaceList, RaceOut, RaceSeries, Records, RepMax,
-                      RestIn, RestOut, RoutineIn, RoutineOut, RunCreate, RunIn, RunOut, SessionCreate, SessionDetail, SessionIn,
+                      RestIn, RestOut, RouteIn, RouteOut, RoutineIn, RoutineOut, RunCreate, RunIn, RunOut, SessionCreate, SessionDetail, SessionIn,
                       SessionOut, SessionTop, SettingsIn, SettingsOut, WodBest, WodIn, WodOut, WodResultIn,
                       WodResultOut, SeriesRace, StretchCheckIn, StretchCheckOut, StretchGoal, StretchingOut, StretchPlanIn, StretchPlanOut)
 
@@ -711,6 +711,16 @@ def put_profile(body: ProfileIn, db: Db, user: Me_):
     return row
 
 
+def _route_change(db: Session, user: User, sent: RouteIn | None, outdated: bool = False) -> dict:
+    """What happens to the stored route of a run or a planned run (ADR 0078): the values to set, none when it stays.
+    Nothing sent = it stays, unless it no longer fits (`outdated`). No points = off. Points need the notice that names routes."""
+    if sent and sent.points:
+        if settings.require_consent and (consent.agreed(db, user.id) or 0) < consent.ROUTES_SINCE:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, consent.ROUTES)
+        return {"route": sent.model_dump(mode="json")}
+    return {"route": None} if sent or outdated else {}
+
+
 def _get_run(db: Session, user: User, run_id: uuid.UUID) -> Run:
     r = db.scalar(select(Run).where(Run.id == run_id, Run.user_id == user.id))
     if not r:
@@ -750,13 +760,15 @@ def _series(s: race_lists.Series) -> RaceSeries:
 def create_run(body: RunCreate, db: Db, user: Me_, response: Response):
     """A run from a watch that is here already comes back as it is, with 200: what the user changed stays."""
     limits.make_room(db, user.id, Run)
-    values = {**body.model_dump(), "notes": body.notes.strip(), "title": body.title or "", "race_key": body.race_key or "", "feel": body.feel or None, "kind_checked": True}
+    values = {**body.model_dump(exclude={"route"}), "notes": body.notes.strip(), "title": body.title or "", "race_key": body.race_key or "", "feel": body.feel or None, "kind_checked": True}
+    values |= _route_change(db, user, body.route)
     if body.external_id is not None and body.kind == "easy":    # what the app sends when it doesn't know better (ADR 0055)
         values["kind"] = run_kinds.judge(db, user.id, body.performed_on, body.distance_m, body.duration_s)
     if body.external_id is None:
         r = Run(user_id=user.id, **values)
         db.add(r)
         db.commit()
+        db.refresh(r)                                                                  # has_route is worked out by the database
         return r
     # two devices can send it at the same moment: the unique index decides
     new = db.scalar(insert(Run).values(id=uuid.uuid4(), user_id=user.id, **values)
@@ -779,7 +791,9 @@ def predict_races(db: Db, user: Me_, on: Annotated[date, Query()]):
 @router.put("/runs/{run_id}", response_model=RunOut)
 def update_run(run_id: uuid.UUID, body: RunIn, db: Db, user: Me_):
     r = _get_run(db, user, run_id)
-    for field, value in body.model_dump().items():
+    for field, value in _route_change(db, user, body.route).items():
+        setattr(r, field, value)
+    for field, value in body.model_dump(exclude={"route"}).items():
         if field not in ("title", "race_key", "feel") or value is not None:   # an older app doesn't know them: they stay (ADR 0053, 0057, 0074)
             setattr(r, field, value)
     r.feel = r.feel or None                                    # 0 = not said
@@ -789,6 +803,14 @@ def update_run(run_id: uuid.UUID, body: RunIn, db: Db, user: Me_):
     db.commit()
     db.refresh(r)
     return r
+
+
+@router.get("/runs/{run_id}/route", response_model=RouteOut)
+def run_route(run_id: uuid.UUID, db: Db, user: Me_):
+    route = _get_run(db, user, run_id).route
+    if route is None:
+        raise _404("Route")
+    return route
 
 
 @router.delete("/runs/{run_id}", status_code=204)
@@ -917,8 +939,11 @@ def _get_planned(db: Session, user: User, planned_id: uuid.UUID) -> PlannedWorko
 def _apply_planned(db: Session, user: User, p: PlannedWorkout, body: PlannedIn) -> None:
     if body.routine_id is not None:
         _get_routine(db, user, body.routine_id)
+    # a planned route is as long as the run it was made for (ADR 0078). Asked before anything of `p` changes
+    outdated = (body.kind, body.distance_m, body.run_kind) != ("run", p.distance_m, p.run_kind)
+    route = _route_change(db, user, body.route, outdated)
     keeps = body.kind in ("gym", "crossfit") or body.kind == p.kind == "other"    # "other" is a stretching day (ADR 0068), but not a gym day that became yoga
-    for field, value in body.model_dump(exclude={"steps", "weekly_on"}).items():
+    for field, value in (body.model_dump(exclude={"steps", "weekly_on", "route"}) | route).items():
         setattr(p, field, value)
     if body.weekly_on or not keeps:                           # else it stays: an older app doesn't know it (ADR 0056)
         p.weekly_on = body.weekly_on
@@ -1022,6 +1047,8 @@ def accept_plan(body: PlannedBatch, db: Db, user: Me_):
         db.add(p)
         made.append(p)
     db.commit()
+    # has_route is worked out by the database: read them again in one query, not one each
+    db.scalars(select(PlannedWorkout).where(PlannedWorkout.id.in_([p.id for p in made])).execution_options(populate_existing=True)).all()
     return made
 
 
@@ -1033,6 +1060,14 @@ def update_planned(planned_id: uuid.UUID, body: PlannedIn, db: Db, user: Me_):
     _commit(db)                                               # the kind changed, and that date of the weekly plan has a row of it already
     db.refresh(p)
     return p
+
+
+@router.get("/planned/{planned_id}/route", response_model=RouteOut)
+def planned_route(planned_id: uuid.UUID, db: Db, user: Me_):
+    route = _get_planned(db, user, planned_id).route
+    if route is None:
+        raise _404("Route")
+    return route
 
 
 @router.delete("/planned/{planned_id}", status_code=204)
