@@ -181,6 +181,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   database: installed apps use them, and migrations are never changed.
 - 0074: race predictions (`app/predictions.py`, `GET /runs/predictions`) use the same runs and equations as the paces of a plan (`pace.from_runs`): change them there, never next to it. An estimate, never a record. RPE goes before the
   name of a run: 7 or more isn't easy, 4 or less is. `runs.feel` = how it felt, 1 to 5; 0 in a PUT takes it off, null leaves it. Runs of a watch come through Apple Health: no connection with Garmin is needed.
+- 0077: iPhone only: when the check-in (0038) shortens or skips today's run, the runs after it follow (`NextRuns.swift` in `klift-ios`). It has the limit for one run of `app/planner.py` (10%, 7% from 10 km on): change both.
+  What is missed is never added to another run, and weeks are not cut.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),
