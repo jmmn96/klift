@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import date, datetime, time
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, AwareDatetime, BeforeValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from . import race_lists
 from .catalogue import slugify
@@ -378,6 +379,47 @@ RunKind = Literal["easy", "long", "tempo", "intervals", "race", "other"]
 Weekday = Annotated[int, Field(ge=1, le=7)]                  # 1 = Monday
 
 
+# --- Routes (ADR 0078) -----------------------------------------------------------------
+def _five(v: float) -> float:
+    return round(v, 5)          # about a metre
+
+
+def _finite(v):
+    """NaN and infinity become null before they are refused: the 422 answer repeats what was sent, and JSON can't hold them."""
+    return None if isinstance(v, float) and not math.isfinite(v) else v
+
+
+Latitude = Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False), BeforeValidator(_finite), AfterValidator(_five)]
+Longitude = Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False), BeforeValidator(_finite), AfterValidator(_five)]
+ROUTE_PAIRS = {("corners", "klift"), ("corners", "drawn"), ("line", "gpx"), ("line", "health")}   # (by, source)
+
+
+class RouteIn(BaseModel):
+    """`corners`: the points Apple Maps is asked to walk between, because its line may not be kept. `line`: the user's own line.
+    No points = take the route off, and then `by` and `source` say nothing."""
+    by: str = Field(max_length=20)
+    source: str = Field(max_length=20)
+    points: list[tuple[Latitude, Longitude]] = Field(max_length=500)
+
+    @model_validator(mode="after")
+    def _a_route(self):
+        if not self.points:
+            return self
+        if (self.by, self.source) not in ROUTE_PAIRS:
+            raise ValueError("Klift keeps corners it worked out or you tapped, and lines from a file or Apple Health")
+        if len(self.points) < 2:
+            raise ValueError("a route needs at least 2 points")
+        if self.by == "corners" and len(self.points) > 50:
+            raise ValueError("at most 50 corners")
+        return self
+
+
+class RouteOut(BaseModel):
+    by: Literal["corners", "line"]
+    source: Literal["klift", "drawn", "gpx", "health"]
+    points: list[tuple[float, float]]               # [latitude, longitude]
+
+
 class RunIn(BaseModel):
     performed_on: date
     started_at: AwareDatetime | None = None
@@ -391,6 +433,7 @@ class RunIn(BaseModel):
     title: str | None = Field(None, max_length=120)   # the race it was. null, as from an older app: it stays as it is (ADR 0053)
     race_key: str | None = Field(None, max_length=60) # which one of the race lists. "" = none, null = it stays (ADR 0057)
     notes: str = Field("", max_length=2000)
+    route: RouteIn | None = None                      # null, as from an older app: it stays. No points: taken off (ADR 0078)
 
     @field_validator("title")
     @classmethod
@@ -438,6 +481,7 @@ class RunOut(_Out):
     notes: str
     source: str
     external_id: str | None
+    has_route: bool                 # the points are at /runs/{id}/route
     created_at: datetime
     updated_at: datetime
 
@@ -643,11 +687,14 @@ class PlannedIn(_WithPace):
     steps: list[RunStepIn] = Field(default_factory=list, max_length=40)
     # the day of the weekly plan it takes the place of (ADR 0056). null in a PUT: it stays as it is, as from an older app
     weekly_on: date | None = None
+    route: RouteIn | None = None                     # only of a run. null: it stays while the distance and the kind of run do (ADR 0078)
 
     @model_validator(mode="after")
     def _fits_its_kind(self):
         if self.kind != "run" and (self.run_kind or self.distance_m or self.duration_s or self.steps or self.pace_fast_s):
             raise ValueError("only a run has a distance, a time, a pace or steps")
+        if self.kind != "run" and self.route and self.route.points:
+            raise ValueError("only a run has a route")
         if self.kind != "gym" and self.routine_id:
             raise ValueError("only a gym day has a routine")
         if self.kind == "run" and self.weekly_on:          # "other" is a stretching day (ADR 0068)
@@ -671,6 +718,7 @@ class PlannedOut(_Out):
     status: str
     steps: list[RunStepOut]
     weekly_on: date | None
+    has_route: bool                 # the points are at /planned/{id}/route
     created_at: datetime
     updated_at: datetime
 

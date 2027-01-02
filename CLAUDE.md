@@ -181,6 +181,9 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
   database: installed apps use them, and migrations are never changed.
 - 0074: race predictions (`app/predictions.py`, `GET /runs/predictions`) use the same runs and equations as the paces of a plan (`pace.from_runs`): change them there, never next to it. An estimate, never a record. RPE goes before the
   name of a run: 7 or more isn't easy, 4 or less is. `runs.feel` = how it felt, 1 to 5; 0 in a PUT takes it off, null leaves it. Runs of a watch come through Apple Health: no connection with Garmin is needed.
+- 0078: a run and a planned run can have a `route` (`{"by", "source", "points"}`), made on the iPhone with Apple Maps. Apple's line may not be kept: for `klift` and `drawn` only Klift's own `corners` are stored, a `line` only
+  from the user's GPX file or Apple Health. No `route` in a body = it stays, `points: []` = off; a planned one goes when the distance or run kind changes. Lists have `has_route` and never the points
+  (`deferred`). Keeping one needs version 2 of the privacy notice (`consent.ROUTES_SINCE`).
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

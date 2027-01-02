@@ -41,15 +41,15 @@ def test_a_new_account_can_store_nothing_until_it_agrees(client, as_user, asks):
             assert (r.status_code, r.json()["detail"]) == (403, consent.FIRST), (method, path)
             tried += 1
     assert tried > 20 and not any(rows_of("new_here").values())
-    assert client.get(f"{P}/bootstrap").json()["consent"] == {"version": 1, "agreed": None, "needed": True}
+    assert client.get(f"{P}/bootstrap").json()["consent"] == {"version": 2, "agreed": None, "needed": True}
     assert client.get(f"{P}/export/all.json").status_code == 200 and client.delete(f"{P}/me/data").status_code == 204
-    assert ok(client.put(f"{P}/consent", json=AGREE)) == {"version": 1, "agreed": 1, "needed": False}
-    assert ok(client.put(f"{P}/consent", json=AGREE))["agreed"] == 1        # twice is fine
+    assert ok(client.put(f"{P}/consent", json=AGREE)) == {"version": 2, "agreed": 2, "needed": False}
+    assert ok(client.put(f"{P}/consent", json=AGREE))["agreed"] == 2        # twice is fine
     fill(client)                                                             # everything can be stored now
 
 
 @pytest.mark.parametrize("change,code", [({"old_enough": False}, 422), ({"in_offered_country": False}, 422), ({"health_data": False}, 422),
-                                         ({"old_enough": None}, 422), ({"health_data": "no"}, 422), ({"version": 0}, 409), ({"version": 2}, 409)])
+                                         ({"old_enough": None}, 422), ({"health_data": "no"}, 422), ({"version": 1}, 409), ({"version": 3}, 409)])
 def test_half_an_agreement_is_none(client, as_user, asks, change, code):
     as_user("half")
     assert client.put(f"{P}/consent", json={**AGREE, **change}).status_code == code
@@ -59,7 +59,8 @@ def test_half_an_agreement_is_none(client, as_user, asks, change, code):
 
 def test_a_new_version_asks_again_but_an_old_app_keeps_saving(client, as_user, asks, monkeypatch):
     as_user("reader")
-    ok(client.put(f"{P}/consent", json=AGREE))
+    monkeypatch.setattr(consent, "VERSION", 1)
+    ok(client.put(f"{P}/consent", json={**AGREE, "version": 1}))
     monkeypatch.setattr(consent, "VERSION", 2)
     assert client.get(f"{P}/bootstrap").json()["consent"] == {"version": 2, "agreed": 1, "needed": True}
     assert client.post(f"{P}/sessions", json={"performed_on": "2026-12-01"}).status_code == 201
@@ -87,7 +88,7 @@ def test_accounts_from_before_keep_saving_and_are_asked(client, as_user, asks):
         assert c.scalar(text("SELECT count(*) FROM consents WHERE user_id IS NULL")) == 0
     eng.dispose()
     assert client.post(f"{P}/sessions", json={"performed_on": "2026-12-01"}).status_code == 201
-    assert client.get(f"{P}/bootstrap").json()["consent"] == {"version": 1, "agreed": 0, "needed": True}
+    assert client.get(f"{P}/bootstrap").json()["consent"] == {"version": 2, "agreed": 0, "needed": True}
 
 
 def test_the_notice_is_public_and_has_this_version(client):
