@@ -42,7 +42,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0035](0035-training-paces-from-a-goal-time-or-real-runs.md) | Give planned runs a pace from a goal time or real runs, check the goal, add race pace; the long run grows by 7% from 10 km on | Accepted | 2026-12-23 |
 | [0036](0036-start-the-run-plan-from-normal-weeks.md) | Start the run plan from the two biggest of the last four weeks, not their average | Accepted | 2026-12-23 |
 | [0037](0037-iphone-four-tabs-planned-first-one-meaning-for-red.md) | On the iPhone: four tabs, Today starts from the plan, and red means "do this now" or work done on the body | Accepted; a fifth tab for runners by 0053 | 2026-12-23 |
-| [0038](0038-check-in-rules-decide-on-device-model-reads.md) | On the iPhone, change today's run to sleep, soreness and the gym: rules decide, an on-device model only reads your words, nothing leaves the phone | Accepted | 2026-12-23 |
+| [0038](0038-check-in-rules-decide-on-device-model-reads.md) | On the iPhone, change today's run to sleep, soreness and the gym: rules decide, an on-device model only reads your words, nothing leaves the phone | Accepted; the runs after today changed by 0077 | 2026-12-23 |
 | [0039](0039-row-level-security.md) | Keep each user's rows apart in Postgres too, with row-level security; a test calls every route as another user | Accepted | 2026-12-23 |
 | [0040](0040-ceiling-per-account.md) | Give each account a ceiling on what it can store, far above real use; names in any script | Accepted | 2026-12-23 |
 | [0041](0041-export-everything-delete-everything.md) | Let users export everything as one JSON file, and delete everything but the sign-in | Accepted | 2026-12-23 |
@@ -81,6 +81,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0074](0074-race-predictions-and-how-a-run-felt.md) | Predict race times from the runs in the log, next to the goal; ask how hard a run was and how it felt, and read it by that | Proposed | 2027-01-01 |
 | [0075](0075-say-functional-fitness-not-a-brand-name.md) | Say functional fitness, never HYROX, and keep both brand names out of the code; the stored values stay | Accepted | 2027-01-01 |
 | [0076](0076-xcode-cloud-checks-the-iphone-app.md) | Xcode Cloud is the check a PR of the iPhone app needs; TestFlight builds and the UI tests stay on the Mac | Accepted | 2027-01-01 |
+| [0077](0077-the-next-runs-follow-the-check-in.md) | On the iPhone, when the check-in shortens or skips today's run, a hard run tomorrow waits and later long runs grow from what was really run; weeks are not cut | Proposed | 2027-01-02 |
 
 ## When to write one
 
