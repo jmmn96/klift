@@ -99,6 +99,7 @@ variable, and IAM database tokens are signed locally.
 | Cognito (Lite plan) | Free up to 10,000 monthly active users |
 | ECR, CloudWatch Logs | Pennies (15 images kept, logs kept 14 days) |
 | Secrets Manager (RDS-managed master password) | $0.40 |
+| CloudTrail (who did what in the account, kept a year) | The trail is free; its files are pennies |
 | "Database awake 6 h" alarm + SNS email | Free tier (10 alarms; email is free) |
 | **Total** | **About $2–5** |
 
@@ -175,7 +176,7 @@ terraform output                                # state_bucket, ecr_repository_u
 ```
 
 If your account already has the GitHub OIDC provider, set `create_github_oidc_provider = false`.
-Expect 14 resources to add, or 13 without the provider.
+Expect 21 resources to add, or 20 without the provider.
 The deploy role trusts only runs of `deploy.yml` on `deploy_branch` (default `main`) of the repo in
 `github_subject_prefix`, which holds GitHub's permanent owner and repo IDs (ADR 0010, 0018).
 The plan role trusts pull-request runs of `plan.yml` in the same repo and can only read (ADR 0009).
@@ -270,6 +271,16 @@ Check that signing in with email still works, and that "Delete my account" works
   The secret ARN is the `db_master_secret_arn` output.
 - **Change Terraform locally**: `cd infra/app && cp backend.hcl.example backend.hcl` (set the bucket), then `terraform init -backend-config=backend.hcl` and `terraform plan -var image_tag=<live sha> -var admin_email=<you>`.
 - **Tear down**: set `deletion_protection = false` on the Aurora cluster and `deletion_protection = "INACTIVE"` on the user pool, apply, then `terraform destroy`. A final DB snapshot is kept. Then destroy `infra/bootstrap`. Empty the ECR repo and the state bucket first.
+
+### More people at once
+
+A new AWS account lets Lambda answer 10 requests at the same time, in all functions together. Opening the web app takes about 20, so with
+two accounts some requests were already refused (ADR 0079). Ask AWS for more, once per account; it is free, and the answer can take a day or more:
+
+```bash
+aws service-quotas request-service-quota-increase --service-code lambda --quota-code L-B99A9384 --desired-value 1000
+aws lambda get-account-settings --query AccountLimit.ConcurrentExecutions   # what it is now
+```
 
 ### Request log
 
@@ -368,7 +379,8 @@ user deleted themselves (ADR 0041) come back with a restore: delete them again.
   token at Cognito before it calls `/logout`, which alone leaves tokens valid (ADR 0017).
 - Pages send a strict CSP, HSTS, `Cross-Origin-Opener-Policy` and a `Permissions-Policy`. API
   responses carry `Cache-Control: no-store`. Swagger UI (`/api/docs`) exists only in local dev.
-- API Gateway is throttled to 10 requests a second (burst 20) to cap the cost of abuse.
+- API Gateway is throttled to 50 requests a second (burst 100) to cap the cost of abuse (ADR 0079).
+- CloudTrail records who changed what in the AWS account, for a year. A deploy cannot stop it or read it (ADR 0079).
 
 ## Configuration (environment variables)
 

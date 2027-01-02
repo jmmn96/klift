@@ -186,6 +186,8 @@ are in `docs/decisions/README.md`. Read the relevant ADR before you change anyth
 - 0078: a run and a planned run can have a `route` (`{"by", "source", "points"}`), made on the iPhone with Apple Maps. Apple's line may not be kept: for `klift` and `drawn` only Klift's own `corners` are stored, a `line` only
   from the user's GPX file or Apple Health. No `route` in a body = it stays, `points: []` = off; a planned one goes when the distance or run kind changes. Lists have `has_route` and never the points
   (`deferred`). Keeping one needs version 2 of the privacy notice (`consent.ROUTES_SINCE`).
+- 0079: API Gateway lets through 50 requests a second (burst 100); Lambda's own limit is raised by hand (README). The sign-in accepts only the live addresses. CloudTrail is in
+  `infra/bootstrap`, so a deploy cannot stop it: apply that by hand.
 
 Every change gets a GitHub issue before work starts, with the goal and acceptance criteria as
 checkboxes: features (label `enhancement`, plus the user's steps), bug and pipeline fixes (`bug`),

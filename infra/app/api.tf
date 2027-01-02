@@ -33,10 +33,11 @@ resource "aws_apigatewayv2_stage" "default" {
   name        = "$default"
   auto_deploy = true
 
-  # Caps cost if the URL is abused. Far above what one person logging sets needs.
+  # Caps cost if the URL is abused. Opening the web app for the first time is about 20 requests at once, so this is room for five people in the same
+  # second (ADR 0079). Lambda's own limit has to be higher than what this lets through: see "More people at once" in the README.
   default_route_settings {
-    throttling_burst_limit = 20
-    throttling_rate_limit  = 10
+    throttling_burst_limit = 100
+    throttling_rate_limit  = 50
   }
 }
 
