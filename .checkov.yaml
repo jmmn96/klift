@@ -11,19 +11,22 @@ skip-check:
   - CKV_AWS_118 # RDS enhanced monitoring
   - CKV_AWS_353 # RDS Performance Insights
   - CKV_AWS_50 # Lambda X-Ray tracing
-  - CKV_AWS_18 # access logs for the state bucket: CloudTrail covers who used it
+  - CKV_AWS_18 # access logs for the state and trail buckets: only the owner and the pipeline can reach them
   - CKV2_AWS_62 # event notifications on the state bucket
+  - CKV2_AWS_10 # CloudTrail to CloudWatch Logs: paid per GB, and nothing reads it there
+  - CKV_AWS_252 # CloudTrail to SNS: a message per log file
   - CKV_AWS_338 # 1-year log retention: 14 days on purpose (cost, and logs hold personal data)
   # Customer-managed KMS keys ($1/month each). AWS-managed encryption is on everywhere; a CMK would
   # matter for cross-account sharing or key-level access control, which Klift does not use.
   - CKV_AWS_327 # Aurora
   - CKV_AWS_136 # ECR
-  - CKV_AWS_145 # S3 state bucket (SSE-S3)
+  - CKV_AWS_145 # S3 state and trail buckets (SSE-S3)
+  - CKV_AWS_35 # CloudTrail
   - CKV_AWS_158 # CloudWatch log groups
   - CKV_AWS_173 # Lambda environment: holds no secrets (ADR 0007)
   - CKV_AWS_26 # SNS alerts topic: messages hold no data
   # Not applicable here.
-  - CKV_AWS_115 # reserved concurrency: the account limit is 10, and Lambda keeps 100 unreserved
+  - CKV_AWS_115 # reserved concurrency: API Gateway already limits what reaches the function (ADR 0079)
   - CKV_AWS_116 # dead-letter queue: both functions are invoked synchronously (API Gateway, pipeline)
   - CKV_AWS_272 # code signing: Lambda does not support it for container images
   - CKV_AWS_144 # cross-region replication: AWS allows only eu-north-1 in this account (ADR 0011)

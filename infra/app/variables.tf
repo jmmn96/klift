@@ -38,9 +38,9 @@ variable "route53_zone_id" {
 }
 
 variable "extra_callback_urls" {
-  description = "Extra sign-in redirect URLs, e.g. for running the web app locally against Cognito."
+  description = "Extra sign-in redirect URLs. Empty for the live app: a local copy runs with AUTH_MODE=dev and needs none (ADR 0079)."
   type        = list(string)
-  default     = ["http://localhost:8000/"]
+  default     = []
 }
 
 variable "db_max_acu" {

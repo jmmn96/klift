@@ -11,12 +11,13 @@ pool=$1 services_id=$2 team=$3 key_id=$4 key_file=$5
 grep -q 'BEGIN PRIVATE KEY' "$key_file" || { echo "$key_file is not a private key from Apple" >&2; exit 1; }
 
 if aws cognito-idp describe-identity-provider --user-pool-id "$pool" --provider-name SignInWithApple >/dev/null 2>&1; then
-  action=update-identity-provider extra='{}'
+  set -- update-identity-provider
 else
-  action=create-identity-provider extra='{"ProviderType": "SignInWithApple"}'
+  set -- create-identity-provider --provider-type SignInWithApple
 fi
 # Only the email address is asked for: Klift has no use for a name.
-jq -n --arg pool "$pool" --arg client "$services_id" --arg team "$team" --arg kid "$key_id" --rawfile key "$key_file" --argjson extra "$extra" '
-  {UserPoolId: $pool, ProviderName: "SignInWithApple", AttributeMapping: {email: "email"},
-   ProviderDetails: {client_id: $client, team_id: $team, key_id: $kid, private_key: ($key | gsub("-----[A-Z ]+-----|\\s"; "")), authorize_scopes: "email"}} + $extra' |
-  aws cognito-idp "$action" --cli-input-json file:///dev/stdin --query 'IdentityProvider.ProviderName' --output text
+# The key goes in through --provider-details: with --cli-input-json the CLI gets nothing from a pipe (#201).
+jq -n --arg client "$services_id" --arg team "$team" --arg kid "$key_id" --rawfile key "$key_file" '
+  {client_id: $client, team_id: $team, key_id: $kid, private_key: ($key | gsub("-----[A-Z ]+-----|\\s"; "")), authorize_scopes: "email"}' |
+  aws cognito-idp "$@" --user-pool-id "$pool" --provider-name SignInWithApple --attribute-mapping email=email,email_verified=email_verified \
+    --provider-details file:///dev/stdin --query 'IdentityProvider.ProviderName' --output text

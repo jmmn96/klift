@@ -1,6 +1,6 @@
 # 0038. On the iPhone, change today's run to how you are: rules decide, an on-device model only reads your words
 
-- **Status:** Accepted
+- **Status:** Accepted; that only today's run changes is changed by [0077](0077-the-next-runs-follow-the-check-in.md)
 - **Date:** 2026-12-23
 - **Related:** issue #88, klift-ios #22; ADR 0033 to 0036 (the run plan), 0016 (the log)
 

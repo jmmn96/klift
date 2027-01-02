@@ -9,7 +9,7 @@ from dataclasses import replace
 import pytest
 from sqlalchemy import create_engine, text
 
-from app import auth
+from app import auth, consent
 from app.config import settings
 from app.db import SessionLocal
 from app.main import app
@@ -18,8 +18,11 @@ P = "/api/v1"
 MARK = "ALICE-ONLY"
 DAY = "2026-12-01"
 CSV = {"content-type": "text/csv"}
-AGREE = {"version": 1, "old_enough": True, "in_offered_country": True, "health_data": True}
+AGREE = {"version": consent.VERSION, "old_enough": True, "in_offered_country": True, "health_data": True}
 NO_ID = [None]   # a route that takes nothing from the caller that could point at someone else
+SPOT = 40.41537  # only in Alice's routes (Retiro park): it may never reach Bob
+ROUTE = {"by": "corners", "source": "drawn", "points": [[40.4153, -3.6845], [40.4170, -3.6830]]}   # what Bob sends
+HERS = {**ROUTE, "points": [[SPOT, -3.6845], [40.4170, -3.6830]]}
 
 
 def ok(r):
@@ -43,14 +46,14 @@ def fill(client) -> dict:
     result = ok(client.post(f"{P}/wod-results", json={"session_id": ses, "wod_id": wod, "time_s": 100, "notes": MARK}))["id"]
     routine = ok(client.post(f"{P}/routines", json={"name": MARK, "items": [{"exercise_id": ex, "sets": [{"reps": 2}]}, {"wod_id": wod}]}))["id"]
     run = ok(client.post(f"{P}/runs", json={"performed_on": DAY, "distance_m": 5000, "duration_s": 1500, "title": MARK, "notes": MARK,
-                                            "source": "health", "external_id": "run-1"}))["id"]
+                                            "source": "health", "external_id": "run-1", "route": HERS}))["id"]
     activity = str(uuid.uuid4())
     ok(client.put(f"{P}/activities/{activity}", json={"performed_on": DAY, "kind": "other", "title": MARK, "notes": MARK}))
     ok(client.put(f"{P}/stretching/plan", json={"goal": "toe_touch", "days": [1], "started_on": DAY}))
     ok(client.put(f"{P}/stretching/checks/toe_touch/{DAY}", json={"cm": 14}))
     planned = ok(client.post(f"{P}/planned", json={"planned_on": "2026-12-28", "kind": "gym", "title": MARK, "routine_id": routine}))["id"]
-    ok(client.post(f"{P}/planned", json={"planned_on": "2026-12-29", "kind": "run", "title": MARK, "source": "klift",
-                                         "steps": [{"block": 1, "kind": "work", "distance_m": 1000}]}))
+    planned_run = ok(client.post(f"{P}/planned", json={"planned_on": "2026-12-29", "kind": "run", "title": MARK, "source": "klift",
+                                                       "steps": [{"block": 1, "kind": "work", "distance_m": 1000}], "route": HERS}))["id"]
     ok(client.put(f"{P}/bodyweight/{DAY}", json={"weight_kg": 81.5}))
     ok(client.put(f"{P}/consent", json=AGREE))
     ok(client.put(f"{P}/settings", json={"rest_s": 200}))
@@ -60,7 +63,7 @@ def fill(client) -> dict:
     imported = ok(client.post(f"{P}/import/lifts.csv?create_missing=true", headers=CSV,
                               content=f"date,exercise,weight_kg,reps\n2026-11-01,{MARK} imported,50,5\n"))["import_id"]
     return {"exercise_id": ex, "wod_id": wod, "session_id": ses, "entry_id": entry, "result_id": result, "routine_id": routine,
-            "run_id": run, "activity_id": activity, "planned_id": planned, "import_id": imported, "measured_on": DAY, "goal": "toe_touch"}
+            "run_id": run, "activity_id": activity, "planned_id": planned, "planned_run_id": planned_run, "import_id": imported, "measured_on": DAY, "goal": "toe_touch"}
 
 
 def cases(a: dict, mine: int) -> dict[tuple[str, str], list]:
@@ -68,6 +71,7 @@ def cases(a: dict, mine: int) -> dict[tuple[str, str], list]:
     one = [{"weight_kg": 1, "reps": 1}]
     gym = {"planned_on": "2026-12-28", "kind": "gym", "routine_id": a["routine_id"]}
     free = {"planned_on": "2026-12-28", "kind": "other"}
+    jog = {"planned_on": "2026-12-28", "kind": "run", "route": ROUTE}
     reps = {"performed_on": DAY, "title": "x", "score_type": "reps", "reps": 1}
     return {
         ("POST", "/entries"): [{"session_id": a["session_id"], "exercise_id": mine, "sets": one},
@@ -79,13 +83,15 @@ def cases(a: dict, mine: int) -> dict[tuple[str, str], list]:
         ("POST", "/routines"): [{"name": "x", "items": [{"exercise_id": a["exercise_id"]}]},
                                 {"name": "x", "items": [{"wod_id": a["wod_id"]}]}],
         ("PUT", "/routines/{routine_id}"): [{"name": "x", "items": [{"exercise_id": mine}]}],
-        ("POST", "/planned"): [gym, free],
-        ("PUT", "/planned/{planned_id}"): [free],
-        ("POST", "/planned/batch"): [{"replace_from": "2020-01-01", "workouts": [free]}, {"workouts": [gym]}],
+        ("POST", "/planned"): [gym, free, jog],
+        ("PUT", "/planned/{planned_id}"): [free, jog],
+        ("POST", "/planned/batch"): [{"replace_from": "2020-01-01", "workouts": [free]}, {"workouts": [gym]}, {"workouts": [jog]}],
         ("POST", "/sessions"): [{"performed_on": DAY}],
         ("PUT", "/sessions/{session_id}"): [{"performed_on": "2026-01-01", "title": "x"}],
-        ("POST", "/runs"): [{"performed_on": DAY, "distance_m": 1, "duration_s": 1, "source": "health", "external_id": "run-1"}],
-        ("PUT", "/runs/{run_id}"): [{"performed_on": DAY, "distance_m": 1, "duration_s": 1}],
+        ("POST", "/runs"): [{"performed_on": DAY, "distance_m": 1, "duration_s": 1, "source": "health", "external_id": "run-1"},
+                            {"performed_on": DAY, "distance_m": 1, "duration_s": 1, "route": ROUTE}],
+        ("PUT", "/runs/{run_id}"): [{"performed_on": DAY, "distance_m": 1, "duration_s": 1}, {"performed_on": DAY, "distance_m": 1, "duration_s": 1, "route": ROUTE},
+                                    {"performed_on": DAY, "distance_m": 1, "duration_s": 1, "route": {**ROUTE, "points": []}}],
         ("PUT", "/activities/{activity_id}"): [{"performed_on": DAY, "kind": "yoga"}],
         ("POST", "/exercises"): [{"name": "Bob lift 2"}],
         ("PUT", "/exercises/{exercise_id}/muscles"): [{"primary_muscles": []}],
@@ -140,13 +146,17 @@ def test_no_route_reaches_another_users_data(client, as_user):
     mine = ok(client.post(f"{P}/exercises", json={"name": "Bob lift"}))["id"]
     known = cases(a, mine)
     for method, path in routes():
-        url = P + re.sub(r"\{(\w+)\}", lambda m: str(a[m[1]]), path)
+        hers = a | {"planned_id": a["planned_run_id"]} if path == "/planned/{planned_id}/route" else a   # the one that has a route
+        url = P + re.sub(r"\{(\w+)\}", lambda m: str(hers[m[1]]), path)
         for body in known.get((method, path), NO_ID):
             if isinstance(body, str):
                 r = client.request(method, url, content=body, headers=CSV)
             else:
                 r = client.request(method, url, json=body, params={"start": "2026-12-28"} if path.startswith("/plan/") else None)
             assert r.status_code < 500, (method, path, r.text)
+            if path.endswith("/route"):
+                assert r.status_code == 404, (method, path, r.text)
+            assert str(SPOT) not in r.text, (method, path, r.text[:300])
             assert MARK not in r.text, (method, path, r.text[:300])   # Bob never sends it, so it can only be Alice's
             assert rows_of("iso_alice") == before, (method, path, body)
 

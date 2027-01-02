@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from sqlalchemy import ARRAY, Boolean, Date, DateTime, ForeignKey, Identity, Integer, Numeric, SmallInteger, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, column_property, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -215,6 +215,8 @@ class Run(Base):
     notes: Mapped[str] = mapped_column(Text, default="")
     source: Mapped[str] = mapped_column(Text, default="manual")
     external_id: Mapped[str | None] = mapped_column(Text)
+    route: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), deferred=True)   # schemas.RouteOut (ADR 0078). Read only when asked for
+    has_route: Mapped[bool] = column_property(route.is_not(None))   # so that a list never reads the points
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -275,6 +277,8 @@ class PlannedWorkout(Base):
     source: Mapped[str] = mapped_column(Text, default="self")
     status: Mapped[str] = mapped_column(Text, default="planned")
     weekly_on: Mapped[date | None] = mapped_column(Date)   # the day of the weekly plan it takes the place of (ADR 0056)
+    route: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), deferred=True)   # only for a run, as on Run (ADR 0078)
+    has_route: Mapped[bool] = column_property(route.is_not(None))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
