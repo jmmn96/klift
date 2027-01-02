@@ -85,6 +85,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0078](0078-routes-from-apple-maps-kept-as-corner-points.md) | Make run routes with Apple Maps on the phone, and keep them as corner points; version 2 of the privacy notice | Accepted | 2027-01-02 |
 | [0079](0079-room-for-more-people-and-a-record-of-the-account.md) | Higher request limits for several people at once, only the live addresses for sign-in, and a CloudTrail trail that a deploy cannot touch | Accepted | 2027-01-02 |
 | [0080](0080-the-iphone-app-in-english-and-spanish.md) | The iPhone app is in English and Spanish and translates on the phone; what is stored or sent stays English | Accepted | 2027-01-02 |
+| [0081](0081-iphone-three-shapes-for-every-screen.md) | On the iPhone, every screen has one of three shapes from one file: a dark top with the one thing, rows on a light sheet, and white cards for what asks you something | Accepted | 2027-01-02 |
 
 ## When to write one
 
