@@ -19,5 +19,5 @@ fi
 # The key goes in through --provider-details: with --cli-input-json the CLI gets nothing from a pipe (#201).
 jq -n --arg client "$services_id" --arg team "$team" --arg kid "$key_id" --rawfile key "$key_file" '
   {client_id: $client, team_id: $team, key_id: $kid, private_key: ($key | gsub("-----[A-Z ]+-----|\\s"; "")), authorize_scopes: "email"}' |
-  aws cognito-idp "$@" --user-pool-id "$pool" --provider-name SignInWithApple --attribute-mapping email=email \
+  aws cognito-idp "$@" --user-pool-id "$pool" --provider-name SignInWithApple --attribute-mapping email=email,email_verified=email_verified \
     --provider-details file:///dev/stdin --query 'IdentityProvider.ProviderName' --output text
