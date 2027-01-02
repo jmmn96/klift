@@ -81,6 +81,7 @@ chose, what we rejected, and what it costs us. Git keeps the history; pull reque
 | [0074](0074-race-predictions-and-how-a-run-felt.md) | Predict race times from the runs in the log, next to the goal; ask how hard a run was and how it felt, and read it by that | Proposed | 2027-01-01 |
 | [0075](0075-say-functional-fitness-not-a-brand-name.md) | Say functional fitness, never HYROX, and keep both brand names out of the code; the stored values stay | Accepted | 2027-01-01 |
 | [0076](0076-xcode-cloud-checks-the-iphone-app.md) | Xcode Cloud is the check a PR of the iPhone app needs; TestFlight builds and the UI tests stay on the Mac | Accepted | 2027-01-01 |
+| [0080](0080-the-iphone-app-in-english-and-spanish.md) | The iPhone app is in English and Spanish and translates on the phone; what is stored or sent stays English | Accepted | 2027-01-02 |
 
 ## When to write one
 
